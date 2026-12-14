@@ -5,3 +5,4 @@ web/config/config.php
 # Nunca subir guardados reales de jugadores
 *.sii
 !web/tests/fixtures/*.sii.txt
+/web/public/uploads/

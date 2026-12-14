@@ -23,13 +23,11 @@ $this->meta = [
 
   <div class="grid grid--3">
     <article class="card">
-      <h2><?= $this->te('city.garage') ?></h2>
-      <?php if ($city['owner_company_id']): ?>
-        <p><?= $this->te('city.garage_owned_by') ?> <a href="<?= $this->url('company', ['slug' => $city['garage_owner_slug']]) ?>"><?= $this->e($city['garage_owner']) ?></a></p>
-      <?php else: ?>
-        <p class="big"><?= $this->money($city['price_cents']) ?></p>
-        <p class="muted"><?= $this->te('city.garage_for_sale') ?></p>
-      <?php endif ?>
+      <h2><?= $this->te('city.garages') ?></h2>
+      <p class="big"><?= $this->num($city['garages']) ?> <span class="muted">/ <?= $this->num($city['garage_slots']) ?></span></p>
+      <p class="muted"><?= $city['garages'] < $city['garage_slots']
+          ? $this->te('city.garages_free', ['n' => $this->num($city['garage_slots'] - $city['garages']), 'price' => $this->money($city['garage_price_cents'])])
+          : $this->te('city.garages_full') ?></p>
     </article>
     <article class="card">
       <h2><?= $this->te('city.residents') ?></h2>
@@ -39,7 +37,7 @@ $this->meta = [
     <article class="card">
       <h2><?= $this->te('city.companies') ?></h2>
       <?php if ($companies): ?>
-        <ul class="plain"><?php foreach ($companies as $co): ?><li><a href="<?= $this->url('company', ['slug' => $co['slug']]) ?>"><?= $this->e($co['name']) ?></a></li><?php endforeach ?></ul>
+        <ul class="plain"><?php foreach ($companies as $co): ?><li><a href="<?= $this->url('company', ['slug' => $co['slug']]) ?>"><?= $this->e($co['name']) ?></a><?= $co['hq'] ? ' <span class="muted small">· ' . $this->te('city.hq') . '</span>' : '' ?></li><?php endforeach ?></ul>
       <?php else: ?>
         <p class="muted"><?= $this->te('city.no_companies') ?></p>
       <?php endif ?>

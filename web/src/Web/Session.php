@@ -62,7 +62,7 @@ final class Session
     /** Valores del último formulario enviado con error, para no perderlos. */
     public static function keepOld(array $data): void
     {
-        unset($data['password'], $data['_csrf']);
+        unset($data['password'], $data['current'], $data['new'], $data['repeat'], $data['_csrf']);
         $_SESSION['old'] = $data;
     }
 

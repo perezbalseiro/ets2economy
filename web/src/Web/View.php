@@ -70,6 +70,15 @@ final class View
     }
 
     /** Nombre localizado de una fila con name / name_en (o prefijo dado). */
+    /** Foto o logo del jugador, o la inicial de su nombre si no tiene. */
+    public function avatar(array $user, string $class = 'avatar'): string
+    {
+        if (!empty($user['avatar']) && preg_match('/^[a-f0-9]{24}\.png$/', $user['avatar'])) {
+            return '<img class="' . $class . '" src="/uploads/avatars/' . $user['avatar'] . '" alt="" width="64" height="64">';
+        }
+        return '<span class="' . $class . '" aria-hidden="true">' . $this->e(mb_strtoupper(mb_substr((string) $user['display_name'], 0, 1))) . '</span>';
+    }
+
     public function name(array $row, string $prefix = 'name'): string
     {
         return $this->i18n->lang === 'en' && !empty($row[$prefix . '_en']) ? $row[$prefix . '_en'] : (string) $row[$prefix];
