@@ -79,21 +79,31 @@
     if (svg) {
         const root = svg.closest('.map');
         const W = svg.viewBox.baseVal.width, H = svg.viewBox.baseVal.height;
+        // El viewBox sigue la proporción de la pantalla; al alejar se puede ver el mapa entero con margen alrededor.
+        const ratio = () => { const r = svg.getBoundingClientRect(); return r.height / Math.max(1, r.width); };
+        const maxW = () => Math.max(W, H / ratio()) * 1.08;
         let vb = { x: 0, y: 0, w: W, h: H };
         const apply = () => {
-            vb.w = Math.min(W, Math.max(W / 8, vb.w)); vb.h = vb.w * H / W;
-            vb.x = Math.min(W - vb.w, Math.max(0, vb.x)); vb.y = Math.min(H - vb.h, Math.max(0, vb.y));
+            vb.w = Math.min(maxW(), Math.max(W / 8, vb.w)); vb.h = vb.w * ratio();
+            vb.x = vb.w >= W ? Math.min(0, Math.max(W - vb.w, vb.x)) : Math.min(W - vb.w, Math.max(0, vb.x));
+            vb.y = vb.h >= H ? Math.min(0, Math.max(H - vb.h, vb.y)) : Math.min(H - vb.h, Math.max(0, vb.y));
             svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
             root.toggleAttribute('data-zoomed', vb.w < W / 2.2);
-            root.style.setProperty('--k', String(Math.max(0.35, vb.w / W)));
+            // --k = unidades del SVG por píxel de pantalla: puntos y textos mantienen su tamaño en cualquier pantalla y zoom
+            root.style.setProperty('--k', String(vb.w / Math.max(1, svg.getBoundingClientRect().width)));
         };
-        // al cargar, encuadre centrado en Europa central
-        vb = { x: 300, y: 290, w: 960, h: 960 * H / W }; apply();
+        // al cargar, encuadre con todas las ciudades del juego a la vista
+        const fit = () => { const g = svg.querySelector('.map__cities'); const bb = g && g.getBBox();
+            if (!bb || !bb.width) { vb = { x: 300, y: 290, w: 960 }; apply(); return; }
+            const pad = 0.04, w = Math.max(bb.width, bb.height / ratio()) * (1 + 2 * pad);
+            vb = { x: bb.x + bb.width / 2 - w / 2, y: bb.y + bb.height / 2 - w * ratio() / 2, w }; apply(); };
+        fit();
+        window.addEventListener('resize', () => { const cx = vb.x + vb.w / 2, cy = vb.y + vb.h / 2; apply(); vb.x = cx - vb.w / 2; vb.y = cy - vb.h / 2; apply(); });
         const toSvg = (cx, cy) => { const r = svg.getBoundingClientRect(); const s = Math.max(r.width / vb.w, r.height / vb.h);
             const ox = (r.width - vb.w * s) / 2, oy = (r.height - vb.h * s) / 2; return { x: vb.x + (cx - r.left - ox) / s, y: vb.y + (cy - r.top - oy) / s, s }; };
         const zoom = (f, cx, cy) => { const r = svg.getBoundingClientRect(); const p = toSvg(cx ?? r.left + r.width / 2, cy ?? r.top + r.height / 2);
-            const nw = Math.min(W, Math.max(W / 8, vb.w * f)); const k = nw / vb.w;
-            vb = { x: p.x - (p.x - vb.x) * k, y: p.y - (p.y - vb.y) * k, w: nw, h: nw * H / W }; apply(); };
+            const nw = Math.min(maxW(), Math.max(W / 8, vb.w * f)); const k = nw / vb.w;
+            vb = { x: p.x - (p.x - vb.x) * k, y: p.y - (p.y - vb.y) * k, w: nw }; apply(); };
         svg.addEventListener('wheel', (e) => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
         root.querySelectorAll('[data-zoom]').forEach((b) => b.addEventListener('click', () => zoom(b.dataset.zoom === '1' ? 1 / 1.4 : 1.4)));
         let drag = null;
