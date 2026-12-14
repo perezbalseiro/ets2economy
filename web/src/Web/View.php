@@ -84,6 +84,14 @@ final class View
         return $this->i18n->lang === 'en' && !empty($row[$prefix . '_en']) ? $row[$prefix . '_en'] : (string) $row[$prefix];
     }
 
+    /** Nombre de un hueco de pieza (engine, accessory/beacon, trailer_wheel/r_tire...). */
+    public function slotName(string $slot): string
+    {
+        $key = 'slot.' . preg_replace('#^(accessory|wheel|trailer_wheel|paint_job)/#', '', $slot);
+        $name = $this->i18n->has($key) ? $this->i18n->t($key) : ucfirst(str_replace('_', ' ', basename($slot)));
+        return str_starts_with($slot, 'trailer_wheel/') ? $name . ' (' . $this->i18n->t('vehicle.trailer') . ')' : $name;
+    }
+
     public function money(int|string $cents): string
     {
         return $this->i18n->money((int) $cents);
@@ -133,6 +141,8 @@ final class View
             $r['reference_type'] === 'trip' => $this->t('ledger.trip', ['mode' => mb_strtolower($this->t('travel.mode_' . $r['trip_mode'])), 'route' => $route]),
             $r['reference_type'] === 'license' && preg_match('/^Curso (\S+)$/', $r['description'], $m) === 1 => $this->t('ledger.license', ['code' => $m[1]]),
             $r['description'] === 'Fondos iniciales' => $this->t('ledger.grant'),
+            str_starts_with((string) $r['reference_type'], 'vehicle_') && $this->i18n->has('ledger.' . $r['reference_type'])
+                => $this->t('ledger.' . $r['reference_type'], ['v' => $r['description']]),
             default => $r['description'],
         };
     }

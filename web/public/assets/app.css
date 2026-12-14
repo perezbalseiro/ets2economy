@@ -411,3 +411,20 @@ img.avatar { object-fit: cover; padding: 0; background: var(--surface-2); }
 .me__photo { display: flex !important; align-items: center; gap: .6rem; padding: .2rem 0 .5rem !important; color: var(--muted) !important; font-size: .8rem !important; }
 .me__photo:hover { background: none !important; color: var(--accent) !important; }
 .form .check input { width: auto; margin: 0; accent-color: var(--bad); }
+
+/* Catálogo de vehículos, mercado y taller */
+a.tile { color: var(--text); text-decoration: none; display: flex; flex-direction: column; gap: .35rem; }
+a.tile:hover { border-color: var(--accent); }
+a.tile .price { margin-top: auto; }
+.parts { padding: 0; margin-bottom: .6rem; }
+.parts > summary { cursor: pointer; padding: .8rem 1rem; list-style: none; }
+.parts > summary::-webkit-details-marker { display: none; }
+.parts > summary::before { content: "+"; display: inline-block; width: 1.2rem; color: var(--accent); font-weight: 800; }
+.parts[open] > summary::before { content: "−"; }
+.parts .table-wrap { padding: 0 1rem 1rem; }
+.sell { margin: .5rem 0; }
+.sell > summary { list-style: none; display: inline-block; cursor: pointer; }
+.sell > summary::-webkit-details-marker { display: none; }
+.sell[open] > summary { opacity: .7; }
+.sell form { margin-top: .6rem; display: grid; gap: .5rem; }
+.listing form { margin-top: .6rem; }

@@ -13,6 +13,8 @@ use Ets2Economy\Domain\Licenses;
 use Ets2Economy\Domain\MapProjection;
 use Ets2Economy\Domain\Players;
 use Ets2Economy\Domain\Travel;
+use Ets2Economy\Domain\VehicleCatalog;
+use Ets2Economy\Domain\VehicleMarket;
 
 /**
  * Web pública (indexable, renderizada en servidor) y panel privado del jugador (noindex).
@@ -250,18 +252,49 @@ final class App
 
     private function pageMarket(View $v): string
     {
-        return $v->render('market', ['listings' => $this->listings()]);
+        $market = $this->market();
+        $market->restockDealer();
+        $kind = in_array($_GET['kind'] ?? '', ['truck', 'trailer'], true) ? $_GET['kind'] : null;
+        return $v->render('market', [
+            'kind' => $kind,
+            'dealer' => $market->listings('system', $kind),
+            'private' => $market->listings('private', $kind),
+            'models' => array_filter((new VehicleCatalog($this->db()))->models($kind), static fn ($m) => $m['sold_new'] && $m['kind'] !== 'bus'),
+            'cash' => $this->player ? $this->ledger()->balance($this->ledger()->account('player', (int) $this->player['id'], 'cash')) : null,
+        ]);
+    }
+
+    private function pageVehicles(View $v): string
+    {
+        $cat = new VehicleCatalog($this->db());
+        $byKind = [];
+        foreach ($cat->models() as $m) {
+            $byKind[$m['kind']][$m['brand']][] = $m;
+        }
+        return $v->render('vehicles', ['byKind' => $byKind, 'totals' => $cat->totals()]);
+    }
+
+    private function pageVehicle(View $v): string
+    {
+        $cat = new VehicleCatalog($this->db());
+        $model = $cat->model($this->params['slug']) ?? throw new NotFound();
+        return $v->render('vehicle', [
+            'model' => $model,
+            'configs' => $cat->configs($model['code']),
+            'parts' => $cat->partsBySlot($model['code']),
+            'used' => array_values(array_filter($this->market()->listings(null, $model['kind']), static fn ($l) => $l['model_code'] === $model['code'])),
+            'cash' => $this->player ? $this->ledger()->balance($this->ledger()->account('player', (int) $this->player['id'], 'cash')) : null,
+        ]);
     }
 
     private function listings(?string $city = null): array
     {
-        $sql = "SELECT l.*, ve.kind, ve.model, ve.odometer_km, ve.wear_engine, ve.wear_cabin, ve.wear_chassis,
-                       c.name AS city, c.name_en AS city_en, c.slug AS city_slug
-                FROM vehicle_listings l JOIN vehicles ve ON ve.id = l.vehicle_id JOIN cities c ON c.code = l.city_code
-                WHERE l.status = 'active'" . ($city ? ' AND l.city_code = ?' : '') . ' ORDER BY ve.kind, l.price_cents';
-        $q = $this->db()->prepare($sql);
-        $q->execute($city ? [$city] : []);
-        return $q->fetchAll();
+        return $this->market()->listings(null, null, $city);
+    }
+
+    private function market(): VehicleMarket
+    {
+        return new VehicleMarket($this->db(), $this->ledger());
     }
 
     private function pageRegister(View $v): string
@@ -347,6 +380,47 @@ final class App
             'trips' => $trips->fetchAll(),
             'cash' => $this->ledger()->balance($this->ledger()->account('player', (int) $p['id'], 'cash')),
             'selected' => (string) ($_GET['to'] ?? ''),
+        ]);
+    }
+
+    private function pagePanelFleet(View $v): string
+    {
+        return $v->render('panel/fleet', [
+            'fleet' => $this->market()->fleet((int) $this->player['id']),
+            'cash' => $this->ledger()->balance($this->ledger()->account('player', (int) $this->player['id'], 'cash')),
+        ]);
+    }
+
+    private function pagePanelVehicle(View $v): string
+    {
+        $market = $this->market();
+        $veh = $market->vehicle((int) $this->params['slug']);
+        if (!$veh || $veh['owner_type'] !== 'player' || (int) $veh['owner_id'] !== (int) $this->player['id']) {
+            throw new NotFound();
+        }
+        $installed = $market->installed((int) $veh['id']);
+        $units = array_column($installed, 'unit');
+        $players = new Players($this->db());
+        $options = [];
+        foreach ((new VehicleCatalog($this->db()))->partsBySlot((string) $veh['model_code']) as $slot => $parts) {
+            foreach ($parts as $p) {
+                $p['fits'] = !$p['suitable_for'] || array_intersect(explode(',', $p['suitable_for']), $units);
+                $p['dlc_ok'] = $players->canUseDlc((int) $this->player['id'], $p['dlc']);
+                $options[$slot][] = $p;
+            }
+        }
+        $listed = $this->db()->prepare("SELECT COUNT(*) FROM vehicle_listings WHERE vehicle_id = ? AND status = 'active'");
+        $listed->execute([$veh['id']]);
+        $history = $this->db()->prepare('SELECT * FROM vehicle_transfers WHERE vehicle_id = ? ORDER BY id DESC');
+        $history->execute([$veh['id']]);
+        return $v->render('panel/vehicle', [
+            'veh' => $veh,
+            'installed' => $installed,
+            'options' => $options,
+            'listed' => (int) $listed->fetchColumn() > 0,
+            'offer' => VehicleMarket::dealerOffer((int) $veh['new_value_cents'], (int) $veh['odometer_km'], VehicleMarket::wear($veh)),
+            'history' => $history->fetchAll(),
+            'cash' => $this->ledger()->balance($this->ledger()->account('player', (int) $this->player['id'], 'cash')),
         ]);
     }
 
@@ -462,6 +536,44 @@ final class App
                         'cost' => $this->i18n->money($r['cost_cents']), 'time' => $this->i18n->duration($r['duration_min']),
                     ]);
                     break;
+                case 'market':
+                case 'vehicle':
+                    $market = $this->market();
+                    if (($in['action'] ?? '') === 'buy_new') {
+                        $id = $market->buyNew($p, (int) ($in['config'] ?? 0));
+                        Session::flash('ok', 'flash.vehicle_bought');
+                    } else {
+                        $id = $market->buyListing($p, (int) ($in['listing'] ?? 0));
+                        Session::flash('ok', 'flash.vehicle_bought_used');
+                    }
+                    $back = $this->url('panel.vehicle', ['slug' => $id]);
+                    break;
+                case 'panel.fleet':
+                case 'panel.vehicle':
+                    $market = $this->market();
+                    $vid = (int) ($in['vehicle'] ?? 0);
+                    switch ($in['action'] ?? '') {
+                        case 'sell_dealer':
+                            $paid = $market->sellToDealer($p, $vid);
+                            Session::flash('ok', 'flash.vehicle_sold_dealer', ['amount' => $this->i18n->money($paid)]);
+                            $back = $this->url('panel.fleet');
+                            break;
+                        case 'list':
+                            $market->listPrivate($p, $vid, self::cents((string) ($in['price'] ?? '')), (string) ($in['description'] ?? ''));
+                            Session::flash('ok', 'flash.vehicle_listed');
+                            break;
+                        case 'withdraw':
+                            $market->withdraw($p, (int) ($in['listing'] ?? 0));
+                            Session::flash('ok', 'flash.vehicle_withdrawn');
+                            break;
+                        case 'install':
+                            $market->installPart($p, $vid, (int) ($in['part'] ?? 0));
+                            Session::flash('ok', 'flash.part_installed');
+                            break;
+                        default:
+                            throw new NotFound();
+                    }
+                    break;
                 case 'panel.licenses':
                     (new Licenses($this->db(), $this->ledger()))->buy($p, (string) ($in['code'] ?? ''));
                     Session::flash('ok', 'flash.license_bought');
@@ -515,6 +627,16 @@ final class App
             Session::keepOld($in);
         }
         $this->redirect($back);
+    }
+
+    /** Importe escrito por el jugador ("45.000", "45000,50", "45 000 €") a céntimos. */
+    public static function cents(string $s): int
+    {
+        $s = preg_replace('/[^\d,.]/', '', $s) ?? '';
+        if (preg_match('/^(.*)[,.](\d{1,2})$/', $s, $m)) {
+            return (int) (preg_replace('/\D/', '', $m[1]) ?: '0') * 100 + (int) str_pad($m[2], 2, '0');
+        }
+        return (int) (preg_replace('/\D/', '', $s) ?: '0') * 100;
     }
 
     /** Máximo 10 intentos de entrar o registrarse por IP cada 15 minutos. */
@@ -619,6 +741,9 @@ final class App
         }
         foreach ($this->db()->query('SELECT slug FROM companies ORDER BY slug')->fetchAll(\PDO::FETCH_COLUMN) as $slug) {
             $urls[] = ['company', ['slug' => $slug]];
+        }
+        foreach ($this->db()->query('SELECT slug FROM vehicle_models ORDER BY sort')->fetchAll(\PDO::FETCH_COLUMN) as $slug) {
+            $urls[] = ['vehicle', ['slug' => $slug]];
         }
         header('Content-Type: application/xml; charset=utf-8');
         $x = '<?xml version="1.0" encoding="UTF-8"?>' . "\n"

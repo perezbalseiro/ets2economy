@@ -11,7 +11,18 @@ final class I18n
 
     public function __construct(public readonly string $lang)
     {
-        $this->strings = self::$cache[$lang] ??= require __DIR__ . '/../../lang/' . $lang . '.php';
+        $this->strings = self::$cache[$lang] ??= self::load($lang);
+    }
+
+    /** lang/{lang}.php más los ficheros por tema lang/{lang}.*.php (p. ej. es.vehicles.php). */
+    public static function load(string $lang): array
+    {
+        $dir = __DIR__ . '/../../lang/';
+        $strings = require $dir . $lang . '.php';
+        foreach (glob($dir . $lang . '.*.php') ?: [] as $f) {
+            $strings += require $f;
+        }
+        return $strings;
     }
 
     public function t(string $key, array $params = []): string

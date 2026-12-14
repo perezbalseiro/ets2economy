@@ -125,8 +125,8 @@ check(Routes::match('es', 'ciudades/../panel') === null, 'rutas: rechaza slugs r
 check(Routes::match('en', 'ciudades') === null, 'rutas: la URL española no vale en inglés');
 
 // 7. Traducciones: mismas claves en es y en, y toda clave fija usada en plantillas existe
-$es = require __DIR__ . '/../lang/es.php';
-$en = require __DIR__ . '/../lang/en.php';
+$es = I18n::load('es');
+$en = I18n::load('en');
 check(array_diff_key($es, $en) === [], 'i18n: claves de es que faltan en en: ' . implode(', ', array_keys(array_diff_key($es, $en))));
 check(array_diff_key($en, $es) === [], 'i18n: claves de en que faltan en es: ' . implode(', ', array_keys(array_diff_key($en, $es))));
 $files = array_merge(glob(__DIR__ . '/../templates/*.php'), glob(__DIR__ . '/../templates/*/*.php'), glob(__DIR__ . '/../templates/*/*/*.php'),
@@ -152,6 +152,28 @@ check($q['cost_cents'] === 500 + 13 * 378 && $q['duration_min'] === 30 + (int) c
 check(!Travel::quote('plane', 200)['available'] && Travel::quote('plane', 900)['available'], 'viajes: avión solo desde 400 km');
 check(JobBoard::allowedMinutes(300) > 300 / 65 * 60, 'trabajos: el plazo cubre la conducción');
 check(JobBoard::allowedMinutes(1300) >= 1300 / 65 * 60 + 660, 'trabajos: un porte largo incluye el descanso diario');
+
+// 9. Mercado de vehículos: valoración y precios
+use Ets2Economy\Domain\VehicleMarket;
+use Ets2Economy\Web\App;
+$nv = 12000000; // 120.000 €
+check(VehicleMarket::dealerOffer($nv, 0) < $nv, 'mercado: el concesionario paga menos que el valor a nuevo incluso a 0 km');
+check(VehicleMarket::dealerOffer($nv, 0) === (int) floor($nv * VehicleMarket::RESIDUAL_MAX), 'mercado: oferta a 0 km = 85 %');
+$prev = PHP_INT_MAX;
+$monotone = true;
+foreach ([0, 50000, 200000, 500000, 900000, 1500000] as $km) {
+    $o = VehicleMarket::dealerOffer($nv, $km);
+    $monotone = $monotone && $o < $prev;
+    $prev = $o;
+}
+check($monotone, 'mercado: la oferta baja con los kilómetros');
+check(VehicleMarket::dealerOffer($nv, 400000) > 0.40 * $nv && VehicleMarket::dealerOffer($nv, 400000) < 0.50 * $nv, 'mercado: 400.000 km ≈ 44 %');
+check(VehicleMarket::dealerOffer($nv, 9000000) === (int) floor($nv * VehicleMarket::RESIDUAL_MIN), 'mercado: suelo de valor residual');
+check(VehicleMarket::dealerOffer($nv, 300000, 0.4) < VehicleMarket::dealerOffer($nv, 300000), 'mercado: el desgaste baja la oferta');
+check(VehicleMarket::dealerPrice($nv, 300000) > VehicleMarket::dealerOffer($nv, 300000), 'mercado: el concesionario revende con margen');
+check(VehicleMarket::dealerPrice($nv, 0) <= 0.95 * $nv, 'mercado: un usado nunca cuesta más del 95 % del nuevo');
+check(App::cents('45.000') === 4500000 && App::cents('45000,50') === 4500050 && App::cents('1.250,5 €') === 125050 && App::cents('abc') === 0,
+    'mercado: importes escritos por el jugador');
 
 echo ($tests - $failures) . "/{$tests} tests OK\n";
 exit($failures ? 1 : 0);
