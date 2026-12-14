@@ -91,7 +91,10 @@
     document.querySelectorAll('[data-catalog]').forEach((sec) => {
         const sel = sec.querySelector('[data-brand-select]');
         if (!sel) return;
-        const show = () => sec.querySelectorAll('[data-brand]').forEach((b) => b.toggleAttribute('data-shown', b.dataset.brand === sel.value));
+        const show = () => {
+            sec.toggleAttribute('data-all', sel.value === 'all');
+            sec.querySelectorAll('[data-brand]').forEach((b) => b.toggleAttribute('data-shown', sel.value === 'all' || b.dataset.brand === sel.value));
+        };
         sec.setAttribute('data-js', ''); sel.addEventListener('change', show); show();
     });
 

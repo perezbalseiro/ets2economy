@@ -242,6 +242,7 @@ return [
     'slot.r_tire' => 'Neumático trasero',
     'slot.r_wheel' => 'Rueda trasera',
     'slot.t_wheel' => 'Ruedas del remolque',
+    'catalog.all_brands' => 'Todas las marcas',
     'catalog.brand' => 'Marca',
     'catalog.photo_soon' => 'Foto próximamente',
     'catalog.see' => 'Ver ficha',

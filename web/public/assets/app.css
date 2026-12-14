@@ -484,7 +484,7 @@ a.tile .price { margin-top: auto; }
 .catalog__brand { margin-bottom: 1.5rem; }
 .catalog__brand-name { font-size: .85rem; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin-bottom: .6rem; }
 .catalog[data-js] .catalog__brand:not([data-shown]) { display: none; }
-.catalog[data-js] .catalog__brand-name { display: none; }
+.catalog[data-js]:not([data-all]) .catalog__brand-name { display: none; }
 .catalog__list { list-style: none; padding: 0; display: grid; gap: .7rem; }
 .vrow { display: grid; grid-template-columns: 200px 1fr auto; gap: 1.2rem; align-items: center; padding: .8rem; text-decoration: none; color: inherit; }
 .vrow:hover { border-color: var(--accent); }
