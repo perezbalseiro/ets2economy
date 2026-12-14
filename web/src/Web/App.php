@@ -727,6 +727,59 @@ final class App
         echo $v->render('notfound');
     }
 
+    /**
+     * Páginas con parámetro que se enlazan una a una (fichas públicas). Lo usan el mapa web y sitemap.xml:
+     * una ruta pública nueva con {slug} se añade aquí para que aparezca en los dos.
+     * Cada fila: slug, name, name_en y group / group_en para agrupar en el mapa web.
+     */
+    private function dynamicPages(): array
+    {
+        $db = $this->db();
+        return [
+            'city' => $db->query('SELECT c.slug, c.name, c.name_en, co.name AS `group`, co.name_en AS group_en
+                                  FROM cities c JOIN countries co ON co.code = c.country_code ORDER BY c.slug')->fetchAll(),
+            'company' => $db->query("SELECT slug, name, name AS name_en, '' AS `group`, '' AS group_en FROM companies ORDER BY name")->fetchAll(),
+            'vehicle' => $db->query("SELECT slug, CONCAT(brand, ' ', name) AS name, CONCAT(brand, ' ', name_en) AS name_en,
+                                     kind AS `group`, kind AS group_en FROM vehicle_models ORDER BY kind = 'bus', kind, brand, sort")->fetchAll(),
+        ];
+    }
+
+    /** Mapa web: todas las páginas por secciones, generado desde Routes::ALL para que crezca solo. */
+    private function pageSitemap(View $v): string
+    {
+        $dynamic = $this->dynamicPages();
+        $coll = $this->collator();
+        $sections = array_fill_keys(Routes::CATEGORIES, []);
+        foreach (Routes::ALL as $name => $r) {
+            if (!isset($r['cat'])) {
+                continue;
+            }
+            $hasParam = str_contains($r['es'], '{');
+            if ($hasParam && !isset($dynamic[$name])) {
+                continue; // páginas privadas con parámetro (p. ej. un vehículo propio): no se listan
+            }
+            $item = ['route' => $name, 'groups' => []];
+            if ($hasParam && !$dynamic[$name]) {
+                continue; // aún no hay fichas (p. ej. ninguna empresa)
+            }
+            if ($hasParam) {
+                foreach ($dynamic[$name] as $row) {
+                    $g = $name === 'vehicle' ? $this->i18n->t('sitemap.kind.' . $row['group']) : $v->name($row, 'group');
+                    $item['groups'][$g][] = $row;
+                }
+                if ($name === 'city') {
+                    uksort($item['groups'], [$coll, 'compare']);
+                    foreach ($item['groups'] as &$list) {
+                        usort($list, fn ($a, $b) => $coll->compare($v->name($a), $v->name($b)));
+                    }
+                    unset($list);
+                }
+            }
+            $sections[$r['cat']][] = $item;
+        }
+        return $v->render('sitemap', ['sections' => array_filter($sections)]);
+    }
+
     private function sitemap(): void
     {
         $base = rtrim((string) $this->cfg['base_url'], '/');
@@ -736,14 +789,10 @@ final class App
                 $urls[] = [$name, []];
             }
         }
-        foreach ($this->db()->query('SELECT slug FROM cities ORDER BY slug')->fetchAll(\PDO::FETCH_COLUMN) as $slug) {
-            $urls[] = ['city', ['slug' => $slug]];
-        }
-        foreach ($this->db()->query('SELECT slug FROM companies ORDER BY slug')->fetchAll(\PDO::FETCH_COLUMN) as $slug) {
-            $urls[] = ['company', ['slug' => $slug]];
-        }
-        foreach ($this->db()->query('SELECT slug FROM vehicle_models ORDER BY sort')->fetchAll(\PDO::FETCH_COLUMN) as $slug) {
-            $urls[] = ['vehicle', ['slug' => $slug]];
+        foreach ($this->dynamicPages() as $route => $rows) {
+            foreach ($rows as $row) {
+                $urls[] = [$route, ['slug' => $row['slug']]];
+            }
         }
         header('Content-Type: application/xml; charset=utf-8');
         $x = '<?xml version="1.0" encoding="UTF-8"?>' . "\n"

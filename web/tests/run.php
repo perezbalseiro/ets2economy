@@ -127,6 +127,17 @@ check(Routes::match('en', 'ciudades') === null, 'rutas: la URL española no vale
 // 7. Traducciones: mismas claves en es y en, y toda clave fija usada en plantillas existe
 $es = I18n::load('es');
 $en = I18n::load('en');
+// Mapa web: toda ruta (salvo las acciones solo POST) tiene sección y nombre visible en los dos idiomas
+foreach (Routes::ALL as $name => $r) {
+    if ($name === 'logout') {
+        continue;
+    }
+    check(in_array($r['cat'] ?? null, Routes::CATEGORIES, true), "mapa web: la ruta {$name} tiene 'cat' válida");
+    foreach (['es' => $es, 'en' => $en] as $lang => $dict) {
+        check(isset($dict['sitemap.route.' . $name]), "mapa web: falta sitemap.route.{$name} en {$lang}");
+        check(!isset($r['cat']) || isset($dict['sitemap.cat.' . $r['cat']]), "mapa web: falta sitemap.cat.{$r['cat']} en {$lang}");
+    }
+}
 check(array_diff_key($es, $en) === [], 'i18n: claves de es que faltan en en: ' . implode(', ', array_keys(array_diff_key($es, $en))));
 check(array_diff_key($en, $es) === [], 'i18n: claves de en que faltan en es: ' . implode(', ', array_keys(array_diff_key($en, $es))));
 $files = array_merge(glob(__DIR__ . '/../templates/*.php'), glob(__DIR__ . '/../templates/*/*.php'), glob(__DIR__ . '/../templates/*/*/*.php'),

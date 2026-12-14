@@ -6,34 +6,41 @@ namespace Ets2Economy\Web;
 /**
  * Rutas de la web, con la URL traducida a cada idioma (/es/ciudades y /en/cities).
  * 'sitemap' => true: página pública indexable que va al sitemap.
+ * 'cat': sección del mapa web (/es/mapa-web) donde aparece la página; su nombre visible es la clave
+ *        de traducción sitemap.route.<ruta> y el de la sección sitemap.cat.<cat>. Toda ruta nueva debe
+ *        llevar 'cat' (salvo acciones solo POST) y esas claves en es y en: los tests lo comprueban.
  */
 final class Routes
 {
     public const LANGS = ['es', 'en'];
 
+    /** Orden de las secciones del mapa web. */
+    public const CATEGORIES = ['explore', 'world', 'economy', 'vehicles', 'account', 'panel'];
+
     public const ALL = [
-        'home'          => ['es' => '',                 'en' => '',                  'sitemap' => true],
-        'map'           => ['es' => 'mapa',             'en' => 'map',               'sitemap' => true],
-        'guide'         => ['es' => 'guia',             'en' => 'guide',             'sitemap' => true],
-        'cities'        => ['es' => 'ciudades',         'en' => 'cities',            'sitemap' => true],
-        'city'          => ['es' => 'ciudades/{slug}',  'en' => 'cities/{slug}'],
-        'companies'     => ['es' => 'empresas',         'en' => 'companies',         'sitemap' => true],
-        'company'       => ['es' => 'empresas/{slug}',  'en' => 'companies/{slug}'],
-        'market'        => ['es' => 'mercado',          'en' => 'market',            'sitemap' => true],
-        'vehicles'      => ['es' => 'vehiculos',        'en' => 'vehicles',          'sitemap' => true],
-        'vehicle'       => ['es' => 'vehiculos/{slug}', 'en' => 'vehicles/{slug}'],
-        'register'      => ['es' => 'registro',         'en' => 'sign-up'],
-        'login'         => ['es' => 'entrar',           'en' => 'log-in'],
+        'home'          => ['es' => '',                 'en' => '',                  'sitemap' => true, 'cat' => 'explore'],
+        'map'           => ['es' => 'mapa',             'en' => 'map',               'sitemap' => true, 'cat' => 'explore'],
+        'guide'         => ['es' => 'guia',             'en' => 'guide',             'sitemap' => true, 'cat' => 'explore'],
+        'sitemap'       => ['es' => 'mapa-web',         'en' => 'site-map',          'sitemap' => true, 'cat' => 'explore'],
+        'cities'        => ['es' => 'ciudades',         'en' => 'cities',            'sitemap' => true, 'cat' => 'world'],
+        'city'          => ['es' => 'ciudades/{slug}',  'en' => 'cities/{slug}', 'cat' => 'world'],
+        'companies'     => ['es' => 'empresas',         'en' => 'companies',         'sitemap' => true, 'cat' => 'economy'],
+        'company'       => ['es' => 'empresas/{slug}',  'en' => 'companies/{slug}', 'cat' => 'economy'],
+        'market'        => ['es' => 'mercado',          'en' => 'market',            'sitemap' => true, 'cat' => 'economy'],
+        'vehicles'      => ['es' => 'vehiculos',        'en' => 'vehicles',          'sitemap' => true, 'cat' => 'vehicles'],
+        'vehicle'       => ['es' => 'vehiculos/{slug}', 'en' => 'vehicles/{slug}', 'cat' => 'vehicles'],
+        'register'      => ['es' => 'registro',         'en' => 'sign-up', 'cat' => 'account'],
+        'login'         => ['es' => 'entrar',           'en' => 'log-in', 'cat' => 'account'],
         'logout'        => ['es' => 'salir',            'en' => 'log-out'],
-        'panel'         => ['es' => 'panel',            'en' => 'dashboard'],
-        'panel.jobs'    => ['es' => 'panel/trabajos',   'en' => 'dashboard/jobs'],
-        'panel.travel'  => ['es' => 'panel/viajar',     'en' => 'dashboard/travel'],
-        'panel.fleet'   => ['es' => 'panel/flota',      'en' => 'dashboard/fleet'],
-        'panel.vehicle' => ['es' => 'panel/flota/{slug}', 'en' => 'dashboard/fleet/{slug}'],
-        'panel.licenses'=> ['es' => 'panel/autoescuela', 'en' => 'dashboard/driving-school'],
-        'panel.ledger'  => ['es' => 'panel/cuentas',    'en' => 'dashboard/accounts'],
-        'panel.client'  => ['es' => 'panel/cliente',    'en' => 'dashboard/client'],
-        'panel.settings'=> ['es' => 'panel/ajustes',    'en' => 'dashboard/settings'],
+        'panel'         => ['es' => 'panel',            'en' => 'dashboard', 'cat' => 'panel'],
+        'panel.jobs'    => ['es' => 'panel/trabajos',   'en' => 'dashboard/jobs', 'cat' => 'panel'],
+        'panel.travel'  => ['es' => 'panel/viajar',     'en' => 'dashboard/travel', 'cat' => 'panel'],
+        'panel.fleet'   => ['es' => 'panel/flota',      'en' => 'dashboard/fleet', 'cat' => 'panel'],
+        'panel.vehicle' => ['es' => 'panel/flota/{slug}', 'en' => 'dashboard/fleet/{slug}', 'cat' => 'panel'],
+        'panel.licenses'=> ['es' => 'panel/autoescuela', 'en' => 'dashboard/driving-school', 'cat' => 'panel'],
+        'panel.ledger'  => ['es' => 'panel/cuentas',    'en' => 'dashboard/accounts', 'cat' => 'panel'],
+        'panel.client'  => ['es' => 'panel/cliente',    'en' => 'dashboard/client', 'cat' => 'panel'],
+        'panel.settings'=> ['es' => 'panel/ajustes',    'en' => 'dashboard/settings', 'cat' => 'panel'],
     ];
 
     /** @return array{0:string, 1:array<string,string>}|null [nombre, parámetros] */
