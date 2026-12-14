@@ -31,6 +31,9 @@ final class Routes
         'vehicle'       => ['es' => 'vehiculos/{slug}', 'en' => 'vehicles/{slug}', 'cat' => 'vehicles'],
         'register'      => ['es' => 'registro',         'en' => 'sign-up', 'cat' => 'account'],
         'login'         => ['es' => 'entrar',           'en' => 'log-in', 'cat' => 'account'],
+        'password.forgot' => ['es' => 'entrar/recuperar', 'en' => 'log-in/recover', 'cat' => 'account'],
+        'password.reset'  => ['es' => 'entrar/recuperar/{slug}', 'en' => 'log-in/recover/{slug}', 'cat' => 'account'],
+        'email.verify'  => ['es' => 'cuenta/verificar/{slug}', 'en' => 'account/verify/{slug}', 'cat' => 'account'],
         'logout'        => ['es' => 'salir',            'en' => 'log-out'],
         'panel'         => ['es' => 'panel',            'en' => 'dashboard', 'cat' => 'panel'],
         'panel.jobs'    => ['es' => 'panel/trabajos',   'en' => 'dashboard/jobs', 'cat' => 'panel'],
@@ -41,6 +44,7 @@ final class Routes
         'panel.ledger'  => ['es' => 'panel/cuentas',    'en' => 'dashboard/accounts', 'cat' => 'panel'],
         'panel.client'  => ['es' => 'panel/cliente',    'en' => 'dashboard/client', 'cat' => 'panel'],
         'panel.settings'=> ['es' => 'panel/ajustes',    'en' => 'dashboard/settings', 'cat' => 'panel'],
+        'panel.security'=> ['es' => 'panel/seguridad',  'en' => 'dashboard/security', 'cat' => 'panel'],
     ];
 
     /** @return array{0:string, 1:array<string,string>}|null [nombre, parámetros] */

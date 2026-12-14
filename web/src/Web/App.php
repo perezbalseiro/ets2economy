@@ -15,6 +15,10 @@ use Ets2Economy\Domain\Players;
 use Ets2Economy\Domain\Travel;
 use Ets2Economy\Domain\VehicleCatalog;
 use Ets2Economy\Domain\VehicleMarket;
+use Ets2Economy\Security\Auth;
+use Ets2Economy\Security\Headers;
+use Ets2Economy\Security\QrCode;
+use Ets2Economy\Security\Totp;
 
 /**
  * Web pública (indexable, renderizada en servidor) y panel privado del jugador (noindex).
@@ -49,9 +53,20 @@ final class App
         return $this->ledger ??= new Ledger($this->db());
     }
 
+    private ?Auth $auth = null;
+
+    private function auth(): Auth
+    {
+        return $this->auth ??= Auth::fromGlobals($this->db(), $this->cfg);
+    }
+
+    /** Páginas de la cuenta fuera del panel: noindex, sin caché y, si ya has entrado, te mandan al panel. */
+    private const ACCOUNT_ROUTES = ['login', 'register', 'password.forgot', 'password.reset'];
+
     public function handle(string $method, string $path, array $server): void
     {
         $https = ($server['HTTPS'] ?? '') === 'on' || ($server['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+        Headers::send($https);
         if ($path === '/' || $path === '') {
             $lang = I18n::negotiate($server['HTTP_ACCEPT_LANGUAGE'] ?? '');
             header('Vary: Accept-Language');
@@ -82,9 +97,15 @@ final class App
 
         Session::start($https);
         if ($uid = Session::userId()) {
-            $this->player = (new Players($this->db()))->byUser($uid);
-            if (!$this->player) {
+            // si la contraseña cambió o se cerraron todas las sesiones desde otro sitio, esta deja de valer
+            if ($this->auth()->sessionEpoch($uid) !== Session::epoch()) {
                 Session::logout();
+                Session::flash('info', 'flash.session_closed');
+            } else {
+                $this->player = (new Players($this->db()))->byUser($uid);
+                if (!$this->player) {
+                    Session::logout();
+                }
             }
         }
 
@@ -114,7 +135,7 @@ final class App
             $this->redirect($this->url('login'));
             return;
         }
-        if (in_array($this->route, ['login', 'register'], true) && $this->player) {
+        if (in_array($this->route, self::ACCOUNT_ROUTES, true) && $this->player) {
             $this->redirect($this->url('panel'));
             return;
         }
@@ -122,8 +143,8 @@ final class App
         $view = $this->view();
         $html = $this->$method($view);
         header('Content-Type: text/html; charset=utf-8');
-        if ($private || in_array($this->route, ['login', 'register'], true)) {
-            header('Cache-Control: no-store');
+        if ($private || in_array($this->route, [...self::ACCOUNT_ROUTES, 'email.verify'], true)) {
+            Headers::private();
         }
         echo $html;
     }
@@ -304,7 +325,48 @@ final class App
 
     private function pageLogin(View $v): string
     {
-        return $v->render('login');
+        // contraseña ya comprobada: falta el código de la app o uno de recuperación
+        return Session::pending2fa() ? $v->render('login_2fa') : $v->render('login');
+    }
+
+    private function pagePasswordForgot(View $v): string
+    {
+        return $v->render('password_forgot');
+    }
+
+    private function pagePasswordReset(View $v): string
+    {
+        return $v->render('password_reset', ['valid' => $this->auth()->peekToken('reset', $this->params['slug']) !== null]);
+    }
+
+    /** Enlace del correo de verificación. Marca el correo como confirmado y lleva al panel o a entrar. */
+    private function pageEmailVerify(View $v): string
+    {
+        $uid = $this->auth()->verifyEmail($this->params['slug']);
+        Session::flash($uid ? 'ok' : 'error', $uid ? 'flash.email_verified' : 'err.token');
+        $this->redirect($this->url($this->player ? 'panel.security' : 'login'));
+        return '';
+    }
+
+    private function pagePanelSecurity(View $v): string
+    {
+        $user = $this->auth()->user((int) $this->player['user_id']);
+        $setup = null;
+        if (!Auth::hasTotp($user) && isset($_SESSION['totp_setup'])) {
+            $secret = $_SESSION['totp_setup'];
+            $uri = Totp::uri($secret, $user['email'], Auth::ISSUER);
+            $setup = ['secret' => Totp::pretty($secret), 'qr' => QrCode::encode($uri)->svg(220, $this->i18n->t('security.qr_alt'))];
+        }
+        $codes = $_SESSION['recovery_codes'] ?? null;
+        unset($_SESSION['recovery_codes']);
+        return $v->render('panel/security', [
+            'user' => $user,
+            'totp' => Auth::hasTotp($user),
+            'setup' => $setup,
+            'codes' => $codes,
+            'codesLeft' => $this->auth()->recoveryCodesLeft((int) $user['id']),
+            'events' => $this->auth()->recentEvents((int) $user['id']),
+        ]);
     }
 
     private function pageLogout(View $v): string
@@ -492,29 +554,38 @@ final class App
         try {
             switch ($this->route) {
                 case 'register':
-                    $this->limitAttempts();
+                    $auth = $this->auth();
+                    $auth->throttle('register');
+                    $auth->record('register', null, true);
                     $r = (new Players($this->db()))->register(
                         (string) ($in['email'] ?? ''), (string) ($in['password'] ?? ''), (string) ($in['display_name'] ?? ''),
-                        (string) ($in['residence_city'] ?? ''), (int) $this->cfg['starting_cash_cents'], $this->i18n->lang
+                        (string) ($in['residence_city'] ?? ''), (int) $this->cfg['starting_cash_cents'], $this->i18n->lang,
+                        !empty($this->cfg['pwned_check'])
                     );
-                    Session::login($r['user_id']);
+                    $user = $auth->user($r['user_id']);
+                    $auth->event($r['user_id'], 'registered');
+                    $auth->sendVerification($user, $this->i18n->lang, (string) $this->cfg['base_url'], $this->verifyUrl(...), false);
+                    Session::login($r['user_id'], (int) $user['session_epoch']);
                     Session::flash('ok', 'flash.welcome');
                     $this->redirect($this->url('panel'));
                     return;
                 case 'login':
-                    $this->limitAttempts();
-                    $q = $this->db()->prepare('SELECT id, password_hash FROM users WHERE email = ?');
-                    $q->execute([strtolower(trim((string) ($in['email'] ?? '')))]);
-                    $u = $q->fetch();
-                    if (!$u || !password_verify((string) ($in['password'] ?? ''), $u['password_hash'])) {
-                        throw new GameError('err.login');
-                    }
-                    Session::login((int) $u['id']);
-                    $this->redirect($this->url('panel'));
+                    $this->postLogin($in);
                     return;
                 case 'logout':
                     Session::logout();
                     $this->redirect($this->url('home'));
+                    return;
+                case 'password.forgot':
+                    $this->auth()->requestPasswordReset((string) ($in['email'] ?? ''), $this->i18n->lang, (string) $this->cfg['base_url'],
+                        fn (string $t) => $this->url('password.reset', ['slug' => $t]));
+                    Session::flash('ok', 'flash.reset_sent');
+                    $this->redirect($this->url('login'));
+                    return;
+                case 'password.reset':
+                    $this->auth()->resetPassword($this->params['slug'], (string) ($in['new'] ?? ''), (string) ($in['repeat'] ?? ''), $this->i18n->lang);
+                    Session::flash('ok', 'flash.password_reset');
+                    $this->redirect($this->url('login'));
                     return;
             }
             if (!$this->player) {
@@ -628,10 +699,19 @@ final class App
                             Session::flash('ok', 'flash.saved');
                             break;
                         case 'password':
-                            $acc->changePassword($uid, (string) ($in['current'] ?? ''), (string) ($in['new'] ?? ''), (string) ($in['repeat'] ?? ''));
+                            $this->auth()->requirePassword($this->auth()->user($uid), (string) ($in['current'] ?? ''));
+                            $acc->changePassword($uid, (string) ($in['current'] ?? ''), (string) ($in['new'] ?? ''), (string) ($in['repeat'] ?? ''),
+                                !empty($this->cfg['pwned_check']));
+                            // se cierran las demás sesiones; esta sigue abierta
+                            Session::setEpoch($this->auth()->passwordChanged($this->auth()->user($uid), $this->i18n->lang));
                             Session::flash('ok', 'flash.password_saved');
                             break;
                         case 'delete':
+                            $user = $this->auth()->user($uid);
+                            $this->auth()->requirePassword($user, (string) ($in['password'] ?? ''));
+                            if (Auth::hasTotp($user) && !$this->auth()->verifySecondFactor($user, (string) ($in['code'] ?? ''))) {
+                                throw new GameError('err.2fa_code');
+                            }
                             $acc->delete($uid, (string) ($in['password'] ?? ''), !empty($in['confirm']));
                             Session::logout();
                             Session::flash('info', 'flash.account_deleted');
@@ -639,10 +719,18 @@ final class App
                             return;
                         default:
                             $lang = in_array($in['locale'] ?? '', Routes::LANGS, true) ? $in['locale'] : 'es';
+                            $before = $this->auth()->user($uid);
                             $acc->updateProfile($uid, (string) ($in['display_name'] ?? ''), (string) ($in['email'] ?? ''), $lang, (string) ($in['password'] ?? ''));
+                            if ($this->auth()->user($uid)['email'] !== $before['email']) {
+                                $this->auth()->emailChanged($before, $lang, (string) $this->cfg['base_url'], $this->verifyUrl(...));
+                                Session::flash('info', 'flash.email_changed');
+                            }
                             Session::flash('ok', 'flash.saved');
                             $back = Routes::path('panel.settings', $lang);
                     }
+                    break;
+                case 'panel.security':
+                    $this->postSecurity($in);
                     break;
                 default:
                     throw new NotFound();
@@ -664,19 +752,101 @@ final class App
         return (int) (preg_replace('/\D/', '', $s) ?: '0') * 100;
     }
 
-    /** Máximo 10 intentos de entrar o registrarse por IP cada 15 minutos. */
-    private function limitAttempts(): void
+    /**
+     * Entrar: contraseña y, si la cuenta tiene la verificación en dos pasos, después el código (action=2fa).
+     * Los fallos cuentan para el límite por IP y por cuenta.
+     */
+    private function postLogin(array $in): void
     {
-        $ip = hash('sha256', ($_SERVER['REMOTE_ADDR'] ?? '') . '|ets2e');
-        $q = $this->db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE ip_hash = ? AND created_at > NOW() - INTERVAL 15 MINUTE');
-        $q->execute([$ip]);
-        if ((int) $q->fetchColumn() >= 10) {
-            throw new GameError('err.too_many');
+        $auth = $this->auth();
+        $action = $in['action'] ?? '';
+        if ($action === 'cancel') {
+            Session::clearPending2fa();
+            $this->redirect($this->url('login'));
+            return;
         }
-        $this->db()->prepare('INSERT INTO login_attempts (ip_hash) VALUES (?)')->execute([$ip]);
-        if (random_int(1, 50) === 1) {
-            $this->db()->exec('DELETE FROM login_attempts WHERE created_at < NOW() - INTERVAL 1 DAY');
+        if ($action === '2fa') {
+            $uid = Session::pending2fa();
+            if ($uid === null) {
+                Session::flash('error', 'err.2fa_expired');
+                $this->redirect($this->url('login'));
+                return;
+            }
+            $user = $auth->user($uid);
+            if (!$auth->verifySecondFactor($user, (string) ($in['code'] ?? ''))) {
+                Session::failPending2fa();
+                throw new GameError('err.2fa_code');
+            }
+            $auth->loginSucceeded($user, 'login_2fa');
+            Session::login($uid, (int) $user['session_epoch']);
+            $left = $auth->recoveryCodesLeft($uid);
+            if ($left <= 3) {
+                Session::flash('info', 'flash.recovery_low', ['n' => $left]);
+            }
+            $this->redirect($this->url('panel'));
+            return;
         }
+        $user = $auth->checkPassword((string) ($in['email'] ?? ''), (string) ($in['password'] ?? ''));
+        if (Auth::hasTotp($user)) {
+            Session::startPending2fa((int) $user['id']);
+            $this->redirect($this->url('login'));
+            return;
+        }
+        $auth->loginSucceeded($user);
+        Session::login((int) $user['id'], (int) $user['session_epoch']);
+        $this->redirect($this->url('panel'));
+    }
+
+    /** Panel > Seguridad: activar y desactivar la verificación en dos pasos, códigos, sesiones y correo. */
+    private function postSecurity(array $in): void
+    {
+        $auth = $this->auth();
+        $user = $auth->user((int) $this->player['user_id']);
+        $password = (string) ($in['password'] ?? '');
+        $code = (string) ($in['code'] ?? '');
+        switch ($in['action'] ?? '') {
+            case 'totp_start':
+                // el secreto vive en la sesión hasta que se confirma con un código bueno
+                $_SESSION['totp_setup'] = Totp::newSecret();
+                break;
+            case 'totp_cancel':
+                unset($_SESSION['totp_setup']);
+                break;
+            case 'totp_enable':
+                $secret = $_SESSION['totp_setup'] ?? throw new GameError('err.2fa_expired');
+                $_SESSION['recovery_codes'] = $auth->enableTotp($user, $secret, $code, $password);
+                unset($_SESSION['totp_setup']);
+                Session::setEpoch($auth->sessionEpoch((int) $user['id']) ?? 0);
+                Session::flash('ok', 'flash.2fa_enabled');
+                break;
+            case 'totp_disable':
+                $auth->disableTotp($user, $password, $code);
+                Session::flash('ok', 'flash.2fa_disabled');
+                break;
+            case 'recovery':
+                $_SESSION['recovery_codes'] = $auth->regenerateRecoveryCodes($user, $password, $code);
+                Session::flash('ok', 'flash.recovery_new');
+                break;
+            case 'logout_all':
+                $auth->requirePassword($user, $password);
+                $auth->event((int) $user['id'], 'logout_all');
+                Session::setEpoch($auth->bumpEpoch((int) $user['id']));
+                Session::flash('ok', 'flash.logout_all');
+                break;
+            case 'verify_email':
+                if (empty($user['email_verified_at'])) {
+                    $auth->sendVerification($user, $this->i18n->lang, (string) $this->cfg['base_url'], $this->verifyUrl(...));
+                }
+                Session::flash('ok', 'flash.verify_sent');
+                break;
+            default:
+                throw new NotFound();
+        }
+    }
+
+    private function verifyUrl(string $token): string
+    {
+        return $this->url('email.verify', ['slug' => $token]);
     }
 
     // ------------------------------------------------------------------ utilidades

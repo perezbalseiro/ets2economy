@@ -5,6 +5,8 @@
 #   FTP_PASSWORD  contraseña FTP
 #   DB_HOST, DB_NAME, DB_USER, DB_PASSWORD  base de datos MySQL de OVH
 #   MIGRATE_TOKEN cadena aleatoria de 32 o más caracteres
+#   APP_KEY       otra cadena aleatoria de 32 o más caracteres (p. ej. `openssl rand -hex 32`), distinta de
+#                 MIGRATE_TOKEN. Cifra los secretos de la verificación en dos pasos: no cambiarla una vez en uso.
 # Tras subir, el workflow llama a /api/v1/admin/migrate para aplicar las migraciones pendientes en el servidor
 # (el MySQL compartido de OVH no acepta conexiones desde fuera).
 # Se sube el contenido de web/ a ./proyectos/ets2economy/. El subdominio debe apuntar a proyectos/ets2economy/public.
@@ -51,6 +53,7 @@ jobs:
           DB_USER: ${{ secrets.DB_USER }}
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
           MIGRATE_TOKEN: ${{ secrets.MIGRATE_TOKEN }}
+          APP_KEY: ${{ secrets.APP_KEY }}
         run: php web/bin/make-config.php
       - name: Subir por FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5

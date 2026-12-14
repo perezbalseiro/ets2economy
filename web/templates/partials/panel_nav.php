@@ -8,5 +8,6 @@
   <a href="<?= $this->url('panel.ledger') ?>"<?= $this->active('panel.ledger') ?>><?= $this->te('panel.ledger') ?></a>
   <a href="<?= $this->url('panel.client') ?>"<?= $this->active('panel.client') ?>><?= $this->te('panel.client') ?></a>
   <a href="<?= $this->url('panel.settings') ?>"<?= $this->active('panel.settings') ?>><?= $this->te('panel.settings') ?></a>
+  <a href="<?= $this->url('panel.security') ?>"<?= $this->active('panel.security') ?>><?= $this->te('panel.security') ?></a>
   <form method="post" action="<?= $this->url('logout') ?>"><?= $this->csrf() ?><button class="link" type="submit"><?= $this->te('nav.logout') ?></button></form>
 </nav>

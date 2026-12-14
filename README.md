@@ -56,13 +56,24 @@ php web/bin/sii2txt.php ruta/a/game.sii salida.txt
 | Método y ruta | Autenticación | Qué hace |
 | --- | --- | --- |
 | `POST /api/v1/register` | ninguna | Crea cuenta y jugador. JSON: `email`, `password`, `display_name`, `residence_city` |
-| `POST /api/v1/client-tokens` | email + contraseña en JSON | Devuelve un token para el cliente de escritorio |
+| `POST /api/v1/client-tokens` | email + contraseña en JSON (+ `otp` si la cuenta tiene 2FA) | Devuelve un token para el cliente de escritorio. Sin `otp` en una cuenta con 2FA: 401 con `"otp_required": true`. Demasiados fallos: 429 |
 | `GET /api/v1/me` | `Authorization: Bearer <token>` | Estado que la web impone al perfil |
 | `POST /api/v1/profile/info` | Bearer | Cuerpo: `info.sii` tal cual. Registra los DLC del jugador |
 | `POST /api/v1/profile/save` | Bearer | Cuerpo: `game.sii` tal cual. Devuelve el guardado en texto con el estado de la web aplicado |
 | `POST /api/v1/telemetry` | Bearer | JSON `{"events":[{"type","game_time","data"}]}`, hasta 500 por lote |
 
 Los ficheros se envían con `Content-Type: application/octet-stream`.
+
+## Seguridad
+
+- **Contraseñas**: Argon2id (bcrypt si el PHP no lo trae), rehash automático al entrar. Mínimo 10 caracteres, máximo 200; se rechazan las comunes, las triviales, las que contienen el nombre o el correo y las filtradas (Have I Been Pwned por k-anonimato, `pwned_check`).
+- **Fuerza bruta**: 5 fallos por cuenta y 20 por IP cada 15 minutos (los códigos 2FA cuentan); registro 5 por IP y hora; recuperación 3 por cuenta y hora. Mismo mensaje y mismo tiempo exista o no el correo.
+- **Verificación en dos pasos** (`web/src/Security`): TOTP RFC 6238 compatible con Google Authenticator, QR generado en el servidor, secreto cifrado con AES-256-GCM y `app_key`, un código no sirve dos veces, 10 códigos de recuperación de un solo uso (se guarda su HMAC). Activar, desactivar y regenerar piden contraseña (y código).
+- **Sesiones**: cookie `__Host-`, HttpOnly, Secure, SameSite=Lax; id nuevo al entrar; caducan a las 8 h sin uso y a los 7 días; cambiar la contraseña o «cerrar las demás sesiones» invalida las del resto de dispositivos. CSRF en todos los formularios.
+- **Correo**: verificación del correo, recuperar la contraseña (enlace de 1 h, un solo uso, no se salta el 2FA) y avisos de seguridad. Tokens guardados solo como HMAC.
+- **Web**: CSP sin scripts en línea, `frame-ancestors 'none'`, HSTS, nosniff, Permissions-Policy, COOP/CORP; errores solo al log; en `public/` solo se ejecuta `index.php` y en `uploads/` solo se sirven las fotos PNG generadas.
+- **Base de datos**: sentencias preparadas reales, sin múltiples sentencias por llamada, utf8mb4 fijado, TLS opcional (`DB_SSL=1`). El MySQL de OVH solo es accesible desde la red interna del hosting.
+- Panel > Seguridad muestra la actividad reciente (entradas, fallos, cambios) de la cuenta.
 
 ## Decisiones técnicas
 
@@ -75,7 +86,7 @@ Los ficheros se envían con `Content-Type: application/octet-stream`.
 
 Cada push a `main` pasa los tests, genera `config/config.php` desde los secretos, sube `web/` por FTP a `./proyectos/ets2economy/` y aplica las migraciones pendientes llamando a `POST /api/v1/admin/migrate` (protegido con `MIGRATE_TOKEN`).
 
-Secretos de GitHub: `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`, `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `MIGRATE_TOKEN` (32 caracteres o más). El subdominio debe tener SSL activo.
+Secretos de GitHub: `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`, `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `MIGRATE_TOKEN` (32 caracteres o más), `APP_KEY` (32 o más, distinto de `MIGRATE_TOKEN`; no cambiarlo una vez en uso porque cifra los secretos 2FA). Opcionales: `MAIL_FROM`, `PWNED_CHECK` (1/0), `DB_SSL`. El subdominio debe tener SSL activo.
 
 ### Cambios en la base de datos
 
