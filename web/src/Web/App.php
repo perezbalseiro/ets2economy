@@ -337,13 +337,16 @@ final class App
         $players = new Players($this->db());
         $owned = $players->licenses((int) $p['id']);
         $offers = $board->offersIn($p['current_city']);
+        $hasCap = in_array(Licenses::REQUIRED_FOR_JOBS, $owned, true);
         foreach ($offers as &$o) {
-            $o['locked'] = !in_array($o['required_license'], $owned, true) ? 'license'
-                : (!$players->canUseDlc((int) $p['id'], $o['to_dlc']) ? 'dlc' : null);
+            $o['locked'] = !$hasCap ? 'cap' : (!in_array($o['required_license'], $owned, true) ? 'license'
+                : (!$players->canUseDlc((int) $p['id'], $o['to_dlc']) ? 'dlc' : null));
         }
+        unset($o);
         $job = $board->active((int) $p['id']);
         return $v->render('panel/jobs', [
             'offers' => $offers,
+            'has_cap' => $hasCap,
             'job' => $job,
             'city' => $this->city($p['current_city']),
             'simulate' => !empty($this->cfg['alpha_simulation']),
@@ -424,10 +427,21 @@ final class App
         ]);
     }
 
+    private function licenses(): Licenses
+    {
+        return new Licenses($this->db(), $this->ledger(), $this->cfg['exam_km'] ?? null);
+    }
+
     private function pagePanelLicenses(View $v): string
     {
+        $lic = $this->licenses();
+        $pid = (int) $this->player['id'];
         return $v->render('panel/licenses', [
-            'licenses' => (new Licenses($this->db(), $this->ledger()))->catalog($this->player),
+            'licenses' => $lic->catalog($this->player),
+            'exam' => $lic->activeExam($pid),
+            'exam_history' => array_combine(Licenses::EXAM_LICENSES, array_map(fn ($c) => $lic->examHistory($pid, $c), Licenses::EXAM_LICENSES)),
+            'exam_km' => $this->cfg['exam_km'] ?? Licenses::EXAM_KM,
+            'simulate' => !empty($this->cfg['alpha_simulation']),
             'cash' => $this->ledger()->balance($this->ledger()->account('player', (int) $this->player['id'], 'cash')),
         ]);
     }
@@ -575,8 +589,19 @@ final class App
                     }
                     break;
                 case 'panel.licenses':
-                    (new Licenses($this->db(), $this->ledger()))->buy($p, (string) ($in['code'] ?? ''));
-                    Session::flash('ok', 'flash.license_bought');
+                    $action = (string) ($in['action'] ?? 'buy');
+                    if (in_array($action, ['exam_pass', 'exam_fail'], true)) {
+                        if (empty($this->cfg['alpha_simulation'])) {
+                            throw new NotFound();
+                        }
+                        $exam = $this->licenses()->finishExam($p, $action === 'exam_pass');
+                        Session::flash($action === 'exam_pass' ? 'ok' : 'error', $action === 'exam_pass' ? 'flash.exam_passed' : 'flash.exam_failed',
+                            ['code' => $exam['license_code']]);
+                    } else {
+                        $code = (string) ($in['code'] ?? '');
+                        $this->licenses()->buy($p, $code);
+                        Session::flash('ok', in_array($code, Licenses::EXAM_LICENSES, true) ? 'flash.exam_started' : 'flash.license_bought');
+                    }
                     break;
                 case 'panel.client':
                     if (($in['action'] ?? '') === 'revoke') {

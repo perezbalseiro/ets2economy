@@ -34,6 +34,9 @@ $this->meta = ['title' => $this->t('panel.jobs') . ' · ETS2 Economy'];
       <p class="muted"><?= $this->te('jobs.lead') ?></p>
     </header>
 
+    <?php if (!$has_cap): ?>
+    <p class="notice"><?= $this->te('jobs.cap_banner') ?> <a href="<?= $this->url('panel.licenses') ?>"><?= $this->te('mission.cap_go') ?> →</a></p>
+    <?php endif ?>
     <div class="offers">
       <?php foreach ($offers as $o): ?>
       <article class="offer<?= $o['locked'] ? ' offer--locked' : '' ?>">
