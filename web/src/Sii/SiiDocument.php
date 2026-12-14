@@ -1,0 +1,138 @@
+<?php
+declare(strict_types=1);
+
+namespace Ets2Economy\Sii;
+
+/**
+ * Documento SII de texto ("SiiNunit") editable que conserva el orden de unidades y atributos.
+ *
+ * Los arrays se guardan como lista de valores y se serializan con el formato del juego
+ * ("nombre: N" seguido de "nombre[i]: valor").
+ */
+final class SiiDocument
+{
+    /** @var list<array{class:string, id:string, attributes:array<string, string|list<string>>}> */
+    private array $units = [];
+    /** @var array<string, int> id => posición */
+    private array $index = [];
+
+    public static function fromAny(string $data): self
+    {
+        $data = SiiCrypto::decrypt($data);
+        if (BsiiDecoder::isBinary($data)) {
+            $doc = new self();
+            foreach ((new BsiiDecoder())->units($data) as $u) {
+                $doc->add($u);
+            }
+            return $doc;
+        }
+        return self::parse($data);
+    }
+
+    public static function parse(string $text): self
+    {
+        $doc = new self();
+        $current = null;
+        foreach (preg_split('/\r?\n/', $text) as $raw) {
+            $line = trim($raw);
+            if ($line === '' || $line === 'SiiNunit' || $line === '{' || str_starts_with($line, '#') || str_starts_with($line, '//')) {
+                continue;
+            }
+            if ($current === null) {
+                if (preg_match('/^([\w.]+)\s*:\s*([\w.]+)\s*\{$/', $line, $m)) {
+                    $current = ['class' => $m[1], 'id' => $m[2], 'attributes' => []];
+                }
+                continue; // incluye la llave final del fichero
+            }
+            if ($line === '}') {
+                $doc->add($current);
+                $current = null;
+                continue;
+            }
+            if (!preg_match('/^(\w+)(?:\[(\d*)\])?\s*:\s*(.*)$/', $line, $m)) {
+                throw new SiiException("Línea no reconocida en {$current['id']}: {$line}");
+            }
+            [, $name, $idx, $value] = $m;
+            if ($m[2] !== '' || str_contains($line, '[]')) {
+                // "nombre: N" ya se leyó como escalar; al llegar el primer elemento pasa a array
+                if (!is_array($current['attributes'][$name] ?? null)) {
+                    $current['attributes'][$name] = [];
+                }
+                $current['attributes'][$name][] = $value;
+            } else {
+                // "nombre: 0" de un array vacío se guarda como "0": se serializa igual
+                $current['attributes'][$name] = $value;
+            }
+        }
+        return $doc;
+    }
+
+    /** @param array{class:string, id:string, attributes:array<string, string|list<string>>} $unit */
+    public function add(array $unit): void
+    {
+        $this->index[$unit['id']] = count($this->units);
+        $this->units[] = $unit;
+    }
+
+    /** @return list<array{class:string, id:string, attributes:array<string, string|list<string>>}> */
+    public function unitsOf(string $class): array
+    {
+        return array_values(array_filter($this->units, static fn ($u) => $u['class'] === $class));
+    }
+
+    public function first(string $class): ?array
+    {
+        foreach ($this->units as $u) {
+            if ($u['class'] === $class) {
+                return $u;
+            }
+        }
+        return null;
+    }
+
+    public function byId(string $id): ?array
+    {
+        return isset($this->index[$id]) ? $this->units[$this->index[$id]] : null;
+    }
+
+    /** @return string|list<string>|null */
+    public function get(string $id, string $attr): string|array|null
+    {
+        return $this->byId($id)['attributes'][$attr] ?? null;
+    }
+
+    /** @param string|list<string> $value */
+    public function set(string $id, string $attr, string|array $value): void
+    {
+        if (!isset($this->index[$id])) {
+            throw new SiiException("Unidad {$id} no encontrada");
+        }
+        $u = &$this->units[$this->index[$id]];
+        if (!array_key_exists($attr, $u['attributes'])) {
+            throw new SiiException("Atributo {$attr} no existe en {$id}");
+        }
+        $u['attributes'][$attr] = $value;
+    }
+
+    public function toText(): string
+    {
+        $out = ['SiiNunit', '{'];
+        foreach ($this->units as $u) {
+            $out[] = $u['class'] . ' : ' . $u['id'] . ' {';
+            foreach ($u['attributes'] as $name => $value) {
+                if (is_array($value)) {
+                    $out[] = ' ' . $name . ': ' . count($value);
+                    foreach ($value as $i => $v) {
+                        $out[] = ' ' . $name . '[' . $i . ']: ' . $v;
+                    }
+                } else {
+                    $out[] = ' ' . $name . ': ' . $value;
+                }
+            }
+            $out[] = '}';
+            $out[] = '';
+        }
+        $out[] = '}';
+        return implode("\n", $out) . "\n";
+    }
+}

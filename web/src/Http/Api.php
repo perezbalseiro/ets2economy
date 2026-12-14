@@ -1,0 +1,226 @@
+<?php
+declare(strict_types=1);
+
+namespace Ets2Economy\Http;
+
+use Ets2Economy\Domain\Ledger;
+use Ets2Economy\Game\SaveState;
+use Ets2Economy\Sii\SiiDocument;
+
+/**
+ * API v1 para la web y el cliente de escritorio. Respuestas en JSON salvo la descarga del guardado.
+ */
+final class Api
+{
+    private Ledger $ledger;
+
+    public function __construct(private readonly \PDO $db, private readonly array $cfg)
+    {
+        $this->ledger = new Ledger($db);
+    }
+
+    /** @return array{0:int, 1:array|string, 2?:string} [estado, cuerpo, content-type opcional] */
+    public function handle(string $method, string $path, array $headers, string $body): array
+    {
+        try {
+            return match ([$method, $path]) {
+                ['POST', '/api/v1/register'] => [201, $this->register($this->json($body))],
+                ['POST', '/api/v1/client-tokens'] => [201, $this->createClientToken($this->json($body))],
+                ['GET', '/api/v1/me'] => [200, $this->me($this->auth($headers))],
+                ['POST', '/api/v1/profile/info'] => [200, $this->syncInfo($this->auth($headers), $body)],
+                ['POST', '/api/v1/profile/save'] => $this->syncSave($this->auth($headers), $body),
+                ['POST', '/api/v1/telemetry'] => [202, $this->telemetry($this->auth($headers), $this->json($body))],
+                default => throw new HttpError(404, 'Ruta no encontrada'),
+            };
+        } catch (HttpError $e) {
+            return [$e->status, ['error' => $e->getMessage()]];
+        }
+    }
+
+    private function register(array $in): array
+    {
+        $email = filter_var($in['email'] ?? '', FILTER_VALIDATE_EMAIL);
+        $name = trim((string) ($in['display_name'] ?? ''));
+        $password = (string) ($in['password'] ?? '');
+        $city = (string) ($in['residence_city'] ?? '');
+        if (!$email || !preg_match('/^[\p{L}\p{N} _.-]{3,40}$/u', $name) || strlen($password) < 10) {
+            throw new HttpError(422, 'Datos no válidos: email, nombre (3-40) y contraseña (mínimo 10)');
+        }
+        $q = $this->db->prepare('SELECT 1 FROM cities WHERE code = ?');
+        $q->execute([$city]);
+        if (!$q->fetchColumn()) {
+            throw new HttpError(422, 'Ciudad de residencia desconocida');
+        }
+
+        $this->db->beginTransaction();
+        try {
+            $this->db->prepare('INSERT INTO users (email, password_hash, display_name) VALUES (?, ?, ?)')
+                ->execute([strtolower($email), password_hash($password, PASSWORD_DEFAULT), $name]);
+            $userId = (int) $this->db->lastInsertId();
+            $this->db->prepare('INSERT INTO players (user_id, residence_city, current_city) VALUES (?, ?, ?)')
+                ->execute([$userId, $city, $city]);
+            $playerId = (int) $this->db->lastInsertId();
+            $this->db->prepare('INSERT INTO player_licenses (player_id, license_code) VALUES (?, ?)')->execute([$playerId, 'C']);
+            $cash = $this->ledger->account('player', $playerId, 'cash');
+            $start = (int) $this->cfg['starting_cash_cents'];
+            if ($start > 0) {
+                $this->ledger->post('Fondos iniciales', [$this->ledger->account('system', null, 'grants') => -$start, $cash => $start]);
+            }
+            $this->db->commit();
+        } catch (\PDOException $e) {
+            $this->db->rollBack();
+            if ($e->getCode() === '23000') {
+                throw new HttpError(409, 'El email o el nombre ya existen');
+            }
+            throw $e;
+        }
+        return ['player_id' => $playerId, 'residence_city' => $city];
+    }
+
+    /** El cliente de escritorio se identifica con un token propio, nunca con la contraseña. */
+    private function createClientToken(array $in): array
+    {
+        $q = $this->db->prepare('SELECT id, password_hash FROM users WHERE email = ?');
+        $q->execute([strtolower((string) ($in['email'] ?? ''))]);
+        $u = $q->fetch();
+        if (!$u || !password_verify((string) ($in['password'] ?? ''), $u['password_hash'])) {
+            throw new HttpError(401, 'Credenciales incorrectas');
+        }
+        $token = bin2hex(random_bytes(32));
+        $this->db->prepare('INSERT INTO client_tokens (user_id, token_hash, label) VALUES (?, ?, ?)')
+            ->execute([$u['id'], hash('sha256', $token), substr((string) ($in['label'] ?? 'PC'), 0, 60)]);
+        return ['token' => $token];
+    }
+
+    private function auth(array $headers): array
+    {
+        $h = $headers['authorization'] ?? '';
+        if (!preg_match('/^Bearer ([0-9a-f]{64})$/', $h, $m)) {
+            throw new HttpError(401, 'Falta el token del cliente');
+        }
+        $q = $this->db->prepare(
+            'SELECT p.*, t.id AS token_id FROM client_tokens t JOIN players p ON p.user_id = t.user_id
+             WHERE t.token_hash = ? AND t.revoked_at IS NULL'
+        );
+        $q->execute([hash('sha256', $m[1])]);
+        $player = $q->fetch();
+        if (!$player) {
+            throw new HttpError(401, 'Token no válido');
+        }
+        $this->db->prepare('UPDATE client_tokens SET last_used_at = NOW() WHERE id = ?')->execute([$player['token_id']]);
+        return $player;
+    }
+
+    /** Estado que la web impone al guardado. */
+    private function serverState(array $player): array
+    {
+        $cash = $this->ledger->balance($this->ledger->account('player', (int) $player['id'], 'cash'));
+        $skills = array_fill_keys(SaveState::SKILLS, 0);
+        $q = $this->db->prepare(
+            'SELECT lt.game_skill, MAX(lt.skill_value) AS v FROM player_licenses pl
+             JOIN license_types lt ON lt.code = pl.license_code
+             WHERE pl.player_id = ? AND lt.game_skill IS NOT NULL GROUP BY lt.game_skill'
+        );
+        $q->execute([$player['id']]);
+        foreach ($q->fetchAll() as $r) {
+            $skills[$r['game_skill']] = (int) $r['v'];
+        }
+        return [
+            // el juego solo maneja euros enteros
+            'money' => intdiv($cash, 100),
+            'skills' => $skills,
+            'hq_city' => $player['residence_city'],
+        ];
+    }
+
+    private function me(array $player): array
+    {
+        return ['player_id' => (int) $player['id'], 'current_city' => $player['current_city'], 'state' => $this->serverState($player)];
+    }
+
+    /** info.sii: registra los DLC del jugador para limitar zonas. */
+    private function syncInfo(array $player, string $body): array
+    {
+        $doc = $this->parseSii($body);
+        $container = $doc->first('save_container') ?? throw new HttpError(422, 'No es un info.sii');
+        $dlcs = [];
+        foreach ((array) ($container['attributes']['dependencies'] ?? []) as $dep) {
+            // "dlc|eut2_iberia|DLC - Iberia"
+            $parts = explode('|', trim($dep, '"'));
+            if (in_array($parts[0], ['dlc', 'rdlc'], true) && isset($parts[1])) {
+                $dlcs[] = $parts[1];
+            }
+        }
+        $ins = $this->db->prepare('INSERT IGNORE INTO player_dlcs (player_id, dlc) VALUES (?, ?)');
+        foreach ($dlcs as $d) {
+            $ins->execute([$player['id'], $d]);
+        }
+        return ['dlcs' => $dlcs];
+    }
+
+    /**
+     * game.sii: el servidor lee lo que pasó en el juego, aplica su estado y devuelve el guardado en texto
+     * para que el cliente lo escriba antes de cargar la partida.
+     */
+    private function syncSave(array $player, string $body): array
+    {
+        $doc = $this->parseSii($body);
+        $state = new SaveState($doc);
+        try {
+            $before = $state->summary();
+            $state->applyServerState($this->serverState($player));
+        } catch (\RuntimeException $e) {
+            throw new HttpError(422, $e->getMessage());
+        }
+        $text = $doc->toText();
+        $this->db->prepare(
+            'INSERT INTO game_profiles (player_id, folder_name, game_version, web_marker, last_save_sha256, last_sync_at)
+             VALUES (?, ?, ?, ?, ?, NOW())
+             ON DUPLICATE KEY UPDATE last_save_sha256 = VALUES(last_save_sha256), last_sync_at = NOW()'
+        )->execute([$player['id'], '', '', bin2hex(random_bytes(16)), hash('sha256', $text)]);
+        $this->db->prepare('INSERT INTO telemetry_events (player_id, event_type, game_time_min, payload) VALUES (?, ?, ?, ?)')
+            ->execute([$player['id'], 'save_sync', $before['game_time_min'], json_encode($before)]);
+        return [200, $text, 'text/plain; charset=utf-8'];
+    }
+
+    private const EVENT_TYPES = ['sample', 'job_started', 'job_delivered', 'job_cancelled', 'refuel', 'fine', 'tollgate', 'ferry', 'train'];
+
+    private function telemetry(array $player, array $in): array
+    {
+        $events = $in['events'] ?? null;
+        if (!is_array($events) || count($events) > 500) {
+            throw new HttpError(422, 'Se espera {"events": [...]} con un máximo de 500');
+        }
+        $ins = $this->db->prepare('INSERT INTO telemetry_events (player_id, event_type, game_time_min, payload) VALUES (?, ?, ?, ?)');
+        $n = 0;
+        foreach ($events as $e) {
+            if (!is_array($e) || !in_array($e['type'] ?? null, self::EVENT_TYPES, true) || !is_int($e['game_time'] ?? null)) {
+                throw new HttpError(422, "Evento {$n} no válido");
+            }
+            $ins->execute([$player['id'], $e['type'], $e['game_time'], json_encode($e['data'] ?? new \stdClass())]);
+            $n++;
+        }
+        return ['accepted' => $n];
+    }
+
+    private function parseSii(string $body): SiiDocument
+    {
+        if ($body === '' || strlen($body) > (int) $this->cfg['max_save_bytes']) {
+            throw new HttpError(413, 'Fichero vacío o demasiado grande');
+        }
+        try {
+            return SiiDocument::fromAny($body);
+        } catch (\Ets2Economy\Sii\SiiException $e) {
+            throw new HttpError(422, 'Guardado no válido: ' . $e->getMessage());
+        }
+    }
+
+    private function json(string $body): array
+    {
+        $d = json_decode($body, true);
+        if (!is_array($d)) {
+            throw new HttpError(400, 'JSON no válido');
+        }
+        return $d;
+    }
+}

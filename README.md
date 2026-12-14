@@ -1,0 +1,63 @@
+# ETS2 Economy
+
+Juego web de gestión de una empresa de transportes sobre **Euro Truck Simulator 2**. La web es la única fuente de verdad: dinero, flota, carnets, garajes y trabajos viven en el servidor, y ETS2 es el simulador de conducción que ejecuta lo que la web decide.
+
+Documento de diseño completo: https://claude.ai/artifact/PjTkzNB4EuE3g2PZfe9UiE
+
+## Estado: fase 0 (prototipo técnico)
+
+| Pieza | Carpeta | Estado |
+| --- | --- | --- |
+| Lector y editor de guardados SII (descifrado ScsC, binario BSII v1-3, texto) | `web/src/Sii` | Hecho y probado con un guardado real de la 1.62 |
+| Estado del guardado que impone la web (dinero, carnets, sede) | `web/src/Game` | Hecho |
+| Esquema MySQL (cuentas, jugadores, libro contable, garajes únicos, trabajos con tramos, telemetría) | `database/` | Hecho |
+| API PHP v1 | `web/src/Http`, `web/public` | Alta, token del cliente, sincronización de info.sii y game.sii, telemetría |
+| Cliente de escritorio (C#) | `client/` | Diseño; pendiente |
+| Plugin de telemetría | `plugin/` | Diseño; pendiente |
+
+## Requisitos
+
+- PHP 8.2+ con `openssl`, `zlib`, `pdo_mysql`, `mbstring`
+- MySQL 8 o MariaDB 10.6+
+
+## Puesta en marcha (local)
+
+```bash
+mysql -e "CREATE DATABASE ets2e CHARACTER SET utf8mb4"
+mysql ets2e < database/schema.sql
+mysql ets2e < database/seed.sql
+cp web/config/config.example.php web/config/config.php   # y ajusta la conexión
+php -S 127.0.0.1:8080 -t web/public web/public/index.php
+```
+
+## Tests
+
+```bash
+php web/tests/run.php
+```
+
+## Herramienta: guardado a texto
+
+```bash
+php web/bin/sii2txt.php ruta/a/game.sii salida.txt
+```
+
+## API v1
+
+| Método y ruta | Autenticación | Qué hace |
+| --- | --- | --- |
+| `POST /api/v1/register` | ninguna | Crea cuenta y jugador. JSON: `email`, `password`, `display_name`, `residence_city` |
+| `POST /api/v1/client-tokens` | email + contraseña en JSON | Devuelve un token para el cliente de escritorio |
+| `GET /api/v1/me` | `Authorization: Bearer <token>` | Estado que la web impone al perfil |
+| `POST /api/v1/profile/info` | Bearer | Cuerpo: `info.sii` tal cual. Registra los DLC del jugador |
+| `POST /api/v1/profile/save` | Bearer | Cuerpo: `game.sii` tal cual. Devuelve el guardado en texto con el estado de la web aplicado |
+| `POST /api/v1/telemetry` | Bearer | JSON `{"events":[{"type","game_time","data"}]}`, hasta 500 por lote |
+
+Los ficheros se envían con `Content-Type: application/octet-stream`.
+
+## Decisiones técnicas
+
+- El SDK de SCS es de solo lectura: la web controla el juego editando el guardado y con un mod propio; la telemetría sirve para validar.
+- El juego carga guardados en texto, así que el servidor siempre devuelve texto. El cliente configurará `g_save_format "2"` para que el juego también guarde en texto.
+- El dinero solo cambia con asientos de doble entrada (`ledger_*`).
+- Cada garaje existe una vez en todo el servidor: la clave primaria de `garages` es la ciudad.
