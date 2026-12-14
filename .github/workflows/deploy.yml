@@ -3,8 +3,7 @@
 #   FTP_SERVER    p. ej. ftp.cluster0XX.hosting.ovh.net
 #   FTP_USERNAME  usuario FTP de OVH
 #   FTP_PASSWORD  contraseña FTP
-#   FTP_DIR       carpeta del subdominio terminada en /, p. ej. ets2economy/
-# Se sube el contenido de web/ a FTP_DIR. El subdominio debe apuntar a FTP_DIR + public/.
+# Se sube el contenido de web/ a ./proyectos/ets2economy/. El subdominio debe apuntar a proyectos/ets2economy/public.
 name: Desplegar en OVH
 
 on:
@@ -41,7 +40,7 @@ jobs:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
-          server-dir: ${{ secrets.FTP_DIR }}
+          server-dir: ./proyectos/ets2economy/
           local-dir: ./web/
           # config.php vive solo en el servidor y no se toca
           exclude: |

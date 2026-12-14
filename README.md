@@ -66,7 +66,7 @@ Los ficheros se envían con `Content-Type: application/octet-stream`.
 
 Cada push a `main` pasa los tests y sube `web/` por FTP con `.github/workflows/deploy.yml`.
 
-1. En GitHub, crea los secretos `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD` y `FTP_DIR` (este terminado en `/`).
-2. En OVH, apunta el subdominio a la carpeta `FTP_DIR` + `public/`.
+1. En GitHub, crea los secretos `FTP_SERVER`, `FTP_USERNAME` y `FTP_PASSWORD`. La carpeta de destino es `./proyectos/ets2economy/`.
+2. En OVH, apunta el subdominio a `proyectos/ets2economy/public`.
 3. En el servidor, crea a mano `config/config.php` a partir de `config.example.php` con los datos de la base de datos MySQL de OVH. El despliegue nunca lo sobrescribe.
 4. Importa `database/schema.sql` y `database/seed.sql` desde phpMyAdmin.
