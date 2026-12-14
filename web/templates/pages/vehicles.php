@@ -12,24 +12,42 @@ $this->meta = [
     <h1><?= $this->te('catalog.h1') ?></h1>
     <p class="lead"><?= $this->te('catalog.lead', ['trucks' => $totals['trucks'], 'trailers' => $totals['trailers'], 'parts' => $this->num($totals['parts'])]) ?></p>
   </header>
-  <?php foreach (['truck', 'trailer', 'bus'] as $kind): if (empty($byKind[$kind])) continue; ?>
-  <section class="section">
-    <h2 class="section__title"><?= $this->te('vehicle.' . $kind . 's') ?></h2>
+  <?php $photoDir = dirname(__DIR__, 2) . '/public/assets/vehicles/';
+  foreach (['truck', 'trailer', 'bus'] as $kind): if (empty($byKind[$kind])) continue; $brands = array_keys($byKind[$kind]); ?>
+  <section class="section catalog" data-catalog>
+    <div class="catalog__head">
+      <h2 class="section__title"><?= $this->te('vehicle.' . $kind . 's') ?></h2>
+      <label class="catalog__pick"><?= $this->te('catalog.brand') ?>
+        <select data-brand-select>
+          <?php foreach ($brands as $i => $brand): ?>
+          <option value="<?= $i ?>"><?= $this->e($kind === 'trailer' && $brand === 'Genérico' ? $this->t('catalog.generic') : $brand) ?> (<?= count($byKind[$kind][$brand]) ?>)</option>
+          <?php endforeach ?>
+        </select>
+      </label>
+    </div>
     <?php if ($kind === 'bus'): ?><p class="muted"><?= $this->te('catalog.bus_note') ?></p><?php endif ?>
-    <?php foreach ($byKind[$kind] as $brand => $models): ?>
-    <h3 class="small muted"><?= $this->e($kind === 'trailer' && $brand === 'Genérico' ? $this->t('catalog.generic') : $brand) ?></h3>
-    <div class="grid grid--3">
-      <?php foreach ($models as $m): ?>
-      <a class="card tile" href="<?= $this->url('vehicle', ['slug' => $m['slug']]) ?>">
-        <p class="tag"><?= $m['dlc_name'] ? 'DLC ' . $this->e($m['dlc_name']) : $this->te('catalog.base_game') ?><?= $m['electric'] ? ' · ' . $this->te('catalog.electric') : '' ?></p>
-        <h3><?= $this->e($this->name($m)) ?></h3>
-        <p class="muted small"><?= $kind === 'bus' ? $this->te('catalog.pending') : $this->te('catalog.parts_n', ['n' => $this->num($m['parts'])]) ?></p>
-        <?php if ($m['from_cents']): ?>
-        <p class="price"><?= $this->te($m['sold_new'] ? 'catalog.from' : 'catalog.new_value_from', ['price' => $this->money((int) $m['from_cents'])]) ?></p>
-        <?php endif ?>
-        <?php if (!$m['sold_new'] && $kind !== 'bus'): ?><p class="muted small"><?= $this->te('catalog.used_only') ?></p><?php endif ?>
-      </a>
-      <?php endforeach ?>
+    <?php foreach (array_values($byKind[$kind]) as $i => $models): $brand = $brands[$i]; ?>
+    <div class="catalog__brand" data-brand="<?= $i ?>">
+      <h3 class="catalog__brand-name"><?= $this->e($kind === 'trailer' && $brand === 'Genérico' ? $this->t('catalog.generic') : $brand) ?></h3>
+      <ul class="catalog__list">
+        <?php foreach ($models as $m): $photo = is_file($photoDir . $m['slug'] . '.webp') ? '/assets/vehicles/' . $m['slug'] . '.webp' : null; ?>
+        <li><a class="card vrow" href="<?= $this->url('vehicle', ['slug' => $m['slug']]) ?>">
+          <span class="vrow__photo<?= $photo ? '' : ' vrow__photo--none' ?>">
+            <?php if ($photo): ?><img src="<?= $photo ?>" alt="<?= $this->e($this->name($m)) ?>" loading="lazy" width="320" height="180"><?php else: ?><?= $this->icon('panel.fleet') ?><span class="small"><?= $this->te('catalog.photo_soon') ?></span><?php endif ?>
+          </span>
+          <span class="vrow__body">
+            <span class="tag"><?= $m['dlc_name'] ? 'DLC ' . $this->e($m['dlc_name']) : $this->te('catalog.base_game') ?><?= $m['electric'] ? ' · ' . $this->te('catalog.electric') : '' ?></span>
+            <strong class="vrow__name"><?= $this->e($this->name($m)) ?></strong>
+            <span class="muted small"><?= $this->e($brand) ?> · <?= $kind === 'bus' ? $this->te('catalog.pending') : $this->te('catalog.parts_n', ['n' => $this->num($m['parts'])]) ?></span>
+            <?php if (!$m['sold_new'] && $kind !== 'bus'): ?><span class="muted small"><?= $this->te('catalog.used_only') ?></span><?php endif ?>
+          </span>
+          <span class="vrow__price">
+            <?php if ($m['from_cents']): ?><span class="price"><?= $this->te($m['sold_new'] ? 'catalog.from' : 'catalog.new_value_from', ['price' => $this->money((int) $m['from_cents'])]) ?></span><?php endif ?>
+            <span class="vrow__more"><?= $this->te('catalog.see') ?> →</span>
+          </span>
+        </a></li>
+        <?php endforeach ?>
+      </ul>
     </div>
     <?php endforeach ?>
   </section>

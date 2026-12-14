@@ -1,14 +1,18 @@
 <?php
 /** @var \Ets2Economy\Web\View $this */
-$this->meta = ['title' => $this->t('panel.client') . ' · ETS2 Economy'];
+$this->meta = ['title' => $this->t('panel.client') . ' · ' . $this->t('panel.settings') . ' · ETS2 Economy'];
 ?>
 <div class="wrap panel">
   <?= $this->include('partials/panel_nav') ?>
-  <div class="panel__main">
-    <header class="row-head">
-      <h1><?= $this->te('client.h1') ?></h1>
-      <p class="muted"><?= $this->te('client.lead') ?></p>
-    </header>
+  <div class="panel__main settings">
+    <?= $this->include('partials/settings_tabs') ?>
+    <p class="muted"><?= $this->te('client.lead') ?></p>
+    <section class="card">
+      <h2><?= $this->te('client.download_t') ?> <span class="tag"><?= $this->te('client.soon') ?></span></h2>
+      <p class="muted"><?= $this->te('client.download') ?></p>
+      <button class="btn btn--small" type="button" disabled><?= $this->te('client.download_btn') ?></button>
+    </section>
+    <h2><?= $this->te('client.keys_t') ?></h2>
     <?php if ($newToken): ?>
     <section class="card card--accent">
       <h2><?= $this->te('client.new_token') ?></h2>

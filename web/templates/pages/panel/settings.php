@@ -1,12 +1,12 @@
 <?php
 /** @var \Ets2Economy\Web\View $this */
-$this->meta = ['title' => $this->t('panel.settings') . ' · ETS2 Economy'];
+$this->meta = ['title' => $this->t('settings.tab.panel.settings') . ' · ' . $this->t('panel.settings') . ' · ETS2 Economy'];
 $p = $this->player;
 ?>
 <div class="wrap panel">
   <?= $this->include('partials/panel_nav') ?>
   <div class="panel__main settings">
-    <header class="row-head"><h1><?= $this->te('panel.settings') ?></h1></header>
+    <?= $this->include('partials/settings_tabs') ?>
 
     <section class="card form" id="avatar">
       <h2><?= $this->te('settings.avatar_t') ?></h2>
@@ -50,24 +50,15 @@ $p = $this->player;
       <button class="btn btn--small" type="submit"><?= $this->te('settings.save') ?></button>
     </form>
 
-    <p class="card"><?= $this->te('settings.security_hint') ?> <a href="<?= $this->url('panel.security') ?>"><?= $this->te('panel.security') ?></a></p>
-
-    <form class="card form" method="post"><?= $this->csrf() ?>
-      <h2><?= $this->te('settings.password_t') ?></h2>
-      <input type="hidden" name="action" value="password">
-      <label><?= $this->te('settings.password_current') ?>
-        <input type="password" name="current" required autocomplete="current-password">
+    <form class="card form" method="post" id="game-path"><?= $this->csrf() ?>
+      <h2><?= $this->te('settings.game_path_t') ?></h2>
+      <input type="hidden" name="action" value="game_path">
+      <label><?= $this->te('settings.game_path') ?>
+        <input name="game_profile_path" value="<?= $this->old('game_profile_path', (string) ($p['game_profile_path'] ?? '')) ?>" maxlength="400" spellcheck="false" autocomplete="off" placeholder="C:\Users\…\Documents\Euro Truck Simulator 2\profiles">
+        <span class="muted small"><?= $this->te('settings.game_path_help') ?></span>
       </label>
-      <label><?= $this->te('settings.password_new') ?>
-        <input type="password" name="new" required minlength="10" autocomplete="new-password">
-        <span class="muted small"><?= $this->te('form.password_help') ?></span>
-      </label>
-      <label><?= $this->te('settings.password_repeat') ?>
-        <input type="password" name="repeat" required minlength="10" autocomplete="new-password">
-      </label>
-      <button class="btn btn--small" type="submit"><?= $this->te('settings.password_save') ?></button>
+      <button class="btn btn--small" type="submit"><?= $this->te('settings.save') ?></button>
     </form>
-
     <form class="card form card--danger" method="post"><?= $this->csrf() ?>
       <h2><?= $this->te('settings.delete_t') ?></h2>
       <input type="hidden" name="action" value="delete">

@@ -14,6 +14,7 @@ $this->meta = [
 ?>
 <section class="hero-band">
 <div class="hero wrap">
+  <p class="hero__brand" aria-hidden="true"><img src="/assets/icon.svg" alt="" width="72" height="72"><span>ETS2<b>Economy</b></span></p>
   <p class="eyebrow"><?= $this->te('home.eyebrow') ?></p>
   <h1><?= $this->te('home.h1') ?></h1>
   <p class="lead"><?= $this->te('home.lead') ?></p>
@@ -39,6 +40,7 @@ $this->meta = [
     <li class="step"><span class="step__n"><?= $i ?></span><h3><?= $this->te("home.step{$i}_t") ?></h3><p><?= $this->te("home.step{$i}") ?></p></li>
     <?php endforeach ?>
   </ol>
+  <p class="section__more"><a class="btn btn--ghost" href="<?= $this->url('guide') ?>"><?= $this->te('home.cta_guide') ?> →</a></p>
 </section>
 
 <section class="wrap section">

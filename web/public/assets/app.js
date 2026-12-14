@@ -74,18 +74,27 @@
         update();
     }
 
+    // Catálogo de vehículos: un desplegable por marca muestra solo los modelos de esa marca
+    document.querySelectorAll('[data-catalog]').forEach((sec) => {
+        const sel = sec.querySelector('[data-brand-select]');
+        if (!sel) return;
+        const show = () => sec.querySelectorAll('[data-brand]').forEach((b) => b.toggleAttribute('data-shown', b.dataset.brand === sel.value));
+        sec.setAttribute('data-js', ''); sel.addEventListener('change', show); show();
+    });
+
     // Mapa: zoom y desplazamiento cambiando el viewBox, y panel lateral del porte
     const svg = document.querySelector('[data-map]');
     if (svg) {
         const root = svg.closest('.map');
-        const W = svg.viewBox.baseVal.width, H = svg.viewBox.baseVal.height;
+        const W = svg.viewBox.baseVal.width, H = svg.viewBox.baseVal.height, PAD = Number(svg.dataset.pad || 0);
         // El viewBox sigue la proporción de la pantalla; al alejar se puede ver el mapa entero con margen alrededor.
         const ratio = () => { const r = svg.getBoundingClientRect(); return r.height / Math.max(1, r.width); };
-        const maxW = () => Math.max(W, H / ratio()) * 1.08;
+        // en horizontal el fondo llega de -PAD a W + PAD, así que en pantallas anchas se llena de lado a lado
+        const maxW = () => Math.min(W + 2 * PAD, Math.max(W, H / ratio()) * 1.08);
         let vb = { x: 0, y: 0, w: W, h: H };
         const apply = () => {
             vb.w = Math.min(maxW(), Math.max(W / 8, vb.w)); vb.h = vb.w * ratio();
-            vb.x = vb.w >= W ? Math.min(0, Math.max(W - vb.w, vb.x)) : Math.min(W - vb.w, Math.max(0, vb.x));
+            vb.x = Math.min(W + PAD - vb.w, Math.max(-PAD, vb.x));
             vb.y = vb.h >= H ? Math.min(0, Math.max(H - vb.h, vb.y)) : Math.min(H - vb.h, Math.max(0, vb.y));
             svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
             root.toggleAttribute('data-zoomed', vb.w < W / 2.2);

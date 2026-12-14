@@ -41,11 +41,22 @@ final class Routes
         'panel.fleet'   => ['es' => 'panel/flota',      'en' => 'dashboard/fleet', 'cat' => 'panel'],
         'panel.vehicle' => ['es' => 'panel/flota/{slug}', 'en' => 'dashboard/fleet/{slug}', 'cat' => 'panel'],
         'panel.licenses'=> ['es' => 'panel/autoescuela', 'en' => 'dashboard/driving-school', 'cat' => 'panel'],
-        'panel.ledger'  => ['es' => 'panel/cuentas',    'en' => 'dashboard/accounts', 'cat' => 'panel'],
-        'panel.client'  => ['es' => 'panel/cliente',    'en' => 'dashboard/client', 'cat' => 'panel'],
-        'panel.settings'=> ['es' => 'panel/ajustes',    'en' => 'dashboard/settings', 'cat' => 'panel'],
-        'panel.security'=> ['es' => 'panel/seguridad',  'en' => 'dashboard/security', 'cat' => 'panel'],
+        'panel.ledger'  => ['es' => 'panel/economia',   'en' => 'dashboard/economy', 'cat' => 'panel'],
+        'panel.dlc'     => ['es' => 'panel/dlc',        'en' => 'dashboard/dlc', 'cat' => 'panel'],
+        // Configuración: Perfil, Seguridad y API - Tracker
+        'panel.settings'=> ['es' => 'panel/configuracion', 'en' => 'dashboard/settings', 'cat' => 'panel'],
+        'panel.security'=> ['es' => 'panel/configuracion/seguridad', 'en' => 'dashboard/settings/security', 'cat' => 'panel'],
+        'panel.client'  => ['es' => 'panel/configuracion/api-tracker', 'en' => 'dashboard/settings/api-tracker', 'cat' => 'panel'],
     ];
+
+    /** Direcciones antiguas que redirigen (301) a la ruta actual. */
+    public const MOVED = [
+        'es' => ['panel/cuentas' => 'panel.ledger', 'panel/ajustes' => 'panel.settings', 'panel/seguridad' => 'panel.security', 'panel/cliente' => 'panel.client'],
+        'en' => ['dashboard/accounts' => 'panel.ledger', 'dashboard/security' => 'panel.security', 'dashboard/client' => 'panel.client'],
+    ];
+
+    /** Pestañas de la página de configuración, en orden. */
+    public const SETTINGS_TABS = ['panel.settings', 'panel.security', 'panel.client'];
 
     /** @return array{0:string, 1:array<string,string>}|null [nombre, parámetros] */
     public static function match(string $lang, string $path): ?array

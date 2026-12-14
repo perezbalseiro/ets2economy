@@ -89,6 +89,10 @@ final class App
             return;
         }
         $m = Routes::match($lang, $segments[1] ?? '');
+        if ($m === null && ($moved = Routes::MOVED[$lang][trim($segments[1] ?? '', '/')] ?? null)) {
+            $this->redirect(Routes::path($moved, $lang), 301);
+            return;
+        }
         if ($m === null) {
             $this->notFound();
             return;
@@ -540,6 +544,21 @@ final class App
         return $v->render('panel/client', ['tokens' => $q->fetchAll(), 'newToken' => $new]);
     }
 
+    private function pagePanelDlc(View $v): string
+    {
+        $rows = $this->db()->query(
+            "SELECT d.code, d.name, d.slug, COUNT(c.code) AS cities FROM dlcs d LEFT JOIN cities c ON c.dlc = d.code
+             GROUP BY d.code, d.name, d.slug ORDER BY d.code NOT LIKE 'eut2\\_%', d.name"
+        )->fetchAll();
+        $owned = (new Players($this->db()))->dlcs((int) $this->player['id']);
+        foreach ($rows as &$r) {
+            $r['owned'] = in_array($r['code'], $owned, true);
+            $r['map'] = str_starts_with($r['code'], 'eut2_');
+        }
+        unset($r);
+        return $v->render('panel/dlc', ['dlcs' => $rows, 'reported' => $owned !== []]);
+    }
+
     private function pagePanelSettings(View $v): string
     {
         return $v->render('panel/settings');
@@ -686,10 +705,18 @@ final class App
                         $_SESSION['new_token'] = $token;
                     }
                     break;
+                case 'panel.dlc':
+                    (new Players($this->db()))->setDlcs((int) $p['id'], array_map('strval', (array) ($in['dlc'] ?? [])));
+                    Session::flash('ok', 'flash.saved');
+                    break;
                 case 'panel.settings':
                     $acc = new Accounts($this->db(), self::avatarDir());
                     $uid = (int) $p['user_id'];
                     switch ($in['action'] ?? '') {
+                        case 'game_path':
+                            $acc->setGameProfilePath($uid, (string) ($in['game_profile_path'] ?? ''));
+                            Session::flash('ok', 'flash.saved');
+                            break;
                         case 'avatar':
                             $acc->setAvatar($uid, $_FILES['avatar'] ?? []);
                             Session::flash('ok', 'flash.avatar_saved');
@@ -697,14 +724,6 @@ final class App
                         case 'avatar_remove':
                             $acc->removeAvatar($uid);
                             Session::flash('ok', 'flash.saved');
-                            break;
-                        case 'password':
-                            $this->auth()->requirePassword($this->auth()->user($uid), (string) ($in['current'] ?? ''));
-                            $acc->changePassword($uid, (string) ($in['current'] ?? ''), (string) ($in['new'] ?? ''), (string) ($in['repeat'] ?? ''),
-                                !empty($this->cfg['pwned_check']));
-                            // se cierran las demás sesiones; esta sigue abierta
-                            Session::setEpoch($this->auth()->passwordChanged($this->auth()->user($uid), $this->i18n->lang));
-                            Session::flash('ok', 'flash.password_saved');
                             break;
                         case 'delete':
                             $user = $this->auth()->user($uid);
@@ -730,7 +749,18 @@ final class App
                     }
                     break;
                 case 'panel.security':
-                    $this->postSecurity($in);
+                    if (($in['action'] ?? '') === 'password') {
+                        $acc = new Accounts($this->db(), self::avatarDir());
+                        $uid = (int) $p['user_id'];
+                        $this->auth()->requirePassword($this->auth()->user($uid), (string) ($in['current'] ?? ''));
+                        $acc->changePassword($uid, (string) ($in['current'] ?? ''), (string) ($in['new'] ?? ''), (string) ($in['repeat'] ?? ''),
+                            !empty($this->cfg['pwned_check']));
+                        // se cierran las demás sesiones; esta sigue abierta
+                        Session::setEpoch($this->auth()->passwordChanged($this->auth()->user($uid), $this->i18n->lang));
+                        Session::flash('ok', 'flash.password_saved');
+                    } else {
+                        $this->postSecurity($in);
+                    }
                     break;
                 default:
                     throw new NotFound();

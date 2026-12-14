@@ -141,7 +141,10 @@ final class Api
 
     private function me(array $player): array
     {
-        return ['player_id' => (int) $player['id'], 'current_city' => $player['current_city'], 'state' => $this->serverState($player)];
+        $path = $this->db->prepare('SELECT game_profile_path FROM users WHERE id = ?');
+        $path->execute([$player['user_id']]);
+        return ['player_id' => (int) $player['id'], 'current_city' => $player['current_city'],
+            'game_profile_path' => $path->fetchColumn() ?: null, 'state' => $this->serverState($player)];
     }
 
     /** info.sii: registra los DLC del jugador para limitar zonas. */
