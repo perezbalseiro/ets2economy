@@ -186,5 +186,87 @@ check(VehicleMarket::dealerPrice($nv, 0) <= 0.95 * $nv, 'mercado: un usado nunca
 check(App::cents('45.000') === 4500000 && App::cents('45000,50') === 4500050 && App::cents('1.250,5 €') === 125050 && App::cents('abc') === 0,
     'mercado: importes escritos por el jugador');
 
+// 10. Seguridad: TOTP (vectores de la RFC 6238), cifrado de secretos, QR, contraseñas y cabeceras
+use Ets2Economy\Security\Auth;
+use Ets2Economy\Security\Headers;
+use Ets2Economy\Security\Passwords;
+use Ets2Economy\Security\QrCode;
+use Ets2Economy\Security\SecretBox;
+use Ets2Economy\Security\Totp;
+use Ets2Economy\Domain\GameError;
+
+$rfc = Totp::base32Encode('12345678901234567890');
+check($rfc === 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 'totp: base32 de la clave de la RFC');
+check(Totp::base32Decode($rfc) === '12345678901234567890', 'totp: base32 ida y vuelta');
+foreach ([59 => '287082', 1111111109 => '081804', 1111111111 => '050471', 1234567890 => '005924', 2000000000 => '279037'] as $t => $want) {
+    check(Totp::code($rfc, Totp::step($t)) === $want, "totp: RFC 6238 en t={$t}");
+}
+$sec = Totp::newSecret();
+check(strlen($sec) === 32 && strlen(Totp::base32Decode($sec)) === 20, 'totp: secreto de 160 bits');
+$t = 1_700_000_000;
+$c = Totp::code($sec, Totp::step($t));
+check(Totp::verify($sec, $c, null, $t) === Totp::step($t), 'totp: acepta el código actual');
+check(Totp::verify($sec, substr($c, 0, 3) . ' ' . substr($c, 3), null, $t) !== null, 'totp: admite espacios');
+check(Totp::verify($sec, Totp::code($sec, Totp::step($t) - 1), null, $t) !== null, 'totp: tolera 30 s de desfase');
+check(Totp::verify($sec, Totp::code($sec, Totp::step($t) - 3), null, $t) === null, 'totp: rechaza códigos viejos');
+check(Totp::verify($sec, $c, Totp::step($t), $t) === null, 'totp: un código no se puede reutilizar');
+check(Totp::verify($sec, 'abcdef', null, $t) === null && Totp::verify($sec, '12345', null, $t) === null, 'totp: formato');
+$uri = Totp::uri($sec, 'jorge@example.com', 'ETS2 Economy');
+check(str_starts_with($uri, 'otpauth://totp/ETS2%20Economy:jorge%40example.com?secret=' . $sec . '&issuer=ETS2%20Economy'), 'totp: URI otpauth');
+
+$box = new SecretBox(str_repeat('k', 64), 'test');
+$enc = $box->encrypt($sec);
+check($enc !== $box->encrypt($sec) && $box->decrypt($enc) === $sec, 'cifrado: ida y vuelta con IV aleatorio');
+$bad = substr($enc, 0, -2) . (substr($enc, -2, 1) === 'A' ? 'B' : 'A') . substr($enc, -1);
+$threw = false;
+try { $box->decrypt($bad); } catch (\RuntimeException) { $threw = true; }
+check($threw, 'cifrado: detecta datos manipulados');
+$threw = false;
+try { (new SecretBox(str_repeat('z', 64), 'test'))->decrypt($enc); } catch (\RuntimeException) { $threw = true; }
+check($threw, 'cifrado: otra clave no descifra');
+$threw = false;
+try { new SecretBox('corta', 'x'); } catch (\RuntimeException) { $threw = true; }
+check($threw, 'cifrado: exige app_key de 32 caracteres');
+
+$qr = QrCode::encode($uri);
+check($qr->version >= 5 && $qr->version <= 10 && count($qr->matrix()) === $qr->version * 4 + 17, 'qr: versión y tamaño');
+$m = $qr->matrix();
+check($m[0][0] && $m[0][6] && !$m[1][1] && $m[3][3] && $m[count($m) - 8][8], 'qr: patrones de posición y módulo oscuro');
+check(str_contains($qr->svg(200, 'a"b'), 'aria-label="a&quot;b"'), 'qr: svg escapa la etiqueta');
+
+$pwErr = static function (string $pw, string $email = 'jorge@example.com', string $name = 'Grupo Alba'): ?string {
+    try {
+        Passwords::check($pw, $email, $name, false);
+        return null;
+    } catch (GameError $e) {
+        return $e->getMessage();
+    }
+};
+check($pwErr('corta') === 'err.password', 'contraseña: mínimo 10');
+check($pwErr(str_repeat('ab3', 70)) === 'err.password_long', 'contraseña: máximo 200 bytes');
+check($pwErr('Password123') === 'err.password_weak' && $pwErr('1234567890') === 'err.password_weak', 'contraseña: rechaza las comunes');
+check($pwErr('aaaaabbbbb') === 'err.password_weak' && $pwErr('abcdefghijk') === 'err.password_weak', 'contraseña: rechaza triviales');
+check($pwErr('jorge-camiones-2026') === 'err.password_personal' && $pwErr('migrupoalba99') === 'err.password_personal', 'contraseña: sin correo ni nombre');
+check($pwErr('caballo correcto grapa batería') === null, 'contraseña: acepta una frase larga');
+check(Passwords::needsRehash(password_hash('x', PASSWORD_BCRYPT, ['cost' => 4])) === defined('PASSWORD_ARGON2ID'), 'contraseña: rehash de hashes antiguos');
+check(password_verify('caballo correcto', Passwords::hash('caballo correcto')), 'contraseña: hash verificable');
+
+check(Auth::normalizeRecovery('K7M2-9QXP-C4TR') === 'k7m29qxpc4tr' && Auth::normalizeRecovery('123456') === null, 'recuperación: normaliza códigos');
+check(Auth::browser('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36') === 'Chrome · Windows', 'actividad: navegador resumido');
+check(!str_contains(Headers::CSP, "script-src 'self' 'unsafe-inline'") && str_contains(Headers::CSP, "frame-ancestors 'none'"), 'cabeceras: CSP sin scripts en línea ni marcos');
+$inline = [];
+foreach ($files as $f) {
+    if (preg_match('/<script(?![^>]*\b(src=|type="application\/(ld\+)?json"))[^>]*>/', (string) file_get_contents($f))) {
+        $inline[] = basename($f);
+    }
+    if (preg_match('/\son(click|load|submit|change|error|input)=/', (string) file_get_contents($f))) {
+        $inline[] = basename($f) . ' (on*)';
+    }
+}
+check($inline === [], 'cabeceras: ninguna plantilla usa scripts en línea, que la CSP bloquearía: ' . implode(', ', $inline));
+foreach (['Players.php', 'Accounts.php'] as $f) {
+    check(!str_contains((string) file_get_contents(__DIR__ . '/../src/Domain/' . $f), 'PASSWORD_DEFAULT'), "contraseña: {$f} usa Passwords::hash");
+}
+
 echo ($tests - $failures) . "/{$tests} tests OK\n";
 exit($failures ? 1 : 0);

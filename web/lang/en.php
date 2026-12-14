@@ -247,7 +247,7 @@ return [
     'form.display_name_help' => '3 to 40 characters. It will be public.',
     'form.email' => 'Email',
     'form.password' => 'Password',
-    'form.password_help' => 'At least 10 characters.',
+    'form.password_help' => 'At least 10 characters. A long phrase you don\'t use on any other site is best.',
     'form.residence' => 'Home city',
     'form.residence_help' => 'This will be your headquarters. Make sure you own the DLC for that area.',
     'form.choose' => 'Choose…',

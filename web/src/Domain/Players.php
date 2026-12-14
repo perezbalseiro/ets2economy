@@ -14,7 +14,8 @@ final class Players
      * Crea usuario, jugador (carnet C, residencia = sede) y cuenta de caja con los fondos iniciales.
      * @throws GameError
      */
-    public function register(string $email, string $password, string $name, string $city, int $startingCash, string $locale = 'es'): array
+    public function register(string $email, string $password, string $name, string $city, int $startingCash, string $locale = 'es',
+                             bool $pwnedCheck = false): array
     {
         $email = filter_var(trim($email), FILTER_VALIDATE_EMAIL);
         $name = trim($name);
@@ -24,9 +25,7 @@ final class Players
         if (!preg_match('/^[\p{L}\p{N} _.-]{3,40}$/u', $name)) {
             throw new GameError('err.name');
         }
-        if (strlen($password) < 10) {
-            throw new GameError('err.password');
-        }
+        \Ets2Economy\Security\Passwords::check($password, (string) $email, $name, $pwnedCheck);
         $q = $this->db->prepare('SELECT 1 FROM cities WHERE code = ?');
         $q->execute([$city]);
         if (!$q->fetchColumn()) {
@@ -37,7 +36,7 @@ final class Players
         $this->db->beginTransaction();
         try {
             $this->db->prepare('INSERT INTO users (email, password_hash, display_name, locale) VALUES (?, ?, ?, ?)')
-                ->execute([strtolower($email), password_hash($password, PASSWORD_DEFAULT), $name, $locale === 'en' ? 'en' : 'es']);
+                ->execute([strtolower($email), \Ets2Economy\Security\Passwords::hash($password), $name, $locale === 'en' ? 'en' : 'es']);
             $userId = (int) $this->db->lastInsertId();
             $this->db->prepare('INSERT INTO players (user_id, residence_city, current_city) VALUES (?, ?, ?)')
                 ->execute([$userId, $city, $city]);
@@ -61,7 +60,7 @@ final class Players
     public function byUser(int $userId): ?array
     {
         $q = $this->db->prepare(
-            "SELECT p.*, u.display_name, u.email, u.locale, u.avatar,
+            "SELECT p.*, u.display_name, u.email, u.locale, u.avatar, u.totp_enabled_at, u.email_verified_at,
                     (SELECT COALESCE(SUM(lp.amount_cents), 0) FROM ledger_accounts a JOIN ledger_postings lp ON lp.account_id = a.id
                      WHERE a.owner_type = 'player' AND a.owner_id = p.id AND a.kind = 'cash') AS cash_cents,
                     (SELECT j.id FROM jobs j WHERE j.assigned_player_id = p.id AND j.status IN ('assigned','in_progress') LIMIT 1) AS active_job_id

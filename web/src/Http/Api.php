@@ -7,6 +7,7 @@ use Ets2Economy\Domain\GameError;
 use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Players;
 use Ets2Economy\Game\SaveState;
+use Ets2Economy\Security\Auth;
 use Ets2Economy\Sii\SiiDocument;
 use Ets2Economy\Web\I18n;
 
@@ -37,32 +38,59 @@ final class Api
                 default => throw new HttpError(404, 'Ruta no encontrada'),
             };
         } catch (HttpError $e) {
-            return [$e->status, ['error' => $e->getMessage()]];
+            return [$e->status, ['error' => $e->getMessage()] + $e->extra];
         }
+    }
+
+    private function auth2(): Auth
+    {
+        return Auth::fromGlobals($this->db, $this->cfg);
     }
 
     private function register(array $in): array
     {
         try {
+            $auth = $this->auth2();
+            $auth->throttle('register');
+            $auth->record('register', null, true);
             $r = (new Players($this->db))->register(
                 (string) ($in['email'] ?? ''), (string) ($in['password'] ?? ''), (string) ($in['display_name'] ?? ''),
-                (string) ($in['residence_city'] ?? ''), (int) $this->cfg['starting_cash_cents'], (string) ($in['locale'] ?? 'es')
+                (string) ($in['residence_city'] ?? ''), (int) $this->cfg['starting_cash_cents'], (string) ($in['locale'] ?? 'es'),
+                !empty($this->cfg['pwned_check'])
             );
+            $auth->event($r['user_id'], 'registered');
         } catch (GameError $e) {
-            throw new HttpError($e->getMessage() === 'err.duplicate' ? 409 : 422, (new I18n('es'))->t($e->getMessage(), $e->params));
+            $status = match ($e->getMessage()) { 'err.duplicate' => 409, 'err.too_many' => 429, default => 422 };
+            throw new HttpError($status, (new I18n('es'))->t($e->getMessage(), $e->params));
         }
         return ['player_id' => $r['player_id'], 'residence_city' => $r['residence_city']];
     }
 
-    /** El cliente de escritorio se identifica con un token propio, nunca con la contraseña. */
+    /**
+     * El cliente de escritorio se identifica con un token propio, nunca con la contraseña.
+     * Mismos límites de intentos que la web y, si la cuenta tiene verificación en dos pasos, pide "otp"
+     * (código de la app o de recuperación): sin él responde 401 {"error": ..., "otp_required": true}.
+     */
     private function createClientToken(array $in): array
     {
-        $q = $this->db->prepare('SELECT id, password_hash FROM users WHERE email = ?');
-        $q->execute([strtolower((string) ($in['email'] ?? ''))]);
-        $u = $q->fetch();
-        if (!$u || !password_verify((string) ($in['password'] ?? ''), $u['password_hash'])) {
-            throw new HttpError(401, 'Credenciales incorrectas');
+        $auth = $this->auth2();
+        try {
+            $u = $auth->checkPassword((string) ($in['email'] ?? ''), (string) ($in['password'] ?? ''));
+            if (Auth::hasTotp($u)) {
+                $otp = (string) ($in['otp'] ?? '');
+                if ($otp === '') {
+                    throw new HttpError(401, 'Falta el código de verificación en dos pasos', ['otp_required' => true]);
+                }
+                if (!$auth->verifySecondFactor($u, $otp)) {
+                    throw new HttpError(401, 'Código de verificación incorrecto', ['otp_required' => true]);
+                }
+            }
+        } catch (GameError $e) {
+            throw $e->getMessage() === 'err.too_many'
+                ? new HttpError(429, 'Demasiados intentos. Espera unos minutos.')
+                : new HttpError(401, 'Credenciales incorrectas');
         }
+        $auth->loginSucceeded($u, 'client_token');
         $token = bin2hex(random_bytes(32));
         $this->db->prepare('INSERT INTO client_tokens (user_id, token_hash, label) VALUES (?, ?, ?)')
             ->execute([$u['id'], hash('sha256', $token), substr((string) ($in['label'] ?? 'PC'), 0, 60)]);
@@ -77,7 +105,8 @@ final class Api
         }
         $q = $this->db->prepare(
             'SELECT p.*, t.id AS token_id FROM client_tokens t JOIN players p ON p.user_id = t.user_id
-             WHERE t.token_hash = ? AND t.revoked_at IS NULL'
+             JOIN users u ON u.id = t.user_id
+             WHERE t.token_hash = ? AND t.revoked_at IS NULL AND u.deleted_at IS NULL'
         );
         $q->execute([hash('sha256', $m[1])]);
         $player = $q->fetch();

@@ -5,7 +5,18 @@ return [
         'dsn' => 'mysql:host=127.0.0.1;dbname=ets2e;charset=utf8mb4',
         'user' => 'ets2e',
         'password' => 'cambia-esto',
+        // TLS hacia MySQL con verificación del certificado (solo si el servidor de base de datos lo admite).
+        'ssl' => false,
+        'ssl_ca' => '',
     ],
+    // Clave de la aplicación (mínimo 32 caracteres, p. ej. `openssl rand -hex 32`). Cifra los secretos de la
+    // verificación en dos pasos y firma tokens. No la cambies una vez en uso: se perderían los 2FA activados.
+    'app_key' => 'cambia-esto-por-64-caracteres-hexadecimales-aleatorios-0000000000',
+    // Comprobar contraseñas nuevas contra filtraciones conocidas (Have I Been Pwned, k-anonimato).
+    'pwned_check' => false,
+    // Correo: 'mail' usa mail() del servidor; 'log' solo lo escribe en el registro de errores (desarrollo).
+    'mail_mode' => 'log',
+    'mail_from' => 'no-reply@ets2economy.perezbalseiro.com',
     // Dinero inicial del jugador en céntimos (1.500 €).
     'starting_cash_cents' => 150000,
     // Tamaño máximo de un game.sii subido por el cliente.

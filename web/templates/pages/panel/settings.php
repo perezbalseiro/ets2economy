@@ -50,6 +50,8 @@ $p = $this->player;
       <button class="btn btn--small" type="submit"><?= $this->te('settings.save') ?></button>
     </form>
 
+    <p class="card"><?= $this->te('settings.security_hint') ?> <a href="<?= $this->url('panel.security') ?>"><?= $this->te('panel.security') ?></a></p>
+
     <form class="card form" method="post"><?= $this->csrf() ?>
       <h2><?= $this->te('settings.password_t') ?></h2>
       <input type="hidden" name="action" value="password">
@@ -73,6 +75,11 @@ $p = $this->player;
       <label><?= $this->te('settings.password_current') ?>
         <input type="password" name="password" required autocomplete="current-password">
       </label>
+      <?php if (!empty($p['totp_enabled_at'])): ?>
+      <label><?= $this->te('security.code') ?>
+        <input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="20">
+      </label>
+      <?php endif ?>
       <label class="check"><input type="checkbox" name="confirm" value="1" required> <?= $this->te('settings.delete_check') ?></label>
       <button class="btn btn--small btn--danger" type="submit" data-confirm="<?= $this->te('settings.delete_confirm_js') ?>"><?= $this->te('settings.delete_btn') ?></button>
     </form>

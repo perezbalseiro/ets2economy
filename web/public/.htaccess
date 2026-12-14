@@ -1,9 +1,18 @@
 RewriteEngine On
+Options -Indexes -MultiViews
+ServerSignature Off
 
 # Forzar HTTPS (por si el subdominio apunta directamente a public/)
 RewriteCond %{HTTPS} !=on
 RewriteCond %{HTTP:X-Forwarded-Proto} !https
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# Ficheros ocultos (.git, .env, .htaccess...): nunca se sirven
+RewriteRule (^|/)\.(?!well-known/) - [F,L]
+
+# Subidas de los usuarios: solo las fotos de perfil con el nombre exacto que genera la web (PNG reprocesado).
+# Cualquier otra cosa en uploads/ (un .php, un .html...) da 403 y no llega a ejecutarse.
+RewriteRule ^uploads/(?!avatars/[a-f0-9]{24}\.png$) - [F,L]
 
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
@@ -12,8 +21,23 @@ RewriteRule ^ index.php [QSA,L]
 # Que Apache pase la cabecera Authorization a PHP
 SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
 
+# Solo index.php se ejecuta como PHP
+<FilesMatch "\.(php|phtml|phar|php\d)$">
+    Require all denied
+</FilesMatch>
+<Files "index.php">
+    Require all granted
+</Files>
+
+# Las páginas las firma PHP (Security\Headers); estas cubren también los ficheros estáticos
 <IfModule mod_headers.c>
-    Header always set Strict-Transport-Security "max-age=31536000"
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
     Header always set X-Content-Type-Options "nosniff"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set X-Frame-Options "DENY"
+    Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    Header always unset X-Powered-By
+    <FilesMatch "\.svg$">
+        Header set Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'"
+    </FilesMatch>
 </IfModule>

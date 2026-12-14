@@ -6,6 +6,10 @@ if (PHP_SAPI === 'cli-server' && is_file(__DIR__ . parse_url($_SERVER['REQUEST_U
     return false;
 }
 
+// Los errores van al registro del servidor, nunca a la página (no se filtran rutas, SQL ni datos).
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+
 require __DIR__ . '/../src/autoload.php';
 
 use Ets2Economy\Db;
@@ -33,6 +37,10 @@ if (!str_starts_with($path, '/api/')) {
     return;
 }
 
+\Ets2Economy\Security\Headers::send(
+    ($_SERVER['HTTPS'] ?? '') === 'on' || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https',
+    true
+);
 $headers = array_change_key_case(function_exists('getallheaders') ? getallheaders() : [], CASE_LOWER);
 if (!isset($headers['authorization']) && isset($_SERVER['HTTP_AUTHORIZATION'])) {
     $headers['authorization'] = $_SERVER['HTTP_AUTHORIZATION'];

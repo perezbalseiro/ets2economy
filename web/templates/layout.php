@@ -42,7 +42,7 @@ $p = $this->player;
 <?php endif ?>
 <meta name="theme-color" content="#0a1418">
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=8">
+<link rel="stylesheet" href="/assets/app.css?v=9">
 <script src="/assets/app.js?v=6" defer></script>
 <?php foreach ($m['jsonld'] as $ld) {
     echo $this->jsonLd($ld), "\n";
@@ -85,6 +85,7 @@ $p = $this->player;
             <a href="<?= $this->url('panel.ledger') ?>"><?= $this->te('panel.ledger') ?></a>
             <a href="<?= $this->url('panel.client') ?>"><?= $this->te('panel.client') ?></a>
             <a href="<?= $this->url('panel.settings') ?>"><?= $this->te('panel.settings') ?></a>
+            <a href="<?= $this->url('panel.security') ?>"><?= $this->te('panel.security') ?></a>
             <form method="post" action="<?= $this->url('logout') ?>"><?= $this->csrf() ?><button class="link" type="submit"><?= $this->te('nav.logout') ?></button></form>
           </div>
         </details>

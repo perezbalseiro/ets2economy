@@ -254,7 +254,7 @@ return [
     'form.display_name_help' => 'Entre 3 y 40 caracteres. Será público.',
     'form.email' => 'Correo electrónico',
     'form.password' => 'Contraseña',
-    'form.password_help' => 'Mínimo 10 caracteres.',
+    'form.password_help' => 'Mínimo 10 caracteres. Mejor una frase larga que no uses en ninguna otra web.',
     'form.residence' => 'Ciudad de residencia',
     'form.residence_help' => 'Será tu sede. Comprueba que tienes el DLC de esa zona.',
     'form.choose' => 'Elige…',
