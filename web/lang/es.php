@@ -312,6 +312,8 @@ return [
     'jobs.simulate_help' => 'Mientras no exista el cliente, la alpha permite simular el viaje: unas {time} de conducción a velocidad media, sin daños.',
     'jobs.locked_license' => 'Necesitas el carnet {code}',
     'jobs.locked_dlc' => 'Destino fuera de tus DLC',
+    'jobs.issuer_system' => 'Sistema',
+    'jobs.issuer_company' => 'Empresa',
     'jobs.locked_cap' => 'Necesitas el CAP',
     'jobs.cap_banner' => 'Sin el CAP no puedes aceptar ningún trabajo. Sacarlo es tu primera misión: paga la tasa en la autoescuela y aprueba el examen práctico.',
     'mission.tag' => 'Primera misión',

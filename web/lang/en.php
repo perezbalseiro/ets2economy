@@ -304,6 +304,8 @@ return [
     'jobs.simulate_help' => 'Until the client exists, the alpha lets you simulate the trip: about {time} of driving at average speed, with no damage.',
     'jobs.locked_license' => 'You need the {code} licence',
     'jobs.locked_dlc' => 'Destination outside your DLC',
+    'jobs.issuer_system' => 'System',
+    'jobs.issuer_company' => 'Company',
     'jobs.locked_cap' => 'You need the CPC',
     'jobs.cap_banner' => 'Without the CPC you cannot accept any job. Earning it is your first mission: pay the fee at the driving school and pass the practical exam.',
     'mission.tag' => 'First mission',

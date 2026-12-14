@@ -2,8 +2,7 @@
 /** @var \Ets2Economy\Web\View $this */
 $this->meta = ['title' => $this->t('panel.jobs') . ' · ETS2 Economy'];
 ?>
-<div class="wrap panel">
-  <?= $this->include('partials/panel_nav') ?>
+<div class="wrap panel panel--full">
   <div class="panel__main">
     <?= $this->include('partials/player_bar') ?>
     <?php if ($job): ?>
@@ -46,7 +45,7 @@ $this->meta = ['title' => $this->t('panel.jobs') . ' · ETS2 Economy'];
         </div>
         <div class="offer__cargo">
           <span><?= $this->e($this->name($o, 'cargo_name')) ?></span>
-          <span class="muted small"><?= $this->num($o['mass_kg'] / 1000, 1) ?> t · <span class="tag"><?= $this->e($o['required_license']) ?></span></span>
+          <span class="muted small"><?= $this->num($o['mass_kg'] / 1000, 1) ?> t · <span class="tag"><?= $this->e($o['required_license']) ?></span> · <?= $this->te('jobs.issuer_' . $o['issuer_type']) ?></span>
         </div>
         <div class="offer__pay">
           <strong><?= $this->money($o['reward_cents']) ?></strong>
