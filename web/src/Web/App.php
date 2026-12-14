@@ -3,11 +3,13 @@ declare(strict_types=1);
 
 namespace Ets2Economy\Web;
 
+use Ets2Economy\Domain\Activity;
 use Ets2Economy\Domain\GameError;
 use Ets2Economy\Domain\Geo;
 use Ets2Economy\Domain\JobBoard;
 use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Licenses;
+use Ets2Economy\Domain\MapProjection;
 use Ets2Economy\Domain\Players;
 use Ets2Economy\Domain\Travel;
 
@@ -125,7 +127,29 @@ final class App
                     (SELECT COUNT(*) FROM cities) AS cities, (SELECT COUNT(*) FROM garages WHERE owner_company_id IS NULL) AS free_garages,
                     (SELECT COUNT(*) FROM jobs WHERE status = 'delivered') AS deliveries"
         )->fetch();
-        return $v->render('home', ['stats' => $stats]);
+        return $v->render('home', ['stats' => $stats, 'feed' => (new Activity($this->db()))->recentDeliveries(6)]);
+    }
+
+    private function pageMap(View $v): string
+    {
+        $activity = new Activity($this->db());
+        $drivers = $activity->driversByCity();
+        $cities = [];
+        foreach ($this->db()->query(
+            'SELECT c.code, c.slug, c.name, c.name_en, c.lat, c.lon, c.dlc, g.owner_company_id
+             FROM cities c LEFT JOIN garages g ON g.city_code = c.code WHERE c.lat IS NOT NULL'
+        )->fetchAll() as $c) {
+            [$c['x'], $c['y']] = MapProjection::point((float) $c['lat'], (float) $c['lon']);
+            $c['drivers'] = (int) ($drivers[$c['code']] ?? 0);
+            $cities[] = $c;
+        }
+        $jobs = [];
+        foreach ($activity->activeJobs() as $j) {
+            [$j['x1'], $j['y1']] = MapProjection::point((float) $j['from_lat'], (float) $j['from_lon']);
+            [$j['x2'], $j['y2']] = MapProjection::point((float) $j['to_lat'], (float) $j['to_lon']);
+            $jobs[] = $j;
+        }
+        return $v->render('map', ['cities' => $cities, 'jobs' => $jobs, 'driversTotal' => array_sum($drivers)]);
     }
 
     private function pageGuide(View $v): string
@@ -259,6 +283,7 @@ final class App
             'city' => $this->city($p['current_city']),
             'home' => $this->city($p['residence_city']),
             'dlcs' => $players->dlcs((int) $p['id']),
+            'feed' => (new Activity($this->db()))->recentDeliveries(5, (int) $p['id']),
         ]);
     }
 
@@ -326,7 +351,24 @@ final class App
     private function pagePanelLedger(View $v): string
     {
         $cash = $this->ledger()->account('player', (int) $this->player['id'], 'cash');
-        return $v->render('panel/ledger', ['cash' => $this->ledger()->balance($cash), 'rows' => $this->ledger()->statement($cash, 200)]);
+        $rows = $this->ledger()->statement($cash, 200);
+        $balance = $this->ledger()->balance($cash);
+        // ingresos y gastos de los últimos 7 días reales y evolución del saldo (últimos 30 apuntes)
+        $in = $out = 0;
+        $since = time() - 7 * 86400;
+        foreach ($rows as $r) {
+            if (strtotime($r['created_at']) >= $since) {
+                $r['amount_cents'] > 0 ? $in += (int) $r['amount_cents'] : $out += (int) $r['amount_cents'];
+            }
+        }
+        $series = [];
+        $running = $balance;
+        foreach (array_slice($rows, 0, 30) as $r) {
+            $series[] = $running;
+            $running -= (int) $r['amount_cents'];
+        }
+        $series[] = $running;
+        return $v->render('panel/ledger', ['cash' => $balance, 'rows' => $rows, 'in7' => $in, 'out7' => $out, 'series' => array_reverse($series)]);
     }
 
     private function pagePanelClient(View $v): string

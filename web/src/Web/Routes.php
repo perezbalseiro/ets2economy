@@ -13,6 +13,7 @@ final class Routes
 
     public const ALL = [
         'home'          => ['es' => '',                 'en' => '',                  'sitemap' => true],
+        'map'           => ['es' => 'mapa',             'en' => 'map',               'sitemap' => true],
         'guide'         => ['es' => 'guia',             'en' => 'guide',             'sitemap' => true],
         'cities'        => ['es' => 'ciudades',         'en' => 'cities',            'sitemap' => true],
         'city'          => ['es' => 'ciudades/{slug}',  'en' => 'cities/{slug}'],

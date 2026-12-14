@@ -73,4 +73,57 @@
         select.addEventListener('change', update);
         update();
     }
+
+    // Mapa: zoom y desplazamiento cambiando el viewBox, y panel lateral del porte
+    const svg = document.querySelector('[data-map]');
+    if (svg) {
+        const root = svg.closest('.map');
+        const W = svg.viewBox.baseVal.width, H = svg.viewBox.baseVal.height;
+        let vb = { x: 0, y: 0, w: W, h: H };
+        const apply = () => {
+            vb.w = Math.min(W, Math.max(W / 8, vb.w)); vb.h = vb.w * H / W;
+            vb.x = Math.min(W - vb.w, Math.max(0, vb.x)); vb.y = Math.min(H - vb.h, Math.max(0, vb.y));
+            svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+            root.toggleAttribute('data-zoomed', vb.w < W / 2.2);
+            root.style.setProperty('--k', String(Math.max(0.35, vb.w / W)));
+        };
+        // al cargar, encuadre centrado en Europa central
+        vb = { x: 290, y: 300, w: 960, h: 960 * H / W }; apply();
+        const toSvg = (cx, cy) => { const r = svg.getBoundingClientRect(); const s = Math.max(r.width / vb.w, r.height / vb.h);
+            const ox = (r.width - vb.w * s) / 2, oy = (r.height - vb.h * s) / 2; return { x: vb.x + (cx - r.left - ox) / s, y: vb.y + (cy - r.top - oy) / s, s }; };
+        const zoom = (f, cx, cy) => { const r = svg.getBoundingClientRect(); const p = toSvg(cx ?? r.left + r.width / 2, cy ?? r.top + r.height / 2);
+            const nw = Math.min(W, Math.max(W / 8, vb.w * f)); const k = nw / vb.w;
+            vb = { x: p.x - (p.x - vb.x) * k, y: p.y - (p.y - vb.y) * k, w: nw, h: nw * H / W }; apply(); };
+        svg.addEventListener('wheel', (e) => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
+        root.querySelectorAll('[data-zoom]').forEach((b) => b.addEventListener('click', () => zoom(b.dataset.zoom === '1' ? 1 / 1.4 : 1.4)));
+        let drag = null;
+        svg.addEventListener('pointerdown', (e) => { if (e.target.closest('.truck, .city')) return; drag = { x: e.clientX, y: e.clientY, vx: vb.x, vy: vb.y, s: toSvg(0, 0).s }; svg.setPointerCapture(e.pointerId); svg.classList.add('dragging'); });
+        svg.addEventListener('pointermove', (e) => { if (!drag) return; vb.x = drag.vx - (e.clientX - drag.x) / drag.s; vb.y = drag.vy - (e.clientY - drag.y) / drag.s; apply(); });
+        const end = () => { drag = null; svg.classList.remove('dragging'); };
+        svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
+
+        const data = JSON.parse((document.getElementById('map-jobs') || {}).textContent || '{}');
+        const panel = root.querySelector('[data-map-panel]');
+        const open = (id) => {
+            const d = data[id]; if (!d || !panel) return;
+            panel.querySelectorAll('[data-f]').forEach((el) => { el.textContent = d[el.dataset.f] ?? ''; });
+            panel.querySelectorAll('[data-href]').forEach((el) => { el.href = d[el.dataset.href]; });
+            panel.querySelector('[data-progress]').style.width = (d.progress || 0) + '%';
+            root.querySelectorAll('.on').forEach((el) => el.classList.remove('on'));
+            root.querySelectorAll(`[data-job="${id}"]`).forEach((el) => el.classList.add('on'));
+            panel.hidden = false; root.setAttribute('data-panel', '');
+        };
+        root.querySelectorAll('.truck').forEach((t) => {
+            t.addEventListener('click', () => open(t.dataset.job));
+            t.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(t.dataset.job); } });
+        });
+        root.querySelectorAll('[data-open-job]').forEach((b) => b.addEventListener('click', () => open(b.dataset.openJob)));
+        panel && panel.querySelector('[data-close]').addEventListener('click', () => { panel.hidden = true; root.removeAttribute('data-panel'); root.querySelectorAll('.on').forEach((el) => el.classList.remove('on')); });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel) { panel.hidden = true; root.removeAttribute('data-panel'); } });
+    }
+
+    // Cerrar el menú de perfil al hacer clic fuera
+    document.addEventListener('click', (e) => {
+        document.querySelectorAll('details.me[open]').forEach((d) => { if (!d.contains(e.target)) d.removeAttribute('open'); });
+    });
 })();

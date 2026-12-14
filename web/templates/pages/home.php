@@ -12,14 +12,16 @@ $this->meta = [
     ],
 ];
 ?>
-<section class="hero wrap">
+<section class="hero-band">
+<div class="hero wrap">
   <p class="eyebrow"><?= $this->te('home.eyebrow') ?></p>
   <h1><?= $this->te('home.h1') ?></h1>
   <p class="lead"><?= $this->te('home.lead') ?></p>
   <div class="actions">
     <a class="btn" href="<?= $this->url($this->player ? 'panel' : 'register') ?>"><?= $this->te($this->player ? 'nav.panel' : 'home.cta') ?></a>
-    <a class="btn btn--ghost" href="<?= $this->url('guide') ?>"><?= $this->te('home.cta_guide') ?></a>
+    <a class="btn btn--ghost" href="<?= $this->url('map') ?>"><?= $this->te('home.cta_map') ?></a>
   </div>
+</div>
 </section>
 
 <section class="wrap stats" aria-label="<?= $this->te('home.stats') ?>">
@@ -30,6 +32,7 @@ $this->meta = [
 </section>
 
 <section class="wrap section">
+  <p class="eyebrow"><?= $this->te('home.how_eyebrow') ?></p>
   <h2 class="section__title"><?= $this->te('home.how') ?></h2>
   <ol class="steps">
     <?php foreach ([1, 2, 3, 4] as $i): ?>
@@ -39,6 +42,7 @@ $this->meta = [
 </section>
 
 <section class="wrap section">
+  <p class="eyebrow"><?= $this->te('home.features_eyebrow') ?></p>
   <h2 class="section__title"><?= $this->te('home.features') ?></h2>
   <div class="grid">
     <?php foreach (['start', 'licenses', 'economy', 'garages', 'alliances', 'market'] as $f): ?>
@@ -49,6 +53,14 @@ $this->meta = [
     <?php endforeach ?>
   </div>
 </section>
+
+<?php if ($feed): ?>
+<section class="wrap section">
+  <p class="eyebrow"><?= $this->te('feed.eyebrow') ?></p>
+  <h2 class="section__title"><?= $this->te('feed.title') ?></h2>
+  <?= $this->include('partials/feed', ['feed' => $feed]) ?>
+</section>
+<?php endif ?>
 
 <section class="wrap section cta-band">
   <div>
