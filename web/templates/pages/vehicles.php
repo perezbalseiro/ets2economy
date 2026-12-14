@@ -30,6 +30,7 @@ $this->meta = [
       <h2 class="section__title"><?= $this->te('vehicle.' . $kind . 's') ?></h2>
       <label class="catalog__pick"><?= $this->te('catalog.brand') ?>
         <select data-brand-select>
+          <option value="all"><?= $this->te('catalog.all_brands') ?> (<?= array_sum(array_map('count', $byKind[$kind])) ?>)</option>
           <?php foreach ($brands as $i => $brand): ?>
           <option value="<?= $i ?>"><?= $this->e($kind === 'trailer' && $brand === 'Genérico' ? $this->t('catalog.generic') : $brand) ?> (<?= count($byKind[$kind][$brand]) ?>)</option>
           <?php endforeach ?>

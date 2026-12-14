@@ -40,7 +40,7 @@ $this->meta = [
     <li class="step"><span class="step__n"><?= $i ?></span><h3><?= $this->te("home.step{$i}_t") ?></h3><p><?= $this->te("home.step{$i}") ?></p></li>
     <?php endforeach ?>
   </ol>
-  <p class="section__more"><a class="btn btn--ghost btn--icon" href="<?= $this->url('guide') ?>"><?= $this->icon('guide') ?><span><?= $this->te('home.cta_guide') ?></span></a></p>
+  <p class="section__more"><a class="btn btn--ghost" href="<?= $this->url('guide') ?>"><?= $this->te('home.cta_guide') ?> →</a></p>
 </section>
 
 <section class="wrap section">

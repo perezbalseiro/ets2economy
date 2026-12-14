@@ -242,6 +242,7 @@ return [
     'slot.r_tire' => 'Rear tyre',
     'slot.r_wheel' => 'Rear wheel',
     'slot.t_wheel' => 'Trailer wheels',
+    'catalog.all_brands' => 'All brands',
     'catalog.brand' => 'Brand',
     'catalog.photo_soon' => 'Photo coming soon',
     'catalog.see' => 'View details',
