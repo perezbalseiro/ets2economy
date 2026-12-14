@@ -2,7 +2,7 @@
 /** @var \Ets2Economy\Web\View $this */
 /** @var array $user */ /** @var bool $totp */ /** @var ?array $setup */ /** @var ?array $codes */
 /** @var int $codesLeft */ /** @var array $events */
-$this->meta = ['title' => $this->t('panel.security') . ' · ETS2 Economy'];
+$this->meta = ['title' => $this->t('panel.security') . ' · ' . $this->t('panel.settings') . ' · ETS2 Economy'];
 $pw = fn () => '<label>' . $this->te('settings.password_current')
     . '<input type="password" name="password" required autocomplete="current-password"></label>';
 $code = fn () => '<label>' . $this->te('security.code')
@@ -12,10 +12,8 @@ $code = fn () => '<label>' . $this->te('security.code')
 <div class="wrap panel">
   <?= $this->include('partials/panel_nav') ?>
   <div class="panel__main settings">
-    <header class="row-head">
-      <h1><?= $this->te('panel.security') ?></h1>
-      <p class="muted"><?= $this->te('security.lead') ?></p>
-    </header>
+    <?= $this->include('partials/settings_tabs') ?>
+    <p class="muted"><?= $this->te('security.lead') ?></p>
 
     <?php if ($codes): ?>
     <section class="card card--accent" id="codes">
@@ -25,6 +23,22 @@ $code = fn () => '<label>' . $this->te('security.code')
       <p><code class="token" data-copy><?= $this->e(implode("\n", $codes)) ?></code></p>
     </section>
     <?php endif ?>
+
+    <form class="card form" method="post" id="password"><?= $this->csrf() ?>
+      <h2><?= $this->te('settings.password_t') ?></h2>
+      <input type="hidden" name="action" value="password">
+      <label><?= $this->te('settings.password_current') ?>
+        <input type="password" name="current" required autocomplete="current-password">
+      </label>
+      <label><?= $this->te('settings.password_new') ?>
+        <input type="password" name="new" required minlength="10" autocomplete="new-password">
+        <span class="muted small"><?= $this->te('form.password_help') ?></span>
+      </label>
+      <label><?= $this->te('settings.password_repeat') ?>
+        <input type="password" name="repeat" required minlength="10" autocomplete="new-password">
+      </label>
+      <button class="btn btn--small" type="submit"><?= $this->te('settings.password_save') ?></button>
+    </form>
 
     <section class="card form" id="2fa">
       <h2><?= $this->te('security.2fa_t') ?>

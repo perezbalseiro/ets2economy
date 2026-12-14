@@ -113,5 +113,5 @@ return [
     'sitemap.route.password.forgot' => 'Recuperar la contraseña',
     'sitemap.route.password.reset' => 'Nueva contraseña',
     'sitemap.route.email.verify' => 'Confirmar el correo',
-    'sitemap.route.panel.security' => 'Seguridad',
+    'sitemap.route.panel.security' => 'Configuración · Seguridad',
 ];

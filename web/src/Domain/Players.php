@@ -60,7 +60,7 @@ final class Players
     public function byUser(int $userId): ?array
     {
         $q = $this->db->prepare(
-            "SELECT p.*, u.display_name, u.email, u.locale, u.avatar, u.totp_enabled_at, u.email_verified_at,
+            "SELECT p.*, u.display_name, u.email, u.locale, u.avatar, u.game_profile_path, u.totp_enabled_at, u.email_verified_at,
                     (SELECT COALESCE(SUM(lp.amount_cents), 0) FROM ledger_accounts a JOIN ledger_postings lp ON lp.account_id = a.id
                      WHERE a.owner_type = 'player' AND a.owner_id = p.id AND a.kind = 'cash') AS cash_cents,
                     (SELECT j.id FROM jobs j WHERE j.assigned_player_id = p.id AND j.status IN ('assigned','in_progress') LIMIT 1) AS active_job_id
@@ -68,6 +68,28 @@ final class Players
         );
         $q->execute([$userId]);
         return $q->fetch() ?: null;
+    }
+
+    /**
+     * Guarda a mano los DLC de mapas que tiene el jugador (alpha: hasta que el tracker los lea de la partida).
+     * @param list<string> $codes
+     */
+    public function setDlcs(int $playerId, array $codes): void
+    {
+        $valid = $this->db->query('SELECT code FROM dlcs')->fetchAll(\PDO::FETCH_COLUMN);
+        $codes = array_values(array_intersect($valid, $codes));
+        $this->db->beginTransaction();
+        try {
+            $this->db->prepare('DELETE FROM player_dlcs WHERE player_id = ?')->execute([$playerId]);
+            $ins = $this->db->prepare('INSERT INTO player_dlcs (player_id, dlc) VALUES (?, ?)');
+            foreach ($codes as $c) {
+                $ins->execute([$playerId, $c]);
+            }
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
     }
 
     /** @return list<string> */
