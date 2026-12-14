@@ -26,7 +26,7 @@ final class Routes
         'panel'         => ['es' => 'panel',            'en' => 'dashboard'],
         'panel.jobs'    => ['es' => 'panel/trabajos',   'en' => 'dashboard/jobs'],
         'panel.travel'  => ['es' => 'panel/viajar',     'en' => 'dashboard/travel'],
-        'panel.licenses'=> ['es' => 'panel/carnets',    'en' => 'dashboard/licences'],
+        'panel.licenses'=> ['es' => 'panel/autoescuela', 'en' => 'dashboard/driving-school'],
         'panel.ledger'  => ['es' => 'panel/cuentas',    'en' => 'dashboard/accounts'],
         'panel.client'  => ['es' => 'panel/cliente',    'en' => 'dashboard/client'],
         'panel.settings'=> ['es' => 'panel/ajustes',    'en' => 'dashboard/settings'],

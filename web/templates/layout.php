@@ -42,8 +42,8 @@ $p = $this->player;
 <?php endif ?>
 <meta name="theme-color" content="#0a1418">
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=4">
-<script src="/assets/app.js?v=4" defer></script>
+<link rel="stylesheet" href="/assets/app.css?v=5">
+<script src="/assets/app.js?v=5" defer></script>
 <?php foreach ($m['jsonld'] as $ld) {
     echo $this->jsonLd($ld), "\n";
 } ?>
@@ -61,7 +61,7 @@ $p = $this->player;
       <a href="<?= $this->url('cities') ?>"<?= $this->active('cities', 'city') ?>><?= $this->te('nav.cities') ?></a>
       <a href="<?= $this->url('companies') ?>"<?= $this->active('companies', 'company') ?>><?= $this->te('nav.companies') ?></a>
       <a href="<?= $this->url('market') ?>"<?= $this->active('market') ?>><?= $this->te('nav.market') ?></a>
-      <a href="<?= $this->url('guide') ?>"<?= $this->active('guide') ?>><?= $this->te('nav.guide') ?></a>
+      <a class="nav__guide" href="<?= $this->url('guide') ?>"<?= $this->active('guide') ?>><?= $this->te('nav.guide') ?></a>
     </nav>
     <div class="top__right">
       <?php if ($p): ?>
@@ -70,9 +70,12 @@ $p = $this->player;
       <a class="lang" href="<?= $this->e($switchUrl) ?>" hreflang="<?= $otherLang ?>" lang="<?= $otherLang ?>" title="<?= $this->te('nav.lang') ?>"><?= strtoupper($otherLang) ?></a>
       <?php if ($p): ?>
         <details class="me">
-          <summary><span class="avatar" aria-hidden="true"><?= $this->e(mb_strtoupper(mb_substr($p['display_name'], 0, 1))) ?></span><span class="me__name"><?= $this->e($p['display_name']) ?></span></summary>
+          <summary><?= $this->avatar($p) ?><span class="me__name"><?= $this->e($p['display_name']) ?></span></summary>
           <div class="me__menu">
-            <div class="me__head"><strong><?= $this->e($p['display_name']) ?></strong><span class="muted small"><?= $this->te('stage.' . $p['stage']) ?></span></div>
+            <div class="me__head">
+              <a class="me__photo" href="<?= $this->url('panel.settings') ?>#avatar" title="<?= $this->te('settings.avatar_change') ?>"><?= $this->avatar($p, 'avatar avatar--big') ?><span><?= $this->te($p['avatar'] ? 'settings.avatar_change' : 'settings.avatar_add') ?></span></a>
+              <strong><?= $this->e($p['display_name']) ?></strong><span class="muted small"><?= $this->te('stage.' . $p['stage']) ?></span>
+            </div>
             <a href="<?= $this->url('panel') ?>"><?= $this->te('nav.panel') ?></a>
             <a href="<?= $this->url('panel.jobs') ?>"><?= $this->te('panel.jobs') ?></a>
             <a href="<?= $this->url('panel.travel') ?>"><?= $this->te('panel.travel') ?></a>

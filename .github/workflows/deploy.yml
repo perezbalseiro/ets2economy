@@ -66,6 +66,7 @@ jobs:
             **/.git*/**
             tests/**
             bin/**
+            public/uploads/**
       - name: Aplicar migraciones
         env:
           MIGRATE_TOKEN: ${{ secrets.MIGRATE_TOKEN }}

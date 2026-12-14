@@ -88,7 +88,7 @@
             root.style.setProperty('--k', String(Math.max(0.35, vb.w / W)));
         };
         // al cargar, encuadre centrado en Europa central
-        vb = { x: 290, y: 300, w: 960, h: 960 * H / W }; apply();
+        vb = { x: 300, y: 290, w: 960, h: 960 * H / W }; apply();
         const toSvg = (cx, cy) => { const r = svg.getBoundingClientRect(); const s = Math.max(r.width / vb.w, r.height / vb.h);
             const ox = (r.width - vb.w * s) / 2, oy = (r.height - vb.h * s) / 2; return { x: vb.x + (cx - r.left - ox) / s, y: vb.y + (cy - r.top - oy) / s, s }; };
         const zoom = (f, cx, cy) => { const r = svg.getBoundingClientRect(); const p = toSvg(cx ?? r.left + r.width / 2, cy ?? r.top + r.height / 2);
@@ -101,6 +101,21 @@
         svg.addEventListener('pointermove', (e) => { if (!drag) return; vb.x = drag.vx - (e.clientX - drag.x) / drag.s; vb.y = drag.vy - (e.clientY - drag.y) / drag.s; apply(); });
         const end = () => { drag = null; svg.classList.remove('dragging'); };
         svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
+
+        // Ficha flotante de la ciudad: nombre, garajes ocupados y empresas
+        const tip = root.querySelector('[data-tip-box]');
+        const showTip = (c, x, y) => {
+            tip.querySelector('strong').textContent = c.dataset.tip; tip.querySelector('span').textContent = c.dataset.tipSub;
+            const r = root.getBoundingClientRect(); tip.hidden = false;
+            tip.style.left = Math.min(x - r.left + 14, r.width - tip.offsetWidth - 8) + 'px'; tip.style.top = Math.max(8, y - r.top - tip.offsetHeight - 10) + 'px';
+        };
+        root.querySelectorAll('.city[data-tip]').forEach((c) => {
+            c.addEventListener('pointerenter', (e) => showTip(c, e.clientX, e.clientY));
+            c.addEventListener('pointermove', (e) => showTip(c, e.clientX, e.clientY));
+            c.addEventListener('pointerleave', () => { tip.hidden = true; });
+            c.addEventListener('focus', () => { const b = c.getBoundingClientRect(); showTip(c, b.right, b.top); });
+            c.addEventListener('blur', () => { tip.hidden = true; });
+        });
 
         const data = JSON.parse((document.getElementById('map-jobs') || {}).textContent || '{}');
         const panel = root.querySelector('[data-map-panel]');

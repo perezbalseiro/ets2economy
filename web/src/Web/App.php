@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Ets2Economy\Web;
 
+use Ets2Economy\Domain\Accounts;
 use Ets2Economy\Domain\Activity;
 use Ets2Economy\Domain\GameError;
 use Ets2Economy\Domain\Geo;
@@ -24,6 +25,11 @@ final class App
     private array $params = [];
     private ?array $player = null;
     private ?Ledger $ledger = null;
+
+    /** Garajes ocupados (g.n) y empresas presentes, con sede o garaje (e.n), por ciudad. */
+    private const GARAGE_JOINS = 'LEFT JOIN (SELECT city_code, COUNT(*) AS n FROM garages GROUP BY city_code) g ON g.city_code = c.code
+             LEFT JOIN (SELECT city, COUNT(DISTINCT company) AS n FROM (SELECT city_code AS city, owner_company_id AS company FROM garages
+                        UNION SELECT hq_city, id FROM companies) x GROUP BY city) e ON e.city = c.code';
 
     public function __construct(private readonly \Closure $dbFactory, private readonly array $cfg)
     {
@@ -124,7 +130,7 @@ final class App
     {
         $stats = $this->db()->query(
             "SELECT (SELECT COUNT(*) FROM players) AS players, (SELECT COUNT(*) FROM companies) AS companies,
-                    (SELECT COUNT(*) FROM cities) AS cities, (SELECT COUNT(*) FROM garages WHERE owner_company_id IS NULL) AS free_garages,
+                    (SELECT COUNT(*) FROM cities) AS cities, (SELECT SUM(garage_slots) FROM cities) - (SELECT COUNT(*) FROM garages) AS free_garages,
                     (SELECT COUNT(*) FROM jobs WHERE status = 'delivered') AS deliveries"
         )->fetch();
         return $v->render('home', ['stats' => $stats, 'feed' => (new Activity($this->db()))->recentDeliveries(6)]);
@@ -136,8 +142,9 @@ final class App
         $drivers = $activity->driversByCity();
         $cities = [];
         foreach ($this->db()->query(
-            'SELECT c.code, c.slug, c.name, c.name_en, c.lat, c.lon, c.dlc, g.owner_company_id
-             FROM cities c LEFT JOIN garages g ON g.city_code = c.code WHERE c.lat IS NOT NULL'
+            'SELECT c.code, c.slug, c.name, c.name_en, c.lat, c.lon, c.dlc, c.garage_slots,
+                    COALESCE(g.n, 0) AS garages, COALESCE(e.n, 0) AS companies
+             FROM cities c ' . self::GARAGE_JOINS . ' WHERE c.lat IS NOT NULL'
         )->fetchAll() as $c) {
             [$c['x'], $c['y']] = MapProjection::point((float) $c['lat'], (float) $c['lon']);
             $c['drivers'] = (int) ($drivers[$c['code']] ?? 0);
@@ -165,9 +172,9 @@ final class App
     {
         $rows = $this->db()->query(
             "SELECT c.*, co.name AS country, co.name_en AS country_en, co.code AS country_code, d.name AS dlc_name,
-                    g.owner_company_id, g.price_cents
+                    c.garage_slots, COALESCE(g.n, 0) AS garages, COALESCE(e.n, 0) AS companies
              FROM cities c JOIN countries co ON co.code = c.country_code LEFT JOIN dlcs d ON d.code = c.dlc
-             LEFT JOIN garages g ON g.city_code = c.code"
+             " . self::GARAGE_JOINS
         )->fetchAll();
         $byCountry = [];
         foreach ($rows as $r) {
@@ -184,11 +191,10 @@ final class App
     private function pageCity(View $v): string
     {
         $q = $this->db()->prepare(
-            "SELECT c.*, co.name AS country, co.name_en AS country_en, d.name AS dlc_name, g.owner_company_id, g.price_cents, g.size,
-                    gc.name AS garage_owner, gc.slug AS garage_owner_slug
+            "SELECT c.*, co.name AS country, co.name_en AS country_en, d.name AS dlc_name,
+                    COALESCE(g.n, 0) AS garages, COALESCE(e.n, 0) AS companies_n
              FROM cities c JOIN countries co ON co.code = c.country_code LEFT JOIN dlcs d ON d.code = c.dlc
-             LEFT JOIN garages g ON g.city_code = c.code LEFT JOIN companies gc ON gc.id = g.owner_company_id
-             WHERE c.slug = ?"
+             " . self::GARAGE_JOINS . " WHERE c.slug = ?"
         );
         $q->execute([$this->params['slug']]);
         $city = $q->fetch() ?: throw new NotFound();
@@ -200,8 +206,12 @@ final class App
             }
         }
         usort($near, static fn ($a, $b) => $a['km'] <=> $b['km']);
-        $companies = $this->db()->prepare('SELECT name, slug FROM companies WHERE hq_city = ? ORDER BY name');
-        $companies->execute([$city['code']]);
+        $companies = $this->db()->prepare(
+            'SELECT co.name, co.slug, co.hq_city = ? AS hq, g.id IS NOT NULL AS garage FROM companies co
+             LEFT JOIN garages g ON g.owner_company_id = co.id AND g.city_code = ?
+             WHERE co.hq_city = ? OR g.id IS NOT NULL ORDER BY co.name'
+        );
+        $companies->execute([$city['code'], $city['code'], $city['code']]);
         $residents = $this->db()->prepare('SELECT COUNT(*) FROM players WHERE residence_city = ?');
         $residents->execute([$city['code']]);
         return $v->render('city', [
@@ -469,10 +479,33 @@ final class App
                     }
                     break;
                 case 'panel.settings':
-                    $lang = in_array($in['locale'] ?? '', Routes::LANGS, true) ? $in['locale'] : 'es';
-                    $this->db()->prepare('UPDATE users SET locale = ? WHERE id = ?')->execute([$lang, $p['user_id']]);
-                    Session::flash('ok', 'flash.saved');
-                    $back = Routes::path('panel.settings', $lang);
+                    $acc = new Accounts($this->db(), self::avatarDir());
+                    $uid = (int) $p['user_id'];
+                    switch ($in['action'] ?? '') {
+                        case 'avatar':
+                            $acc->setAvatar($uid, $_FILES['avatar'] ?? []);
+                            Session::flash('ok', 'flash.avatar_saved');
+                            break;
+                        case 'avatar_remove':
+                            $acc->removeAvatar($uid);
+                            Session::flash('ok', 'flash.saved');
+                            break;
+                        case 'password':
+                            $acc->changePassword($uid, (string) ($in['current'] ?? ''), (string) ($in['new'] ?? ''), (string) ($in['repeat'] ?? ''));
+                            Session::flash('ok', 'flash.password_saved');
+                            break;
+                        case 'delete':
+                            $acc->delete($uid, (string) ($in['password'] ?? ''), !empty($in['confirm']));
+                            Session::logout();
+                            Session::flash('info', 'flash.account_deleted');
+                            $this->redirect($this->url('home'));
+                            return;
+                        default:
+                            $lang = in_array($in['locale'] ?? '', Routes::LANGS, true) ? $in['locale'] : 'es';
+                            $acc->updateProfile($uid, (string) ($in['display_name'] ?? ''), (string) ($in['email'] ?? ''), $lang, (string) ($in['password'] ?? ''));
+                            Session::flash('ok', 'flash.saved');
+                            $back = Routes::path('panel.settings', $lang);
+                    }
                     break;
                 default:
                     throw new NotFound();
@@ -500,6 +533,11 @@ final class App
     }
 
     // ------------------------------------------------------------------ utilidades
+
+    public static function avatarDir(): string
+    {
+        return dirname(__DIR__, 2) . '/public/uploads/avatars';
+    }
 
     private function view(): View
     {

@@ -36,8 +36,8 @@ foreach ($jobs as $j) {
     </g>
     <g class="map__cities">
       <?php foreach ($cities as $c): ?>
-      <a href="<?= $this->url('city', ['slug' => $c['slug']]) ?>" class="city<?= $c['owner_company_id'] ? ' city--owned' : '' ?><?= $c['drivers'] ? ' city--drivers' : '' ?>">
-        <title><?= $this->e($this->name($c)) ?><?= $c['drivers'] ? ' · ' . $this->te('map.drivers_here', ['n' => $c['drivers']]) : '' ?></title>
+      <a href="<?= $this->url('city', ['slug' => $c['slug']]) ?>" class="city<?= $c['garages'] ? ' city--owned' : '' ?><?= $c['drivers'] ? ' city--drivers' : '' ?>"
+         aria-label="<?= $this->e($this->name($c)) ?>" data-tip="<?= $this->e($this->name($c)) ?>" data-tip-sub="<?= $this->te('city.garages_short', ['n' => $c['garages'], 'max' => $c['garage_slots']]) ?> · <?= $this->te('city.companies_short', ['n' => $c['companies']]) ?><?= $c['drivers'] ? ' · ' . $this->te('map.drivers_here', ['n' => $c['drivers']]) : '' ?>">
         <circle cx="<?= $c['x'] ?>" cy="<?= $c['y'] ?>" r="<?= $r = $c['drivers'] ? 4 + min(6, $c['drivers']) : 2.6 ?>" style="--r: <?= $r ?>"/>
         <text x="<?= $c['x'] + 6 ?>" y="<?= $c['y'] + 3 ?>"><?= $this->e($this->name($c)) ?></text>
       </a>
@@ -100,10 +100,12 @@ foreach ($jobs as $j) {
 
   <div class="map-legend" aria-hidden="true">
     <span><i class="dot dot--city"></i><?= $this->te('map.legend_city') ?></span>
+    <span><i class="dot dot--owned"></i><?= $this->te('map.legend_garages') ?></span>
     <span><i class="dot dot--drivers"></i><?= $this->te('map.legend_drivers') ?></span>
-    <span><i class="dot dot--owned"></i><?= $this->te('map.legend_garage') ?></span>
+    <span><i class="road"></i><?= $this->te('map.legend_road') ?></span>
     <span><i class="dash"></i><?= $this->te('map.legend_route') ?></span>
   </div>
+  <div class="map-tip" data-tip-box hidden><strong></strong><span></span></div>
   <div class="map-zoom">
     <button type="button" data-zoom="1" aria-label="<?= $this->te('map.zoom_in') ?>">+</button>
     <button type="button" data-zoom="-1" aria-label="<?= $this->te('map.zoom_out') ?>">−</button>
