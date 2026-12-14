@@ -1,7 +1,7 @@
 -- ETS2 Economy: esquema inicial (fase 0). MySQL 8 / MariaDB 10.6+, InnoDB, utf8mb4.
 -- Regla de oro: el dinero solo cambia mediante asientos en ledger_postings (libro contable de doble entrada).
 
-SET NAMES utf8mb4;
+
 
 CREATE TABLE users (
     id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

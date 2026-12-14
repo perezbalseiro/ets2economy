@@ -10,4 +10,6 @@ return [
     'starting_cash_cents' => 0,
     // Tamaño máximo de un game.sii subido por el cliente.
     'max_save_bytes' => 16 * 1024 * 1024,
+    // Token para POST /api/v1/admin/migrate (mínimo 32 caracteres). Vacío = desactivado.
+    'migrate_token' => '',
 ];

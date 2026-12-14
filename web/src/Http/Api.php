@@ -29,6 +29,7 @@ final class Api
                 ['GET', '/api/v1/me'] => [200, $this->me($this->auth($headers))],
                 ['POST', '/api/v1/profile/info'] => [200, $this->syncInfo($this->auth($headers), $body)],
                 ['POST', '/api/v1/profile/save'] => $this->syncSave($this->auth($headers), $body),
+                ['POST', '/api/v1/admin/migrate'] => [200, $this->migrate($headers)],
                 ['POST', '/api/v1/telemetry'] => [202, $this->telemetry($this->auth($headers), $this->json($body))],
                 default => throw new HttpError(404, 'Ruta no encontrada'),
             };
@@ -201,6 +202,18 @@ final class Api
             $n++;
         }
         return ['accepted' => $n];
+    }
+
+    /** Lo llama el despliegue tras subir los ficheros. Desactivado si no hay migrate_token. */
+    private function migrate(array $headers): array
+    {
+        $expected = (string) ($this->cfg['migrate_token'] ?? '');
+        $given = (string) ($headers['x-migrate-token'] ?? '');
+        if (strlen($expected) < 32 || !hash_equals($expected, $given)) {
+            throw new HttpError(403, 'No autorizado');
+        }
+        $applied = (new \Ets2Economy\Migrator($this->db, __DIR__ . '/../../migrations'))->migrate();
+        return ['applied' => $applied];
     }
 
     private function parseSii(string $body): SiiDocument

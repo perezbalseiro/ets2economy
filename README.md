@@ -10,7 +10,7 @@ Documento de diseño completo: https://claude.ai/artifact/PjTkzNB4EuE3g2PZfe9UiE
 | --- | --- | --- |
 | Lector y editor de guardados SII (descifrado ScsC, binario BSII v1-3, texto) | `web/src/Sii` | Hecho y probado con un guardado real de la 1.62 |
 | Estado del guardado que impone la web (dinero, carnets, sede) | `web/src/Game` | Hecho |
-| Esquema MySQL (cuentas, jugadores, libro contable, garajes únicos, trabajos con tramos, telemetría) | `database/` | Hecho |
+| Esquema MySQL (cuentas, jugadores, libro contable, garajes únicos, trabajos con tramos, telemetría) | `web/migrations/` | Hecho |
 | API PHP v1 | `web/src/Http`, `web/public` | Alta, token del cliente, sincronización de info.sii y game.sii, telemetría |
 | Cliente de escritorio (C#) | `client/` | Diseño; pendiente |
 | Plugin de telemetría | `plugin/` | Diseño; pendiente |
@@ -24,8 +24,8 @@ Documento de diseño completo: https://claude.ai/artifact/PjTkzNB4EuE3g2PZfe9UiE
 
 ```bash
 mysql -e "CREATE DATABASE ets2e CHARACTER SET utf8mb4"
-mysql ets2e < database/schema.sql
-mysql ets2e < database/seed.sql
+mysql ets2e < web/migrations/0001_esquema_inicial.sql
+mysql ets2e < web/migrations/0002_datos_iniciales.sql
 cp web/config/config.example.php web/config/config.php   # y ajusta la conexión
 php -S 127.0.0.1:8080 -t web/public web/public/index.php
 ```
@@ -64,9 +64,10 @@ Los ficheros se envían con `Content-Type: application/octet-stream`.
 
 ## Despliegue (OVH)
 
-Cada push a `main` pasa los tests y sube `web/` por FTP con `.github/workflows/deploy.yml`.
+Cada push a `main` pasa los tests, genera `config/config.php` desde los secretos, sube `web/` por FTP a `./proyectos/ets2economy/` y aplica las migraciones pendientes llamando a `POST /api/v1/admin/migrate` (protegido con `MIGRATE_TOKEN`).
 
-1. En GitHub, crea los secretos `FTP_SERVER`, `FTP_USERNAME` y `FTP_PASSWORD`. La carpeta de destino es `./proyectos/ets2economy/`.
-2. En OVH, apunta el subdominio a `proyectos/ets2economy/public`.
-3. En el servidor, crea a mano `config/config.php` a partir de `config.example.php` con los datos de la base de datos MySQL de OVH. El despliegue nunca lo sobrescribe.
-4. Importa `database/schema.sql` y `database/seed.sql` desde phpMyAdmin.
+Secretos de GitHub: `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD`, `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `MIGRATE_TOKEN` (32 caracteres o más). El subdominio debe tener SSL activo.
+
+### Cambios en la base de datos
+
+Añade un fichero nuevo `web/migrations/NNNN_descripcion.sql` con el siguiente número. Nunca edites una migración ya aplicada: el servidor la rechaza si su contenido cambia.
