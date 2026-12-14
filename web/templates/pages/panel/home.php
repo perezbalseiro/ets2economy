@@ -8,6 +8,15 @@ $owned = array_values(array_filter($licenses, static fn ($l) => $l['owned']));
   <?= $this->include('partials/panel_nav') ?>
   <div class="panel__main">
     <?= $this->include('partials/player_bar') ?>
+    <?php $cap = array_values(array_filter($licenses, static fn ($l) => $l['code'] === \Ets2Economy\Domain\Licenses::REQUIRED_FOR_JOBS))[0] ?? null;
+    if ($cap && !$cap['owned']): ?>
+    <section class="card card--accent mission">
+      <p class="tag"><?= $this->te('mission.tag') ?></p>
+      <h2><?= $this->te('mission.cap_title') ?></h2>
+      <p><?= $this->te('mission.cap_text', ['fee' => $this->money((int) round($cap['price_eur'] * 100))]) ?></p>
+      <a class="btn btn--small" href="<?= $this->url('panel.licenses') ?>"><?= $this->te('mission.cap_go') ?></a>
+    </section>
+    <?php endif ?>
     <div class="grid grid--kpi">
       <div class="kpi"><span><?= $this->te('panel.cash') ?></span><strong class="<?= $cash < 0 ? 'neg' : '' ?>"><?= $this->money($cash) ?></strong></div>
       <div class="kpi"><span><?= $this->te('panel.location') ?></span><strong><?= $this->e($this->name($city)) ?></strong><small class="muted"><?= $this->e($this->name($city, 'country')) ?></small></div>
