@@ -1,3 +1,9 @@
-# Por si el subdominio apunta a la carpeta raíz en vez de a public/: nada fuera de public/ es accesible.
 RewriteEngine On
+
+# Forzar HTTPS (OVH termina el SSL delante, por eso también se mira X-Forwarded-Proto)
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !https
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# Por si el subdominio apunta a la carpeta raíz en vez de a public/: nada fuera de public/ es accesible.
 RewriteRule ^(?!public/)(.*)$ public/$1 [L]
