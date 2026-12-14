@@ -9,6 +9,7 @@ name: Desplegar en OVH
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 concurrency:
@@ -31,6 +32,8 @@ jobs:
 
   deploy:
     needs: test
+    # En los PR solo se pasan los tests; se despliega al llegar a main
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
