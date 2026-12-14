@@ -239,6 +239,7 @@ legend { font-weight: 600; margin-bottom: .4rem; }
 /* Panel */
 .panel { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 2rem; padding-top: 1.5rem; align-items: start; }
 .panel__main { display: grid; gap: 1.2rem; }
+.panel--full { grid-template-columns: minmax(0, 1fr); }
 .side { position: sticky; top: 5rem; display: grid; gap: .15rem; }
 .side a, .side .link { color: var(--muted); text-decoration: none; padding: .55rem .8rem; border-radius: 8px; text-align: left; }
 .side a:hover, .side a[aria-current] { color: var(--text); background: var(--surface); }
