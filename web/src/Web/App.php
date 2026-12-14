@@ -1,0 +1,557 @@
+<?php
+declare(strict_types=1);
+
+namespace Ets2Economy\Web;
+
+use Ets2Economy\Domain\GameError;
+use Ets2Economy\Domain\Geo;
+use Ets2Economy\Domain\JobBoard;
+use Ets2Economy\Domain\Ledger;
+use Ets2Economy\Domain\Licenses;
+use Ets2Economy\Domain\Players;
+use Ets2Economy\Domain\Travel;
+
+/**
+ * Web pública (indexable, renderizada en servidor) y panel privado del jugador (noindex).
+ * Cada método de página devuelve el HTML; las acciones POST redirigen (patrón POST/redirect/GET).
+ */
+final class App
+{
+    private I18n $i18n;
+    private string $route = 'home';
+    private array $params = [];
+    private ?array $player = null;
+    private ?Ledger $ledger = null;
+
+    public function __construct(private readonly \Closure $dbFactory, private readonly array $cfg)
+    {
+    }
+
+    private ?\PDO $pdo = null;
+
+    private function db(): \PDO
+    {
+        return $this->pdo ??= ($this->dbFactory)();
+    }
+
+    private function ledger(): Ledger
+    {
+        return $this->ledger ??= new Ledger($this->db());
+    }
+
+    public function handle(string $method, string $path, array $server): void
+    {
+        $https = ($server['HTTPS'] ?? '') === 'on' || ($server['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+        if ($path === '/' || $path === '') {
+            $lang = I18n::negotiate($server['HTTP_ACCEPT_LANGUAGE'] ?? '');
+            header('Vary: Accept-Language');
+            $this->redirect('/' . $lang . '/', 302);
+            return;
+        }
+        if ($path === '/sitemap.xml') {
+            $this->sitemap();
+            return;
+        }
+        $segments = explode('/', ltrim($path, '/'), 2);
+        $lang = in_array($segments[0], Routes::LANGS, true) ? $segments[0] : null;
+        $this->i18n = new I18n($lang ?? I18n::negotiate($server['HTTP_ACCEPT_LANGUAGE'] ?? ''));
+        if ($lang === null) {
+            $this->notFound();
+            return;
+        }
+        if ($path === '/' . $lang) {
+            $this->redirect('/' . $lang . '/', 301);
+            return;
+        }
+        $m = Routes::match($lang, $segments[1] ?? '');
+        if ($m === null) {
+            $this->notFound();
+            return;
+        }
+        [$this->route, $this->params] = $m;
+
+        Session::start($https);
+        if ($uid = Session::userId()) {
+            $this->player = (new Players($this->db()))->byUser($uid);
+            if (!$this->player) {
+                Session::logout();
+            }
+        }
+
+        try {
+            if ($method === 'POST') {
+                if (!Session::checkCsrf($_POST['_csrf'] ?? null)) {
+                    Session::flash('error', 'err.csrf');
+                    $this->redirect($path);
+                    return;
+                }
+                $this->post();
+                return;
+            }
+            $this->page();
+        } catch (NotFound) {
+            $this->notFound();
+        }
+    }
+
+    // ------------------------------------------------------------------ GET
+
+    private function page(): void
+    {
+        $private = str_starts_with($this->route, 'panel');
+        if ($private && !$this->player) {
+            Session::flash('info', 'flash.login_needed');
+            $this->redirect($this->url('login'));
+            return;
+        }
+        if (in_array($this->route, ['login', 'register'], true) && $this->player) {
+            $this->redirect($this->url('panel'));
+            return;
+        }
+        $method = 'page' . str_replace('.', '', ucwords($this->route, '.'));
+        $view = $this->view();
+        $html = $this->$method($view);
+        header('Content-Type: text/html; charset=utf-8');
+        if ($private || in_array($this->route, ['login', 'register'], true)) {
+            header('Cache-Control: no-store');
+        }
+        echo $html;
+    }
+
+    private function pageHome(View $v): string
+    {
+        $stats = $this->db()->query(
+            "SELECT (SELECT COUNT(*) FROM players) AS players, (SELECT COUNT(*) FROM companies) AS companies,
+                    (SELECT COUNT(*) FROM cities) AS cities, (SELECT COUNT(*) FROM garages WHERE owner_company_id IS NULL) AS free_garages,
+                    (SELECT COUNT(*) FROM jobs WHERE status = 'delivered') AS deliveries"
+        )->fetch();
+        return $v->render('home', ['stats' => $stats]);
+    }
+
+    private function pageGuide(View $v): string
+    {
+        return $v->render('guide', [
+            'licenses' => (new Licenses($this->db(), $this->ledger()))->catalog(),
+            'dlcs' => $this->db()->query('SELECT d.*, (SELECT COUNT(*) FROM cities c WHERE c.dlc = d.code) AS cities FROM dlcs d ORDER BY name')->fetchAll(),
+            'cargos' => $this->db()->query('SELECT * FROM cargo_types ORDER BY rate_cents_km')->fetchAll(),
+        ]);
+    }
+
+    private function pageCities(View $v): string
+    {
+        $rows = $this->db()->query(
+            "SELECT c.*, co.name AS country, co.name_en AS country_en, co.code AS country_code, d.name AS dlc_name,
+                    g.owner_company_id, g.price_cents
+             FROM cities c JOIN countries co ON co.code = c.country_code LEFT JOIN dlcs d ON d.code = c.dlc
+             LEFT JOIN garages g ON g.city_code = c.code"
+        )->fetchAll();
+        $byCountry = [];
+        foreach ($rows as $r) {
+            $byCountry[$v->name($r, 'country')][] = $r;
+        }
+        $coll = $this->collator();
+        uksort($byCountry, [$coll, 'compare']);
+        foreach ($byCountry as &$list) {
+            usort($list, fn ($a, $b) => $coll->compare($v->name($a), $v->name($b)));
+        }
+        return $v->render('cities', ['byCountry' => $byCountry, 'total' => count($rows)]);
+    }
+
+    private function pageCity(View $v): string
+    {
+        $q = $this->db()->prepare(
+            "SELECT c.*, co.name AS country, co.name_en AS country_en, d.name AS dlc_name, g.owner_company_id, g.price_cents, g.size,
+                    gc.name AS garage_owner, gc.slug AS garage_owner_slug
+             FROM cities c JOIN countries co ON co.code = c.country_code LEFT JOIN dlcs d ON d.code = c.dlc
+             LEFT JOIN garages g ON g.city_code = c.code LEFT JOIN companies gc ON gc.id = g.owner_company_id
+             WHERE c.slug = ?"
+        );
+        $q->execute([$this->params['slug']]);
+        $city = $q->fetch() ?: throw new NotFound();
+        $near = [];
+        foreach ($this->db()->query('SELECT code, slug, name, name_en, lat, lon FROM cities WHERE lat IS NOT NULL')->fetchAll() as $c) {
+            if ($c['code'] !== $city['code']) {
+                $c['km'] = Geo::between($city, $c);
+                $near[] = $c;
+            }
+        }
+        usort($near, static fn ($a, $b) => $a['km'] <=> $b['km']);
+        $companies = $this->db()->prepare('SELECT name, slug FROM companies WHERE hq_city = ? ORDER BY name');
+        $companies->execute([$city['code']]);
+        $residents = $this->db()->prepare('SELECT COUNT(*) FROM players WHERE residence_city = ?');
+        $residents->execute([$city['code']]);
+        return $v->render('city', [
+            'city' => $city,
+            'near' => array_slice($near, 0, 8),
+            'companies' => $companies->fetchAll(),
+            'residents' => (int) $residents->fetchColumn(),
+            'listings' => $this->listings($city['code']),
+        ]);
+    }
+
+    private function pageCompanies(View $v): string
+    {
+        $rows = $this->db()->query(
+            "SELECT co.*, c.name AS city, c.name_en AS city_en, c.slug AS city_slug,
+                    (SELECT COUNT(*) FROM garages g WHERE g.owner_company_id = co.id) AS garages,
+                    (SELECT COUNT(*) FROM vehicles ve WHERE ve.owner_type = 'company' AND ve.owner_id = co.id) AS vehicles
+             FROM companies co JOIN cities c ON c.code = co.hq_city ORDER BY garages DESC, vehicles DESC, co.created_at"
+        )->fetchAll();
+        return $v->render('companies', ['companies' => $rows]);
+    }
+
+    private function pageCompany(View $v): string
+    {
+        $q = $this->db()->prepare(
+            'SELECT co.*, c.name AS city, c.name_en AS city_en, c.slug AS city_slug, u.display_name AS owner
+             FROM companies co JOIN cities c ON c.code = co.hq_city JOIN players p ON p.id = co.owner_player_id
+             JOIN users u ON u.id = p.user_id WHERE co.slug = ?'
+        );
+        $q->execute([$this->params['slug']]);
+        $company = $q->fetch() ?: throw new NotFound();
+        $g = $this->db()->prepare('SELECT c.name, c.name_en, c.slug, g.size FROM garages g JOIN cities c ON c.code = g.city_code WHERE g.owner_company_id = ?');
+        $g->execute([$company['id']]);
+        return $v->render('company', ['company' => $company, 'garages' => $g->fetchAll()]);
+    }
+
+    private function pageMarket(View $v): string
+    {
+        return $v->render('market', ['listings' => $this->listings()]);
+    }
+
+    private function listings(?string $city = null): array
+    {
+        $sql = "SELECT l.*, ve.kind, ve.model, ve.odometer_km, ve.wear_engine, ve.wear_cabin, ve.wear_chassis,
+                       c.name AS city, c.name_en AS city_en, c.slug AS city_slug
+                FROM vehicle_listings l JOIN vehicles ve ON ve.id = l.vehicle_id JOIN cities c ON c.code = l.city_code
+                WHERE l.status = 'active'" . ($city ? ' AND l.city_code = ?' : '') . ' ORDER BY ve.kind, l.price_cents';
+        $q = $this->db()->prepare($sql);
+        $q->execute($city ? [$city] : []);
+        return $q->fetchAll();
+    }
+
+    private function pageRegister(View $v): string
+    {
+        return $v->render('register', ['cities' => $this->citySelect()]);
+    }
+
+    private function pageLogin(View $v): string
+    {
+        return $v->render('login');
+    }
+
+    private function pageLogout(View $v): string
+    {
+        // GET /salir muestra un botón (cerrar sesión es POST para que no lo dispare un enlace)
+        return $v->render('logout');
+    }
+
+    private function pagePanel(View $v): string
+    {
+        $p = $this->player;
+        $cash = $this->ledger()->account('player', (int) $p['id'], 'cash');
+        $players = new Players($this->db());
+        return $v->render('panel/home', [
+            'cash' => $this->ledger()->balance($cash),
+            'statement' => $this->ledger()->statement($cash, 5),
+            'licenses' => (new Licenses($this->db(), $this->ledger()))->catalog($p),
+            'job' => (new JobBoard($this->db(), $this->ledger()))->active((int) $p['id']),
+            'city' => $this->city($p['current_city']),
+            'home' => $this->city($p['residence_city']),
+            'dlcs' => $players->dlcs((int) $p['id']),
+        ]);
+    }
+
+    private function pagePanelJobs(View $v): string
+    {
+        $p = $this->player;
+        $board = new JobBoard($this->db(), $this->ledger());
+        $players = new Players($this->db());
+        $owned = $players->licenses((int) $p['id']);
+        $offers = $board->offersIn($p['current_city']);
+        foreach ($offers as &$o) {
+            $o['locked'] = !in_array($o['required_license'], $owned, true) ? 'license'
+                : (!$players->canUseDlc((int) $p['id'], $o['to_dlc']) ? 'dlc' : null);
+        }
+        $job = $board->active((int) $p['id']);
+        return $v->render('panel/jobs', [
+            'offers' => $offers,
+            'job' => $job,
+            'city' => $this->city($p['current_city']),
+            'simulate' => !empty($this->cfg['alpha_simulation']),
+            'eta' => $job ? (int) ceil($job['distance_km'] / JobBoard::AVG_KMH * 60) : 0,
+        ]);
+    }
+
+    private function pagePanelTravel(View $v): string
+    {
+        $p = $this->player;
+        $from = $this->city($p['current_city']);
+        $players = new Players($this->db());
+        $dest = [];
+        foreach ($this->citySelect() as $country => $cities) {
+            foreach ($cities as $c) {
+                if ($c['code'] !== $from['code'] && $players->canUseDlc((int) $p['id'], $c['dlc'])) {
+                    $c['km'] = Geo::between($from, $c);
+                    $dest[$country][] = $c;
+                }
+            }
+        }
+        $trips = $this->db()->prepare(
+            'SELECT t.*, f.name AS from_name, f.name_en AS from_name_en, d.name AS to_name, d.name_en AS to_name_en
+             FROM player_trips t JOIN cities f ON f.code = t.from_city JOIN cities d ON d.code = t.to_city
+             WHERE t.player_id = ? ORDER BY t.id DESC LIMIT 10'
+        );
+        $trips->execute([$p['id']]);
+        $homeKm = $p['residence_city'] === $from['code'] ? 0 : Geo::between($from, $this->city($p['residence_city']));
+        return $v->render('panel/travel', [
+            'from' => $from,
+            'home' => $this->city($p['residence_city']),
+            'homeKm' => $homeKm,
+            'dest' => $dest,
+            'trips' => $trips->fetchAll(),
+            'cash' => $this->ledger()->balance($this->ledger()->account('player', (int) $p['id'], 'cash')),
+            'selected' => (string) ($_GET['to'] ?? ''),
+        ]);
+    }
+
+    private function pagePanelLicenses(View $v): string
+    {
+        return $v->render('panel/licenses', [
+            'licenses' => (new Licenses($this->db(), $this->ledger()))->catalog($this->player),
+            'cash' => $this->ledger()->balance($this->ledger()->account('player', (int) $this->player['id'], 'cash')),
+        ]);
+    }
+
+    private function pagePanelLedger(View $v): string
+    {
+        $cash = $this->ledger()->account('player', (int) $this->player['id'], 'cash');
+        return $v->render('panel/ledger', ['cash' => $this->ledger()->balance($cash), 'rows' => $this->ledger()->statement($cash, 200)]);
+    }
+
+    private function pagePanelClient(View $v): string
+    {
+        $q = $this->db()->prepare('SELECT * FROM client_tokens WHERE user_id = ? ORDER BY id DESC');
+        $q->execute([$this->player['user_id']]);
+        $new = $_SESSION['new_token'] ?? null;
+        unset($_SESSION['new_token']);
+        return $v->render('panel/client', ['tokens' => $q->fetchAll(), 'newToken' => $new]);
+    }
+
+    private function pagePanelSettings(View $v): string
+    {
+        return $v->render('panel/settings');
+    }
+
+    // ------------------------------------------------------------------ POST
+
+    private function post(): void
+    {
+        $in = $_POST;
+        $back = $this->url($this->route, $this->params);
+        try {
+            switch ($this->route) {
+                case 'register':
+                    $this->limitAttempts();
+                    $r = (new Players($this->db()))->register(
+                        (string) ($in['email'] ?? ''), (string) ($in['password'] ?? ''), (string) ($in['display_name'] ?? ''),
+                        (string) ($in['residence_city'] ?? ''), (int) $this->cfg['starting_cash_cents'], $this->i18n->lang
+                    );
+                    Session::login($r['user_id']);
+                    Session::flash('ok', 'flash.welcome');
+                    $this->redirect($this->url('panel'));
+                    return;
+                case 'login':
+                    $this->limitAttempts();
+                    $q = $this->db()->prepare('SELECT id, password_hash FROM users WHERE email = ?');
+                    $q->execute([strtolower(trim((string) ($in['email'] ?? '')))]);
+                    $u = $q->fetch();
+                    if (!$u || !password_verify((string) ($in['password'] ?? ''), $u['password_hash'])) {
+                        throw new GameError('err.login');
+                    }
+                    Session::login((int) $u['id']);
+                    $this->redirect($this->url('panel'));
+                    return;
+                case 'logout':
+                    Session::logout();
+                    $this->redirect($this->url('home'));
+                    return;
+            }
+            if (!$this->player) {
+                $this->redirect($this->url('login'));
+                return;
+            }
+            $p = $this->player;
+            switch ($this->route) {
+                case 'panel.jobs':
+                    $board = new JobBoard($this->db(), $this->ledger());
+                    $action = $in['action'] ?? '';
+                    if ($action === 'accept') {
+                        $board->accept($p, (int) ($in['job'] ?? 0));
+                        Session::flash('ok', 'flash.job_accepted');
+                    } elseif ($action === 'abandon') {
+                        $board->abandon($p);
+                        Session::flash('info', 'flash.job_abandoned');
+                    } elseif ($action === 'simulate' && !empty($this->cfg['alpha_simulation'])) {
+                        $job = $board->active((int) $p['id']) ?? throw new GameError('err.job_none');
+                        $r = $board->deliver($p, (int) ceil($job['distance_km'] / JobBoard::AVG_KMH * 60) + 45 * intdiv((int) $job['distance_km'], 290));
+                        Session::flash('ok', $r['late'] ? 'flash.job_delivered_late' : 'flash.job_delivered', ['pay' => $this->i18n->money($r['pay_cents'])]);
+                        $back = $this->url('panel');
+                    }
+                    break;
+                case 'panel.travel':
+                    $to = (string) ($in['to'] ?? '');
+                    if (($in['action'] ?? '') === 'home') {
+                        $to = $p['residence_city'];
+                    }
+                    $r = (new Travel($this->db(), $this->ledger()))->go($p, $to, (string) ($in['mode'] ?? ''));
+                    Session::flash('ok', 'flash.travelled', [
+                        'city' => $this->i18n->lang === 'en' ? $r['to']['name_en'] : $r['to']['name'],
+                        'cost' => $this->i18n->money($r['cost_cents']), 'time' => $this->i18n->duration($r['duration_min']),
+                    ]);
+                    break;
+                case 'panel.licenses':
+                    (new Licenses($this->db(), $this->ledger()))->buy($p, (string) ($in['code'] ?? ''));
+                    Session::flash('ok', 'flash.license_bought');
+                    break;
+                case 'panel.client':
+                    if (($in['action'] ?? '') === 'revoke') {
+                        $this->db()->prepare('UPDATE client_tokens SET revoked_at = NOW() WHERE id = ? AND user_id = ? AND revoked_at IS NULL')
+                            ->execute([(int) ($in['id'] ?? 0), $p['user_id']]);
+                    } else {
+                        $token = bin2hex(random_bytes(32));
+                        $label = trim((string) ($in['label'] ?? '')) ?: 'PC';
+                        $this->db()->prepare('INSERT INTO client_tokens (user_id, token_hash, label) VALUES (?, ?, ?)')
+                            ->execute([$p['user_id'], hash('sha256', $token), mb_substr($label, 0, 60)]);
+                        $_SESSION['new_token'] = $token;
+                    }
+                    break;
+                case 'panel.settings':
+                    $lang = in_array($in['locale'] ?? '', Routes::LANGS, true) ? $in['locale'] : 'es';
+                    $this->db()->prepare('UPDATE users SET locale = ? WHERE id = ?')->execute([$lang, $p['user_id']]);
+                    Session::flash('ok', 'flash.saved');
+                    $back = Routes::path('panel.settings', $lang);
+                    break;
+                default:
+                    throw new NotFound();
+            }
+        } catch (GameError $e) {
+            Session::flash('error', $e->getMessage(), $e->params);
+            Session::keepOld($in);
+        }
+        $this->redirect($back);
+    }
+
+    /** Máximo 10 intentos de entrar o registrarse por IP cada 15 minutos. */
+    private function limitAttempts(): void
+    {
+        $ip = hash('sha256', ($_SERVER['REMOTE_ADDR'] ?? '') . '|ets2e');
+        $q = $this->db()->prepare('SELECT COUNT(*) FROM login_attempts WHERE ip_hash = ? AND created_at > NOW() - INTERVAL 15 MINUTE');
+        $q->execute([$ip]);
+        if ((int) $q->fetchColumn() >= 10) {
+            throw new GameError('err.too_many');
+        }
+        $this->db()->prepare('INSERT INTO login_attempts (ip_hash) VALUES (?)')->execute([$ip]);
+        if (random_int(1, 50) === 1) {
+            $this->db()->exec('DELETE FROM login_attempts WHERE created_at < NOW() - INTERVAL 1 DAY');
+        }
+    }
+
+    // ------------------------------------------------------------------ utilidades
+
+    private function view(): View
+    {
+        return new View($this->i18n, (string) $this->cfg['base_url'], $this->route, $this->params, $this->player,
+            Session::takeFlash(), Session::takeOld());
+    }
+
+    private function url(string $route, array $params = []): string
+    {
+        return Routes::path($route, $this->i18n->lang, $params);
+    }
+
+    private function city(string $code): array
+    {
+        $q = $this->db()->prepare('SELECT c.*, co.name AS country, co.name_en AS country_en FROM cities c JOIN countries co ON co.code = c.country_code WHERE c.code = ?');
+        $q->execute([$code]);
+        return $q->fetch() ?: throw new NotFound();
+    }
+
+    /** Ciudades agrupadas por país (nombre localizado), para selectores. */
+    private function citySelect(): array
+    {
+        $en = $this->i18n->lang === 'en';
+        $rows = $this->db()->query(
+            'SELECT c.code, c.name, c.name_en, c.dlc, c.lat, c.lon, co.name AS country, co.name_en AS country_en
+             FROM cities c JOIN countries co ON co.code = c.country_code'
+        )->fetchAll();
+        $coll = $this->collator();
+        usort($rows, static fn ($a, $b) => $coll->compare($en ? $a['country_en'] : $a['country'], $en ? $b['country_en'] : $b['country'])
+            ?: $coll->compare($en ? $a['name_en'] : $a['name'], $en ? $b['name_en'] : $b['name']));
+        $out = [];
+        foreach ($rows as $r) {
+            $out[$en ? $r['country_en'] : $r['country']][] = $r;
+        }
+        return $out;
+    }
+
+    /** Orden alfabético según el idioma (intl si está; si no, sin acentos). */
+    private function collator(): object
+    {
+        if (class_exists(\Collator::class)) {
+            return new \Collator($this->i18n->lang);
+        }
+        return new class {
+            public function compare(string $a, string $b): int
+            {
+                $f = static fn (string $s) => strtolower((string) iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $s));
+                return strcmp($f($a), $f($b));
+            }
+        };
+    }
+
+    private function redirect(string $to, int $status = 303): void
+    {
+        header('Location: ' . $to, true, $status);
+    }
+
+    private function notFound(): void
+    {
+        http_response_code(404);
+        header('Content-Type: text/html; charset=utf-8');
+        $this->i18n ??= new I18n('es');
+        $this->route = 'notfound';
+        $v = new View($this->i18n, (string) $this->cfg['base_url'], 'notfound', [], $this->player, [], []);
+        echo $v->render('notfound');
+    }
+
+    private function sitemap(): void
+    {
+        $base = rtrim((string) $this->cfg['base_url'], '/');
+        $urls = [];
+        foreach (Routes::ALL as $name => $r) {
+            if (!empty($r['sitemap'])) {
+                $urls[] = [$name, []];
+            }
+        }
+        foreach ($this->db()->query('SELECT slug FROM cities ORDER BY slug')->fetchAll(\PDO::FETCH_COLUMN) as $slug) {
+            $urls[] = ['city', ['slug' => $slug]];
+        }
+        foreach ($this->db()->query('SELECT slug FROM companies ORDER BY slug')->fetchAll(\PDO::FETCH_COLUMN) as $slug) {
+            $urls[] = ['company', ['slug' => $slug]];
+        }
+        header('Content-Type: application/xml; charset=utf-8');
+        $x = '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
+            . '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">' . "\n";
+        foreach ($urls as [$name, $params]) {
+            foreach (Routes::LANGS as $lang) {
+                $x .= '  <url><loc>' . htmlspecialchars($base . Routes::path($name, $lang, $params)) . '</loc>';
+                foreach (Routes::LANGS as $alt) {
+                    $x .= '<xhtml:link rel="alternate" hreflang="' . $alt . '" href="' . htmlspecialchars($base . Routes::path($name, $alt, $params)) . '"/>';
+                }
+                $x .= '</url>' . "\n";
+            }
+        }
+        echo $x . '</urlset>' . "\n";
+    }
+}

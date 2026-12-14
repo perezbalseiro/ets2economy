@@ -1,0 +1,99 @@
+<?php
+declare(strict_types=1);
+
+namespace Ets2Economy\Domain;
+
+/** Alta de jugadores y consultas comunes sobre su estado. Lo usan la web y la API. */
+final class Players
+{
+    public function __construct(private readonly \PDO $db)
+    {
+    }
+
+    /**
+     * Crea usuario, jugador (carnet C, residencia = sede) y cuenta de caja con los fondos iniciales.
+     * @throws GameError
+     */
+    public function register(string $email, string $password, string $name, string $city, int $startingCash, string $locale = 'es'): array
+    {
+        $email = filter_var(trim($email), FILTER_VALIDATE_EMAIL);
+        $name = trim($name);
+        if (!$email) {
+            throw new GameError('err.email');
+        }
+        if (!preg_match('/^[\p{L}\p{N} _.-]{3,40}$/u', $name)) {
+            throw new GameError('err.name');
+        }
+        if (strlen($password) < 10) {
+            throw new GameError('err.password');
+        }
+        $q = $this->db->prepare('SELECT 1 FROM cities WHERE code = ?');
+        $q->execute([$city]);
+        if (!$q->fetchColumn()) {
+            throw new GameError('err.city_unknown');
+        }
+
+        $ledger = new Ledger($this->db);
+        $this->db->beginTransaction();
+        try {
+            $this->db->prepare('INSERT INTO users (email, password_hash, display_name, locale) VALUES (?, ?, ?, ?)')
+                ->execute([strtolower($email), password_hash($password, PASSWORD_DEFAULT), $name, $locale === 'en' ? 'en' : 'es']);
+            $userId = (int) $this->db->lastInsertId();
+            $this->db->prepare('INSERT INTO players (user_id, residence_city, current_city) VALUES (?, ?, ?)')
+                ->execute([$userId, $city, $city]);
+            $playerId = (int) $this->db->lastInsertId();
+            $this->db->prepare('INSERT INTO player_licenses (player_id, license_code) VALUES (?, ?)')->execute([$playerId, 'C']);
+            $cash = $ledger->account('player', $playerId, 'cash');
+            if ($startingCash > 0) {
+                $ledger->post('Fondos iniciales', [$ledger->account('system', null, 'grants') => -$startingCash, $cash => $startingCash]);
+            }
+            $this->db->commit();
+        } catch (\PDOException $e) {
+            $this->db->rollBack();
+            if ($e->getCode() === '23000') {
+                throw new GameError('err.duplicate');
+            }
+            throw $e;
+        }
+        return ['user_id' => $userId, 'player_id' => $playerId, 'residence_city' => $city];
+    }
+
+    public function byUser(int $userId): ?array
+    {
+        $q = $this->db->prepare(
+            "SELECT p.*, u.display_name, u.email, u.locale,
+                    (SELECT j.id FROM jobs j WHERE j.assigned_player_id = p.id AND j.status IN ('assigned','in_progress') LIMIT 1) AS active_job_id
+             FROM players p JOIN users u ON u.id = p.user_id WHERE p.user_id = ?"
+        );
+        $q->execute([$userId]);
+        return $q->fetch() ?: null;
+    }
+
+    /** @return list<string> */
+    public function dlcs(int $playerId): array
+    {
+        $q = $this->db->prepare('SELECT dlc FROM player_dlcs WHERE player_id = ?');
+        $q->execute([$playerId]);
+        return $q->fetchAll(\PDO::FETCH_COLUMN);
+    }
+
+    /**
+     * Mapa base siempre. Mientras el cliente no haya enviado la lista de DLC (alpha sin cliente), no se limita nada.
+     */
+    public function canUseDlc(int $playerId, ?string $dlc): bool
+    {
+        if ($dlc === null) {
+            return true;
+        }
+        $owned = $this->dlcs($playerId);
+        return $owned === [] || in_array($dlc, $owned, true);
+    }
+
+    /** @return list<string> */
+    public function licenses(int $playerId): array
+    {
+        $q = $this->db->prepare('SELECT license_code FROM player_licenses WHERE player_id = ?');
+        $q->execute([$playerId]);
+        return $q->fetchAll(\PDO::FETCH_COLUMN);
+    }
+}

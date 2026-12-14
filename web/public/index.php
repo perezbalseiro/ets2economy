@@ -16,15 +16,20 @@ $cfg = require (is_file($cfgFile) ? $cfgFile : __DIR__ . '/../config/config.exam
 
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 if (!str_starts_with($path, '/api/')) {
-    // Fase 0: solo la portada. El resto de páginas públicas (SEO) llegará en la fase 1.
-    header('Content-Type: text/html; charset=utf-8');
-    if ($path !== '/') {
-        http_response_code(404);
-        echo '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>No encontrado</title>'
-            . '<meta name="robots" content="noindex"></head><body><p>Página no encontrada. <a href="/">Volver</a></p></body></html>';
-        return;
+    // Web pública (SEO) y panel del jugador, en /es/ y /en/
+    try {
+        (new \Ets2Economy\Web\App(static fn () => Db::connect($cfg['db']), $cfg))
+            ->handle($_SERVER['REQUEST_METHOD'] ?? 'GET', $path, $_SERVER);
+    } catch (\Throwable $e) {
+        error_log((string) $e);
+        if (!headers_sent()) {
+            http_response_code(503);
+            header('Content-Type: text/html; charset=utf-8');
+            header('Retry-After: 120');
+        }
+        echo '<!doctype html><html lang="es"><meta charset="utf-8"><meta name="robots" content="noindex"><title>ETS2 Economy</title>'
+            . '<p style="font-family:system-ui;padding:2rem">Servicio no disponible temporalmente. / Service temporarily unavailable.</p></html>';
     }
-    require __DIR__ . '/../templates/home.php';
     return;
 }
 

@@ -1,3 +1,5 @@
 User-agent: *
 Disallow: /api/
+Disallow: /es/panel
+Disallow: /en/dashboard
 Sitemap: https://ets2economy.perezbalseiro.com/sitemap.xml
