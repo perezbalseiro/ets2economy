@@ -1,6 +1,11 @@
 <?php
 declare(strict_types=1);
 
+// Servidor de desarrollo de PHP: servir tal cual los ficheros estáticos
+if (PHP_SAPI === 'cli-server' && is_file(__DIR__ . parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH))) {
+    return false;
+}
+
 require __DIR__ . '/../src/autoload.php';
 
 use Ets2Economy\Db;
@@ -11,12 +16,15 @@ $cfg = require (is_file($cfgFile) ? $cfgFile : __DIR__ . '/../config/config.exam
 
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
 if (!str_starts_with($path, '/api/')) {
-    // Fase 0: solo API. La web pública (SEO) llegará en la fase 1.
-    http_response_code(200);
+    // Fase 0: solo la portada. El resto de páginas públicas (SEO) llegará en la fase 1.
     header('Content-Type: text/html; charset=utf-8');
-    echo '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>ETS2 Economy</title>'
-        . '<meta name="viewport" content="width=device-width, initial-scale=1"></head>'
-        . '<body><h1>ETS2 Economy</h1><p>En construcción.</p></body></html>';
+    if ($path !== '/') {
+        http_response_code(404);
+        echo '<!doctype html><html lang="es"><head><meta charset="utf-8"><title>No encontrado</title>'
+            . '<meta name="robots" content="noindex"></head><body><p>Página no encontrada. <a href="/">Volver</a></p></body></html>';
+        return;
+    }
+    require __DIR__ . '/../templates/home.php';
     return;
 }
 
