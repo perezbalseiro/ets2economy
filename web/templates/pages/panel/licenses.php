@@ -11,7 +11,8 @@ $this->meta = ['title' => $this->t('panel.licenses') . ' · ETS2 Economy'];
       <p class="muted"><?= $this->te('lic.lead', ['km' => $this->num($this->player['driven_km']), 'cash' => $this->money($cash)]) ?></p>
     </header>
     <div class="grid">
-      <?php foreach ($licenses as $l): $price = (int) round($l['price_eur'] * 100); ?>
+      <?php $licName = array_column(array_map(fn ($x) => ['c' => $x['code'], 'n' => $this->name($x)], $licenses), 'n', 'c');
+      foreach ($licenses as $l): $price = (int) round($l['price_eur'] * 100); ?>
       <article class="card lic<?= $l['owned'] ? ' lic--owned' : ($l['blocked_by'] ? ' lic--blocked' : '') ?>">
         <p class="tag"><?= $this->e($l['code']) ?></p>
         <h3><?= $this->e($this->name($l)) ?></h3>
@@ -24,7 +25,7 @@ $this->meta = ['title' => $this->t('panel.licenses') . ' · ETS2 Economy'];
         <?php if ($l['owned']): ?>
           <p class="ok"><?= $this->te('lic.owned') ?></p>
         <?php elseif ($l['blocked_by']): ?>
-          <p class="muted small"><?= $this->te('lic.blocked_' . $l['blocked_by'], ['code' => $l['requires'], 'km' => $this->num($l['min_km'])]) ?></p>
+          <p class="muted small"><?= $this->te('lic.blocked_' . $l['blocked_by'], ['code' => $licName[$l['requires']] ?? $l['requires'], 'km' => $this->num($l['min_km'])]) ?></p>
         <?php else: ?>
           <form method="post"><?= $this->csrf() ?><input type="hidden" name="code" value="<?= $this->e($l['code']) ?>">
             <button class="btn btn--small" type="submit"<?= $cash < $price ? ' disabled' : '' ?>><?= $this->te('lic.buy') ?></button>

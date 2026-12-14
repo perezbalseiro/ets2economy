@@ -40,36 +40,54 @@ $p = $this->player;
 <meta property="og:locale:alternate" content="<?= $lang === 'es' ? 'en_GB' : 'es_ES' ?>">
 <meta name="twitter:card" content="summary">
 <?php endif ?>
-<meta name="theme-color" content="#0f1720" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a1418">
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=3">
-<script src="/assets/app.js?v=3" defer></script>
+<link rel="stylesheet" href="/assets/app.css?v=4">
+<script src="/assets/app.js?v=4" defer></script>
 <?php foreach ($m['jsonld'] as $ld) {
     echo $this->jsonLd($ld), "\n";
 } ?>
 </head>
-<body>
+<body class="page-<?= $this->e(str_replace('.', '-', $this->route)) ?>">
 <a class="skip" href="#main"><?= $this->te('nav.skip') ?></a>
-<div class="alpha" role="note"><?= $this->te('site.alpha') ?></div>
 <header class="top">
-  <div class="wrap top__bar">
-    <a class="brand" href="<?= $this->url('home') ?>">ETS2<span>Economy</span></a>
+  <div class="top__bar">
+    <a class="brand" href="<?= $this->url('home') ?>" aria-label="ETS2 Economy"><img src="/assets/icon.svg" alt="" width="28" height="28"><span>ETS2<b>Economy</b></span></a>
+    <span class="alpha-tag" title="<?= $this->te('site.alpha') ?>">Alpha</span>
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav"><span class="sr"><?= $this->te('nav.menu') ?></span><span aria-hidden="true"></span></button>
     <nav id="nav" class="nav" aria-label="<?= $this->te('nav.main') ?>">
-      <a href="<?= $this->url('guide') ?>"<?= $this->active('guide') ?>><?= $this->te('nav.guide') ?></a>
+      <a href="<?= $this->url('map') ?>"<?= $this->active('map') ?>><?= $this->te('nav.map') ?></a>
+      <?php if ($p): ?><a href="<?= $this->url('panel.jobs') ?>"<?= $this->active('panel.jobs') ?>><?= $this->te('panel.jobs') ?></a><?php endif ?>
       <a href="<?= $this->url('cities') ?>"<?= $this->active('cities', 'city') ?>><?= $this->te('nav.cities') ?></a>
       <a href="<?= $this->url('companies') ?>"<?= $this->active('companies', 'company') ?>><?= $this->te('nav.companies') ?></a>
       <a href="<?= $this->url('market') ?>"<?= $this->active('market') ?>><?= $this->te('nav.market') ?></a>
-      <span class="nav__sep" aria-hidden="true"></span>
+      <a href="<?= $this->url('guide') ?>"<?= $this->active('guide') ?>><?= $this->te('nav.guide') ?></a>
+    </nav>
+    <div class="top__right">
       <?php if ($p): ?>
-        <a class="btn btn--small" href="<?= $this->url('panel') ?>"><?= $this->te('nav.panel') ?></a>
-      <?php else: ?>
-        <a href="<?= $this->url('login') ?>"<?= $this->active('login') ?>><?= $this->te('nav.login') ?></a>
-        <a class="btn btn--small" href="<?= $this->url('register') ?>"><?= $this->te('nav.register') ?></a>
+        <a class="cash" href="<?= $this->url('panel.ledger') ?>" title="<?= $this->te('panel.cash') ?>"><span class="cash__icon" aria-hidden="true">€</span><?= $this->money($p['cash_cents'] ?? 0) ?></a>
       <?php endif ?>
       <a class="lang" href="<?= $this->e($switchUrl) ?>" hreflang="<?= $otherLang ?>" lang="<?= $otherLang ?>" title="<?= $this->te('nav.lang') ?>"><?= strtoupper($otherLang) ?></a>
-    </nav>
+      <?php if ($p): ?>
+        <details class="me">
+          <summary><span class="avatar" aria-hidden="true"><?= $this->e(mb_strtoupper(mb_substr($p['display_name'], 0, 1))) ?></span><span class="me__name"><?= $this->e($p['display_name']) ?></span></summary>
+          <div class="me__menu">
+            <div class="me__head"><strong><?= $this->e($p['display_name']) ?></strong><span class="muted small"><?= $this->te('stage.' . $p['stage']) ?></span></div>
+            <a href="<?= $this->url('panel') ?>"><?= $this->te('nav.panel') ?></a>
+            <a href="<?= $this->url('panel.jobs') ?>"><?= $this->te('panel.jobs') ?></a>
+            <a href="<?= $this->url('panel.travel') ?>"><?= $this->te('panel.travel') ?></a>
+            <a href="<?= $this->url('panel.licenses') ?>"><?= $this->te('panel.licenses') ?></a>
+            <a href="<?= $this->url('panel.ledger') ?>"><?= $this->te('panel.ledger') ?></a>
+            <a href="<?= $this->url('panel.client') ?>"><?= $this->te('panel.client') ?></a>
+            <a href="<?= $this->url('panel.settings') ?>"><?= $this->te('panel.settings') ?></a>
+            <form method="post" action="<?= $this->url('logout') ?>"><?= $this->csrf() ?><button class="link" type="submit"><?= $this->te('nav.logout') ?></button></form>
+          </div>
+        </details>
+      <?php else: ?>
+        <a class="top__link" href="<?= $this->url('login') ?>"><?= $this->te('nav.login') ?></a>
+        <a class="btn btn--small" href="<?= $this->url('register') ?>"><?= $this->te('nav.register') ?></a>
+      <?php endif ?>
+    </div>
   </div>
 </header>
 
@@ -87,10 +105,11 @@ $p = $this->player;
 <footer class="foot">
   <div class="wrap foot__grid">
     <div>
-      <a class="brand" href="<?= $this->url('home') ?>">ETS2<span>Economy</span></a>
+      <a class="brand" href="<?= $this->url('home') ?>"><span>ETS2<b>Economy</b></span></a>
       <p><?= $this->te('foot.about') ?></p>
     </div>
     <nav aria-label="<?= $this->te('foot.nav') ?>">
+      <a href="<?= $this->url('map') ?>"><?= $this->te('nav.map') ?></a>
       <a href="<?= $this->url('guide') ?>"><?= $this->te('nav.guide') ?></a>
       <a href="<?= $this->url('cities') ?>"><?= $this->te('nav.cities') ?></a>
       <a href="<?= $this->url('companies') ?>"><?= $this->te('nav.companies') ?></a>

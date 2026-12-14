@@ -60,6 +60,26 @@ $owned = array_values(array_filter($licenses, static fn ($l) => $l['owned']));
     </div>
 
     <section class="card">
+      <p class="eyebrow"><?= $this->te('career.eyebrow') ?></p>
+      <h2><?= $this->te('career.title', ['stage' => $this->t('stage.' . $p['stage'])]) ?></h2>
+      <p class="muted small"><?= $this->te('career.lead') ?></p>
+      <div class="tracks">
+        <?php $licName = array_column(array_map(fn ($x) => ['c' => $x['code'], 'n' => $this->name($x)], $licenses), 'n', 'c');
+        foreach ($licenses as $i => $l): if ($l['code'] === 'C') { continue; }
+            $min = max(1, (int) $l['min_km']);
+            $pct = $l['owned'] ? 100 : (int) floor(min(1, (int) $p['driven_km'] / $min) * 100);
+            if (!$l['owned'] && (int) $l['min_km'] === 0) { $pct = $l['blocked_by'] ? 0 : 100; } ?>
+        <article class="track track--<?= $i % 4 ?>">
+          <h3><?= $this->e($this->name($l)) ?></h3>
+          <p class="track__state"><?= $l['owned'] ? $this->te('lic.owned') : ($l['blocked_by'] === 'requires' ? $this->te('lic.blocked_requires', ['code' => $licName[$l['requires']] ?? $l['requires']]) : ($pct >= 100 ? $this->te('career.ready') : $this->te('career.in_progress'))) ?></p>
+          <div class="bar"><span style="width: <?= $pct ?>%"></span></div>
+          <p class="muted small"><?= (int) $l['min_km'] > 0 ? $this->num(min((int) $p['driven_km'], (int) $l['min_km'])) . ' / ' . $this->num($l['min_km']) . ' km' : $this->te('career.no_km') ?><?= (float) $l['price_eur'] > 0 && !$l['owned'] ? ' · ' . $this->money((int) round($l['price_eur'] * 100)) : '' ?></p>
+        </article>
+        <?php endforeach ?>
+      </div>
+    </section>
+
+    <section class="card">
       <h2><?= $this->te('panel.next_steps') ?></h2>
       <ol class="checklist">
         <li class="<?= $p['deliveries'] > 0 ? 'done' : '' ?>"><?= $this->te('panel.step_job') ?></li>
@@ -69,5 +89,11 @@ $owned = array_values(array_filter($licenses, static fn ($l) => $l['owned']));
       </ol>
       <p class="muted small"><?= $dlcs ? $this->te('panel.dlcs_synced', ['n' => count($dlcs)]) : $this->te('panel.dlcs_pending') ?></p>
     </section>
+    <?php if ($feed): ?>
+    <section>
+      <p class="eyebrow"><?= $this->te('feed.mine') ?></p>
+      <?= $this->include('partials/feed', ['feed' => $feed]) ?>
+    </section>
+    <?php endif ?>
   </div>
 </div>
