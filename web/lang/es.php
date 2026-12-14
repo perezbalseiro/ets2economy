@@ -20,8 +20,7 @@ return [
     'nav.logout' => 'Cerrar sesión',
     'nav.lang' => 'Read in English',
 
-    'foot.about' => 'Juego web de economía para Euro Truck Simulator 2. Proyecto de fans en alpha abierta.',
-    'foot.nav' => 'Enlaces del pie',
+    'foot.by' => 'Creado por',
     'foot.legal' => 'ETS2 Economy es un proyecto de fans sin relación con SCS Software. Euro Truck Simulator 2 es una marca de SCS Software.',
 
     'time.day' => 'Día {n}',

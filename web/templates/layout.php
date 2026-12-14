@@ -103,20 +103,7 @@ $p = $this->player;
 </main>
 
 <footer class="foot">
-  <div class="wrap foot__grid">
-    <div>
-      <a class="brand" href="<?= $this->url('home') ?>"><span>ETS2<b>Economy</b></span></a>
-      <p><?= $this->te('foot.about') ?></p>
-    </div>
-    <nav aria-label="<?= $this->te('foot.nav') ?>">
-      <a href="<?= $this->url('map') ?>"><?= $this->te('nav.map') ?></a>
-      <a href="<?= $this->url('guide') ?>"><?= $this->te('nav.guide') ?></a>
-      <a href="<?= $this->url('cities') ?>"><?= $this->te('nav.cities') ?></a>
-      <a href="<?= $this->url('companies') ?>"><?= $this->te('nav.companies') ?></a>
-      <a href="<?= $this->url('market') ?>"><?= $this->te('nav.market') ?></a>
-    </nav>
-    <p class="foot__legal"><?= $this->te('foot.legal') ?></p>
-  </div>
+  <p class="wrap foot__legal"><?= $this->te('foot.legal') ?> · <?= $this->te('foot.by') ?> Jorge Pérez Balseiro · <a href="https://perezbalseiro.com" rel="author">perezbalseiro.com</a></p>
 </footer>
 </body>
 </html>
