@@ -306,7 +306,7 @@ legend { font-weight: 600; margin-bottom: .4rem; }
 
 /* Mapa */
 .map { position: relative; height: calc(100vh - 61px); height: calc(100dvh - 61px); min-height: 480px; overflow: hidden; background: #0c171c; }
-.map__svg { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; user-select: none; }
+.map__svg { width: 100%; height: 100%; display: block; background: #0c171c; cursor: grab; touch-action: none; user-select: none; }
 .map__svg.dragging { cursor: grabbing; }
 .map__routes line { stroke: var(--accent); stroke-width: 1.6; stroke-dasharray: 5 5; opacity: .75; vector-effect: non-scaling-stroke; }
 .map__routes line.on { stroke-width: 2.6; opacity: 1; }
