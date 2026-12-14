@@ -42,6 +42,11 @@ final class Travel
         if ($player['active_job_id'] ?? null) {
             throw new GameError('err.travel_busy');
         }
+        $exam = $this->db->prepare("SELECT 1 FROM license_exams WHERE player_id = ? AND status = 'in_progress'");
+        $exam->execute([$player['id']]);
+        if ($exam->fetchColumn()) {
+            throw new GameError('err.exam_active');
+        }
         $from = $this->city($player['current_city']);
         $to = $this->city($toCity);
         if (!(new Players($this->db))->canUseDlc((int) $player['id'], $to['dlc'])) {

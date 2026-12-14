@@ -151,8 +151,8 @@ foreach ($files as $f) {
 check(I18n::negotiate('en-GB,en;q=0.9,es;q=0.8') === 'en', 'i18n: Accept-Language inglés');
 check(I18n::negotiate('fr-FR,fr;q=0.9') === 'es', 'i18n: idioma no soportado → es');
 check(I18n::negotiate('fr,es;q=0.5,en;q=0.4') === 'es', 'i18n: respeta q');
-check((new I18n('es'))->money(123456) === '1.234,56 €', 'i18n: dinero en castellano');
-check((new I18n('en'))->money(-150000) === '−€1,500', 'i18n: dinero en inglés');
+check((new I18n('es'))->money(123456) === '1.234,56 v€', 'i18n: dinero en castellano');
+check((new I18n('en'))->money(-150000) === '−v€1,500', 'i18n: dinero en inglés');
 check((new I18n('es'))->gameTime(1440 * 2 + 65) === 'Día 3 · 01:05', 'i18n: reloj de juego');
 
 // 8. Reglas: distancias, viajes y plazos
@@ -183,7 +183,7 @@ check(VehicleMarket::dealerOffer($nv, 9000000) === (int) floor($nv * VehicleMark
 check(VehicleMarket::dealerOffer($nv, 300000, 0.4) < VehicleMarket::dealerOffer($nv, 300000), 'mercado: el desgaste baja la oferta');
 check(VehicleMarket::dealerPrice($nv, 300000) > VehicleMarket::dealerOffer($nv, 300000), 'mercado: el concesionario revende con margen');
 check(VehicleMarket::dealerPrice($nv, 0) <= 0.95 * $nv, 'mercado: un usado nunca cuesta más del 95 % del nuevo');
-check(App::cents('45.000') === 4500000 && App::cents('45000,50') === 4500050 && App::cents('1.250,5 €') === 125050 && App::cents('abc') === 0,
+check(App::cents('45.000') === 4500000 && App::cents('45000,50') === 4500050 && App::cents('1.250,5 €') === 125050 && App::cents('1.250,5 v€') === 125050 && App::cents('v€45') === 4500 && App::cents('abc') === 0,
     'mercado: importes escritos por el jugador');
 
 // 10. Seguridad: TOTP (vectores de la RFC 6238), cifrado de secretos, QR, contraseñas y cabeceras

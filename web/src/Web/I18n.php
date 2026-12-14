@@ -67,8 +67,8 @@ final class I18n
         $dec = fmod($abs, 1.0) < 0.005 ? 0 : 2;
         $sign = $v < 0 ? '−' : '';
         return $this->lang === 'es'
-            ? $sign . number_format($abs, $dec, ',', '.') . ' €'
-            : $sign . '€' . number_format($abs, $dec, '.', ',');
+            ? $sign . number_format($abs, $dec, ',', '.') . ' v€'
+            : $sign . 'v€' . number_format($abs, $dec, '.', ',');
     }
 
     public function number(int|float $n, int $dec = 0): string

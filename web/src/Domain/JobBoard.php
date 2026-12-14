@@ -126,6 +126,10 @@ final class JobBoard
         if ($player['active_job_id']) {
             throw new GameError('err.job_busy');
         }
+        // El CAP es obligatorio para cualquier trabajo: es la primera misión de cada jugador.
+        if (!in_array(Licenses::REQUIRED_FOR_JOBS, (new Players($this->db))->licenses((int) $player['id']), true)) {
+            throw new GameError('err.cap_required');
+        }
         $this->db->beginTransaction();
         try {
             $q = $this->db->prepare(
