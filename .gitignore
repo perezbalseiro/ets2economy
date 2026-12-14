@@ -1,0 +1,7 @@
+web/config/config.php
+*.log
+/vendor/
+.DS_Store
+# Nunca subir guardados reales de jugadores
+*.sii
+!web/tests/fixtures/*.sii.txt
