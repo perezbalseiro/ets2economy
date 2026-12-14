@@ -37,7 +37,7 @@ return [
     'home.genre' => 'Gestión económica',
     'home.eyebrow' => 'Para Euro Truck Simulator 2',
     'home.h1' => 'Tu empresa de transportes, con economía de verdad',
-    'home.lead' => 'Un juego web multijugador que controla la economía de tu partida de Euro Truck Simulator 2. Empiezas sin nada, conduces para otros y creces hasta tener tu propia flota.',
+    'home.lead' => 'Un juego web multijugador que controla la economía de tu partida de Euro Truck Simulator 2. Empiezas con 1.500 € y el carnet C, conduces para otros y creces hasta tener tu propia flota.',
     'home.cta' => 'Crear cuenta gratis',
     'home.cta_guide' => 'Ver cómo se juega',
     'home.stats' => 'El servidor en cifras',
@@ -59,7 +59,7 @@ return [
     'home.band' => 'El registro es libre. Las partidas de la alpha se borrarán al lanzar la versión definitiva.',
 
     'feat.start_t' => 'Empieza desde abajo',
-    'feat.start' => 'Sin dinero y con el carnet C. Haces portes para otras empresas hasta poder valerte por ti mismo.',
+    'feat.start' => 'Con 1.500 € y el carnet C. Haces portes para otras empresas hasta poder valerte por ti mismo.',
     'feat.licenses_t' => 'Carnets y certificados',
     'feat.licenses' => 'C+E, CAP, ADR y cargas pesadas desbloquean remolques, mercancías y rutas, como en la vida real.',
     'feat.economy_t' => 'Economía realista',
@@ -91,7 +91,7 @@ return [
     'guide.pillar5_t' => 'Conducción exigente.',
     'guide.pillar5' => 'Daños con reparación, seguros y aparcamiento manual.',
     'guide.stages_t' => 'Etapas del jugador',
-    'guide.stages' => 'Todos empiezan igual: sin dinero, sin camión y con el carnet C. Cada etapa desbloquea tipos de trabajo y de activos.',
+    'guide.stages' => 'Todos empiezan igual: 1.500 €, sin camión y con el carnet C. Cada etapa desbloquea tipos de trabajo y de activos.',
     'guide.stage_employee' => 'Haces trabajos del sistema o de empresas de jugadores con el camión de la empresa. No tienes nada propio y cobras por porte.',
     'guide.stage_employee_next' => 'ahorro mínimo y carnet C+E con CAP.',
     'guide.stage_self_employed' => 'Contratas trabajos con un camión de renting o de segunda mano. Una tractora y remolques alquilados.',
@@ -250,7 +250,7 @@ return [
 
     // Cuentas
     'register.title' => 'Crear cuenta',
-    'register.lead' => 'Empiezas como conductor asalariado, sin dinero y con el carnet C, en la ciudad que elijas.',
+    'register.lead' => 'Empiezas como conductor asalariado, con 1.500 € y el carnet C, en la ciudad que elijas.',
     'register.submit' => 'Crear mi cuenta',
     'register.have_account' => '¿Ya tienes cuenta?',
     'login.title' => 'Entrar',

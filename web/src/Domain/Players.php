@@ -45,7 +45,7 @@ final class Players
             $this->db->prepare('INSERT INTO player_licenses (player_id, license_code) VALUES (?, ?)')->execute([$playerId, 'C']);
             $cash = $ledger->account('player', $playerId, 'cash');
             if ($startingCash > 0) {
-                $ledger->post('Fondos iniciales', [$ledger->account('system', null, 'grants') => -$startingCash, $cash => $startingCash]);
+                $ledger->post('Fondos iniciales', [$ledger->account('system', null, 'grants') => -$startingCash, $cash => $startingCash], 'grant', $playerId, 0);
             }
             $this->db->commit();
         } catch (\PDOException $e) {

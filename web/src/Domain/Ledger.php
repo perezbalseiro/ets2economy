@@ -12,9 +12,14 @@ final class Ledger
 
     public function account(string $ownerType, ?int $ownerId, string $kind): int
     {
+        // Primero se busca: con owner_id NULL (cuentas del sistema) la clave única no evita duplicados.
+        $q = $this->db->prepare('SELECT MIN(id) FROM ledger_accounts WHERE owner_type = ? AND owner_id <=> ? AND kind = ?');
+        $q->execute([$ownerType, $ownerId, $kind]);
+        if ($id = $q->fetchColumn()) {
+            return (int) $id;
+        }
         $this->db->prepare('INSERT IGNORE INTO ledger_accounts (owner_type, owner_id, kind) VALUES (?, ?, ?)')
             ->execute([$ownerType, $ownerId, $kind]);
-        $q = $this->db->prepare('SELECT id FROM ledger_accounts WHERE owner_type = ? AND owner_id <=> ? AND kind = ?');
         $q->execute([$ownerType, $ownerId, $kind]);
         return (int) $q->fetchColumn();
     }
