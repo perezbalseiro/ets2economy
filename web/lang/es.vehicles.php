@@ -24,6 +24,7 @@ return [
     'catalog.used_only_long' => 'Modelo descatalogado: el concesionario ya no lo vende nuevo. Se compra de segunda mano y se valora con la configuración de referencia.',
     'catalog.pending' => 'Catálogo pendiente',
     'catalog.bus_note' => 'Autobuses del DLC Coaches (noviembre de 2026). Sus configuraciones y mejoras se añadirán al extraerlas de los ficheros del juego.',
+    'catalog.empty' => 'Todavía no hay vehículos en esta categoría.',
     'catalog.model_title' => '{model}: precios, configuraciones y mejoras · ETS2 Economy',
     'catalog.model_description' => '{model} en ETS2 Economy: configuraciones de concesionario desde {price} y {parts} piezas y mejoras con su precio.',
     'catalog.configs_t' => 'Configuraciones nuevas',

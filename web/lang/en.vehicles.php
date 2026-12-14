@@ -24,6 +24,7 @@ return [
     'catalog.used_only_long' => 'Discontinued model: the dealer no longer sells it new. It is bought second-hand and valued with the reference configuration.',
     'catalog.pending' => 'Catalogue pending',
     'catalog.bus_note' => 'Coaches from the Coaches DLC (November 2026). Their configurations and upgrades will be added once extracted from the game files.',
+    'catalog.empty' => 'There are no vehicles in this category yet.',
     'catalog.model_title' => '{model}: prices, configurations and upgrades · ETS2 Economy',
     'catalog.model_description' => '{model} in ETS2 Economy: dealer configurations from {price} and {parts} parts and upgrades with prices.',
     'catalog.configs_t' => 'New configurations',
