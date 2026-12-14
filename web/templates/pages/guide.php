@@ -158,7 +158,7 @@ $toc = ['pillars', 'stages', 'licenses', 'world', 'jobs', 'money', 'time', 'mult
           <table>
             <thead><tr><th><?= $this->te('guide.phase') ?></th><th><?= $this->te('guide.contents') ?></th><th><?= $this->te('guide.status') ?></th></tr></thead>
             <tbody>
-            <?php foreach (['0' => 'done', '1' => 'now', '2' => 'next', '3' => 'next', '4' => 'next'] as $n => $st): ?>
+            <?php foreach (['0' => 'done', '1' => 'now', '2' => 'now', '3' => 'next', '4' => 'next'] as $n => $st): ?>
               <tr><td><strong><?= $n ?>. <?= $this->te("phase{$n}_t") ?></strong></td><td><?= $this->te("phase{$n}") ?></td><td><span class="tag tag--<?= $st ?>"><?= $this->te("phase.{$st}") ?></span></td></tr>
             <?php endforeach ?>
             </tbody>
