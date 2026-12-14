@@ -42,7 +42,7 @@ $p = $this->player;
 <?php endif ?>
 <meta name="theme-color" content="#0a1418">
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=7">
+<link rel="stylesheet" href="/assets/app.css?v=8">
 <script src="/assets/app.js?v=6" defer></script>
 <?php foreach ($m['jsonld'] as $ld) {
     echo $this->jsonLd($ld), "\n";
