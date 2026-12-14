@@ -6,8 +6,8 @@ return [
         'user' => 'ets2e',
         'password' => 'cambia-esto',
     ],
-    // Dinero inicial del jugador en céntimos (el jugador empieza sin nada).
-    'starting_cash_cents' => 0,
+    // Dinero inicial del jugador en céntimos (1.500 €).
+    'starting_cash_cents' => 150000,
     // Tamaño máximo de un game.sii subido por el cliente.
     'max_save_bytes' => 16 * 1024 * 1024,
     // URL pública sin barra final (canonical, hreflang, sitemap).

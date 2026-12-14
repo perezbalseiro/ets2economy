@@ -24,7 +24,7 @@ $config = [
         'user' => $env['DB_USER'],
         'password' => $env['DB_PASSWORD'],
     ],
-    'starting_cash_cents' => 0,
+    'starting_cash_cents' => 150000,
     'max_save_bytes' => 16 * 1024 * 1024,
     'migrate_token' => $env['MIGRATE_TOKEN'],
     'base_url' => getenv('BASE_URL') ?: 'https://ets2economy.perezbalseiro.com',
