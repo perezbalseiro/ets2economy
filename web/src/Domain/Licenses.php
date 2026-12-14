@@ -105,8 +105,8 @@ final class Licenses
     {
         $rows = $this->db->query(
             "SELECT * FROM license_types
-             ORDER BY FIELD(code, 'C', 'CE', 'CAP', 'ADR_BASIC', 'ADR_TANK', 'HEAVY', 'LONG_DIST') = 0,
-                      FIELD(code, 'C', 'CE', 'CAP', 'ADR_BASIC', 'ADR_TANK', 'HEAVY', 'LONG_DIST'), min_km"
+             ORDER BY FIELD(code, 'C', 'CAP', 'CE', 'ADR_BASIC', 'ADR_TANK', 'HEAVY', 'LONG_DIST') = 0,
+                      FIELD(code, 'C', 'CAP', 'CE', 'ADR_BASIC', 'ADR_TANK', 'HEAVY', 'LONG_DIST'), min_km"
         )->fetchAll();
         $owned = $player ? (new Players($this->db))->licenses((int) $player['id']) : [];
         foreach ($rows as &$r) {
