@@ -74,6 +74,19 @@
         update();
     }
 
+    // Catálogo de vehículos: pestañas Camiones / Remolques / Autobuses (sin JS se ven las tres seguidas)
+    const kindTabs = document.querySelector('[data-kind-tabs]');
+    if (kindTabs) {
+        const tabs = kindTabs.querySelectorAll('[data-kind]');
+        const pick = (k) => {
+            tabs.forEach((t) => t.toggleAttribute('aria-current', t.dataset.kind === k));
+            document.querySelectorAll('[data-kind-panel]').forEach((p) => { p.hidden = p.dataset.kindPanel !== k; });
+        };
+        tabs.forEach((t) => t.addEventListener('click', (e) => { e.preventDefault(); pick(t.dataset.kind); history.replaceState(null, '', t.hash); }));
+        const fromHash = [...tabs].find((t) => t.hash === location.hash);
+        pick((fromHash || tabs[0]).dataset.kind);
+    }
+
     // Catálogo de vehículos: un desplegable por marca muestra solo los modelos de esa marca
     document.querySelectorAll('[data-catalog]').forEach((sec) => {
         const sel = sec.querySelector('[data-brand-select]');

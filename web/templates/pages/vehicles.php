@@ -13,8 +13,19 @@ $this->meta = [
     <p class="lead"><?= $this->te('catalog.lead', ['trucks' => $totals['trucks'], 'trailers' => $totals['trailers'], 'parts' => $this->num($totals['parts'])]) ?></p>
   </header>
   <?php $photoDir = dirname(__DIR__, 2) . '/public/assets/vehicles/';
-  foreach (['truck', 'trailer', 'bus'] as $kind): if (empty($byKind[$kind])) continue; $brands = array_keys($byKind[$kind]); ?>
-  <section class="section catalog" data-catalog>
+  $kinds = ['truck', 'trailer', 'bus']; ?>
+  <nav class="tabs" aria-label="<?= $this->te('catalog.h1') ?>" data-kind-tabs>
+    <?php foreach ($kinds as $kind): ?>
+    <a href="#<?= $kind ?>s" data-kind="<?= $kind ?>"><?= $this->te('vehicle.' . $kind . 's') ?> <span class="muted small"><?= array_sum(array_map('count', $byKind[$kind] ?? [])) ?></span></a>
+    <?php endforeach ?>
+  </nav>
+  <?php foreach ($kinds as $kind): $brands = array_keys($byKind[$kind] ?? []); ?>
+  <section class="section catalog" id="<?= $kind ?>s" data-catalog data-kind-panel="<?= $kind ?>">
+    <?php if (!$brands): ?>
+    <h2 class="section__title"><?= $this->te('vehicle.' . $kind . 's') ?></h2>
+    <p class="muted"><?= $this->te($kind === 'bus' ? 'catalog.bus_note' : 'catalog.empty') ?></p>
+  </section>
+    <?php continue; endif ?>
     <div class="catalog__head">
       <h2 class="section__title"><?= $this->te('vehicle.' . $kind . 's') ?></h2>
       <label class="catalog__pick"><?= $this->te('catalog.brand') ?>

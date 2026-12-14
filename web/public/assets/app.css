@@ -497,3 +497,6 @@ a.tile .price { margin-top: auto; }
 .vrow__price { display: grid; gap: .3rem; justify-items: end; text-align: right; }
 .vrow__more { color: var(--accent); font-weight: 700; font-size: .85rem; }
 @media (max-width: 720px) { .vrow { grid-template-columns: 1fr; } .vrow__price { justify-items: start; text-align: left; } }
+.btn--icon { display: inline-flex; align-items: center; gap: .55rem; }
+[data-kind-panel][hidden] { display: none; }
+[data-kind-tabs] + .catalog { margin-top: 0; }
