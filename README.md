@@ -4,7 +4,7 @@ Juego web de gestión de una empresa de transportes sobre **Euro Truck Simulator
 
 Documento de diseño completo: https://claude.ai/artifact/PjTkzNB4EuE3g2PZfe9UiE
 
-## Estado: fase 0 (prototipo técnico)
+## Estado: fase 1 (plataforma web, alpha abierta)
 
 | Pieza | Carpeta | Estado |
 | --- | --- | --- |
@@ -12,6 +12,8 @@ Documento de diseño completo: https://claude.ai/artifact/PjTkzNB4EuE3g2PZfe9UiE
 | Estado del guardado que impone la web (dinero, carnets, sede) | `web/src/Game` | Hecho |
 | Esquema MySQL (cuentas, jugadores, libro contable, garajes únicos, trabajos con tramos, telemetría) | `web/migrations/` | Hecho |
 | API PHP v1 | `web/src/Http`, `web/public` | Alta, token del cliente, sincronización de info.sii y game.sii, telemetría |
+| Web pública bilingüe (/es/ y /en/): portada, guía del juego, ciudades, empresas, mercado. SEO: hreflang, canonical, sitemap dinámico, schema.org | `web/src/Web`, `web/templates`, `web/lang` | Hecho |
+| Panel del jugador: registro, resumen, bolsa de trabajos, viajes en transporte público, carnets, libro de cuentas, tokens del cliente | `web/src/Domain`, `web/templates/pages/panel` | Hecho (entregas simuladas en la alpha) |
 | Cliente de escritorio (C#) | `client/` | Diseño; pendiente |
 | Plugin de telemetría | `plugin/` | Diseño; pendiente |
 
@@ -24,11 +26,18 @@ Documento de diseño completo: https://claude.ai/artifact/PjTkzNB4EuE3g2PZfe9UiE
 
 ```bash
 mysql -e "CREATE DATABASE ets2e CHARACTER SET utf8mb4"
-mysql ets2e < web/migrations/0001_esquema_inicial.sql
-mysql ets2e < web/migrations/0002_datos_iniciales.sql
 cp web/config/config.example.php web/config/config.php   # y ajusta la conexión
+php -r 'require "web/src/autoload.php"; $c = require "web/config/config.php";
+  print_r((new Ets2Economy\Migrator(Ets2Economy\Db::connect($c["db"]), "web/migrations"))->migrate());'
 php -S 127.0.0.1:8080 -t web/public web/public/index.php
 ```
+
+## Web
+
+- Rutas traducidas en `web/src/Web/Routes.php` (`/es/ciudades` ↔ `/en/cities`). `/` redirige según `Accept-Language`.
+- Textos en `web/lang/es.php` y `web/lang/en.php`; los tests comprueban que tengan las mismas claves.
+- Zona pública indexable y renderizada en servidor; el panel, el registro y el acceso van con `noindex`.
+- `alpha_simulation` en `config.php` permite simular la entrega de un trabajo mientras no existe el cliente de escritorio.
 
 ## Tests
 

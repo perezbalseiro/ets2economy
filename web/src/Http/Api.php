@@ -3,9 +3,12 @@ declare(strict_types=1);
 
 namespace Ets2Economy\Http;
 
+use Ets2Economy\Domain\GameError;
 use Ets2Economy\Domain\Ledger;
+use Ets2Economy\Domain\Players;
 use Ets2Economy\Game\SaveState;
 use Ets2Economy\Sii\SiiDocument;
+use Ets2Economy\Web\I18n;
 
 /**
  * API v1 para la web y el cliente de escritorio. Respuestas en JSON salvo la descarga del guardado.
@@ -40,42 +43,15 @@ final class Api
 
     private function register(array $in): array
     {
-        $email = filter_var($in['email'] ?? '', FILTER_VALIDATE_EMAIL);
-        $name = trim((string) ($in['display_name'] ?? ''));
-        $password = (string) ($in['password'] ?? '');
-        $city = (string) ($in['residence_city'] ?? '');
-        if (!$email || !preg_match('/^[\p{L}\p{N} _.-]{3,40}$/u', $name) || strlen($password) < 10) {
-            throw new HttpError(422, 'Datos no válidos: email, nombre (3-40) y contraseña (mínimo 10)');
-        }
-        $q = $this->db->prepare('SELECT 1 FROM cities WHERE code = ?');
-        $q->execute([$city]);
-        if (!$q->fetchColumn()) {
-            throw new HttpError(422, 'Ciudad de residencia desconocida');
-        }
-
-        $this->db->beginTransaction();
         try {
-            $this->db->prepare('INSERT INTO users (email, password_hash, display_name) VALUES (?, ?, ?)')
-                ->execute([strtolower($email), password_hash($password, PASSWORD_DEFAULT), $name]);
-            $userId = (int) $this->db->lastInsertId();
-            $this->db->prepare('INSERT INTO players (user_id, residence_city, current_city) VALUES (?, ?, ?)')
-                ->execute([$userId, $city, $city]);
-            $playerId = (int) $this->db->lastInsertId();
-            $this->db->prepare('INSERT INTO player_licenses (player_id, license_code) VALUES (?, ?)')->execute([$playerId, 'C']);
-            $cash = $this->ledger->account('player', $playerId, 'cash');
-            $start = (int) $this->cfg['starting_cash_cents'];
-            if ($start > 0) {
-                $this->ledger->post('Fondos iniciales', [$this->ledger->account('system', null, 'grants') => -$start, $cash => $start]);
-            }
-            $this->db->commit();
-        } catch (\PDOException $e) {
-            $this->db->rollBack();
-            if ($e->getCode() === '23000') {
-                throw new HttpError(409, 'El email o el nombre ya existen');
-            }
-            throw $e;
+            $r = (new Players($this->db))->register(
+                (string) ($in['email'] ?? ''), (string) ($in['password'] ?? ''), (string) ($in['display_name'] ?? ''),
+                (string) ($in['residence_city'] ?? ''), (int) $this->cfg['starting_cash_cents'], (string) ($in['locale'] ?? 'es')
+            );
+        } catch (GameError $e) {
+            throw new HttpError($e->getMessage() === 'err.duplicate' ? 409 : 422, (new I18n('es'))->t($e->getMessage(), $e->params));
         }
-        return ['player_id' => $playerId, 'residence_city' => $city];
+        return ['player_id' => $r['player_id'], 'residence_city' => $r['residence_city']];
     }
 
     /** El cliente de escritorio se identifica con un token propio, nunca con la contraseña. */

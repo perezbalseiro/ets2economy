@@ -105,5 +105,53 @@ foreach ($all as $f) {
     check(preg_match('/^\d{4}_[a-z0-9_]+\.sql$/', basename($f)) === 1, 'migraciones: nombre válido ' . basename($f));
 }
 
+
+// 6. Web: rutas en los dos idiomas
+use Ets2Economy\Web\I18n;
+use Ets2Economy\Web\Routes;
+use Ets2Economy\Domain\Geo;
+use Ets2Economy\Domain\JobBoard;
+use Ets2Economy\Domain\Travel;
+
+foreach (Routes::ALL as $name => $r) {
+    foreach (Routes::LANGS as $lang) {
+        $params = str_contains($r[$lang], '{slug}') ? ['slug' => 'a-coruna'] : [];
+        $path = Routes::path($name, $lang, $params);
+        $m = Routes::match($lang, substr($path, strlen($lang) + 2));
+        check($m !== null && $m[0] === $name && $m[1] === $params, "rutas: {$name} ({$lang}) ida y vuelta");
+    }
+}
+check(Routes::match('es', 'ciudades/../panel') === null, 'rutas: rechaza slugs raros');
+check(Routes::match('en', 'ciudades') === null, 'rutas: la URL española no vale en inglés');
+
+// 7. Traducciones: mismas claves en es y en, y toda clave fija usada en plantillas existe
+$es = require __DIR__ . '/../lang/es.php';
+$en = require __DIR__ . '/../lang/en.php';
+check(array_diff_key($es, $en) === [], 'i18n: claves de es que faltan en en: ' . implode(', ', array_keys(array_diff_key($es, $en))));
+check(array_diff_key($en, $es) === [], 'i18n: claves de en que faltan en es: ' . implode(', ', array_keys(array_diff_key($en, $es))));
+$files = array_merge(glob(__DIR__ . '/../templates/*.php'), glob(__DIR__ . '/../templates/*/*.php'), glob(__DIR__ . '/../templates/*/*/*.php'),
+    glob(__DIR__ . '/../src/*/*.php'));
+foreach ($files as $f) {
+    preg_match_all("/(?:->te?|GameError|flash)\\((?:'[a-z]+', )?'([a-z0-9_]+\\.[a-z0-9_.]*[a-z0-9_])'\\s*[,)]/", (string) file_get_contents($f), $mm);
+    foreach (array_unique($mm[1]) as $key) {
+        check(isset($es[$key]), "i18n: falta la clave {$key} (" . basename($f) . ')');
+    }
+}
+check(I18n::negotiate('en-GB,en;q=0.9,es;q=0.8') === 'en', 'i18n: Accept-Language inglés');
+check(I18n::negotiate('fr-FR,fr;q=0.9') === 'es', 'i18n: idioma no soportado → es');
+check(I18n::negotiate('fr,es;q=0.5,en;q=0.4') === 'es', 'i18n: respeta q');
+check((new I18n('es'))->money(123456) === '1.234,56 €', 'i18n: dinero en castellano');
+check((new I18n('en'))->money(-150000) === '−€1,500', 'i18n: dinero en inglés');
+check((new I18n('es'))->gameTime(1440 * 2 + 65) === 'Día 3 · 01:05', 'i18n: reloj de juego');
+
+// 8. Reglas: distancias, viajes y plazos
+$km = Geo::roadKm(39.4699, -0.3763, 40.4168, -3.7038); // Valencia - Madrid, ~300 km en línea recta
+check($km > 340 && $km < 420, "geo: Valencia-Madrid por carretera ({$km} km)");
+$q = Travel::quote('train', 378);
+check($q['cost_cents'] === 500 + 13 * 378 && $q['duration_min'] === 30 + (int) ceil(378 / 110 * 60), 'viajes: presupuesto en tren');
+check(!Travel::quote('plane', 200)['available'] && Travel::quote('plane', 900)['available'], 'viajes: avión solo desde 400 km');
+check(JobBoard::allowedMinutes(300) > 300 / 65 * 60, 'trabajos: el plazo cubre la conducción');
+check(JobBoard::allowedMinutes(1300) >= 1300 / 65 * 60 + 660, 'trabajos: un porte largo incluye el descanso diario');
+
 echo ($tests - $failures) . "/{$tests} tests OK\n";
 exit($failures ? 1 : 0);

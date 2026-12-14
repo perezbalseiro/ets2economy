@@ -1,0 +1,59 @@
+<?php
+/** @var \Ets2Economy\Web\View $this */
+$this->meta = [
+    'title' => $this->t('home.meta_title'),
+    'description' => $this->t('home.meta_description'),
+    'jsonld' => [
+        ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => 'ETS2 Economy', 'url' => $this->abs('/'),
+         'inLanguage' => ['es', 'en']],
+        ['@context' => 'https://schema.org', '@type' => 'VideoGame', 'name' => 'ETS2 Economy', 'url' => $this->abs($this->url('home')),
+         'description' => $this->t('home.meta_description'), 'genre' => [$this->t('home.genre')], 'gamePlatform' => 'PC',
+         'playMode' => 'MultiPlayer', 'inLanguage' => $this->i18n->lang, 'isAccessibleForFree' => true],
+    ],
+];
+?>
+<section class="hero wrap">
+  <p class="eyebrow"><?= $this->te('home.eyebrow') ?></p>
+  <h1><?= $this->te('home.h1') ?></h1>
+  <p class="lead"><?= $this->te('home.lead') ?></p>
+  <div class="actions">
+    <a class="btn" href="<?= $this->url($this->player ? 'panel' : 'register') ?>"><?= $this->te($this->player ? 'nav.panel' : 'home.cta') ?></a>
+    <a class="btn btn--ghost" href="<?= $this->url('guide') ?>"><?= $this->te('home.cta_guide') ?></a>
+  </div>
+</section>
+
+<section class="wrap stats" aria-label="<?= $this->te('home.stats') ?>">
+  <div class="stat"><strong><?= $this->num($stats['players']) ?></strong><span><?= $this->te('home.stat_players') ?></span></div>
+  <div class="stat"><strong><?= $this->num($stats['companies']) ?></strong><span><?= $this->te('home.stat_companies') ?></span></div>
+  <div class="stat"><strong><?= $this->num($stats['cities']) ?></strong><span><?= $this->te('home.stat_cities') ?></span></div>
+  <div class="stat"><strong><?= $this->num($stats['free_garages']) ?></strong><span><?= $this->te('home.stat_garages') ?></span></div>
+</section>
+
+<section class="wrap section">
+  <h2 class="section__title"><?= $this->te('home.how') ?></h2>
+  <ol class="steps">
+    <?php foreach ([1, 2, 3, 4] as $i): ?>
+    <li class="step"><span class="step__n"><?= $i ?></span><h3><?= $this->te("home.step{$i}_t") ?></h3><p><?= $this->te("home.step{$i}") ?></p></li>
+    <?php endforeach ?>
+  </ol>
+</section>
+
+<section class="wrap section">
+  <h2 class="section__title"><?= $this->te('home.features') ?></h2>
+  <div class="grid">
+    <?php foreach (['start', 'licenses', 'economy', 'garages', 'alliances', 'market'] as $f): ?>
+    <article class="card">
+      <h3><?= $this->te("feat.{$f}_t") ?></h3>
+      <p><?= $this->te("feat.{$f}") ?></p>
+    </article>
+    <?php endforeach ?>
+  </div>
+</section>
+
+<section class="wrap section cta-band">
+  <div>
+    <h2><?= $this->te('home.band_t') ?></h2>
+    <p class="muted"><?= $this->te('home.band') ?></p>
+  </div>
+  <a class="btn" href="<?= $this->url('register') ?>"><?= $this->te('home.cta') ?></a>
+</section>
