@@ -291,13 +291,10 @@ legend { font-weight: 600; margin-bottom: .4rem; }
 }
 
 /* Pie */
-.foot { border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; padding-block: 2rem; }
-.foot__grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 1.5rem 3rem; }
-.foot nav { display: grid; grid-template-columns: repeat(2, max-content); gap: .4rem 2rem; align-content: start; }
-.foot nav a { color: var(--muted); text-decoration: none; }
-.foot nav a:hover { color: var(--text); }
-.foot__legal { grid-column: 1 / -1; font-size: .8rem; }
-@media (max-width: 700px) { .foot__grid { grid-template-columns: 1fr; } }
+.foot { border-top: 1px solid var(--line); color: var(--muted); font-size: .8rem; padding-block: 1.5rem; }
+.foot__legal { margin: 0; text-align: center; }
+.foot__legal a { color: var(--text); text-decoration: none; }
+.foot__legal a:hover { color: var(--accent); }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
 

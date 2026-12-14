@@ -20,8 +20,7 @@ return [
     'nav.logout' => 'Log out',
     'nav.lang' => 'Leer en castellano',
 
-    'foot.about' => 'An economy web game for Euro Truck Simulator 2. A fan project in open alpha.',
-    'foot.nav' => 'Footer links',
+    'foot.by' => 'Created by',
     'foot.legal' => 'ETS2 Economy is a fan project not affiliated with SCS Software. Euro Truck Simulator 2 is a trademark of SCS Software.',
 
     'time.day' => 'Day {n}',
