@@ -3,6 +3,10 @@
 #   FTP_SERVER    p. ej. ftp.cluster0XX.hosting.ovh.net
 #   FTP_USERNAME  usuario FTP de OVH
 #   FTP_PASSWORD  contraseña FTP
+#   DB_HOST, DB_NAME, DB_USER, DB_PASSWORD  base de datos MySQL de OVH
+#   MIGRATE_TOKEN cadena aleatoria de 32 o más caracteres
+# Tras subir, el workflow llama a /api/v1/admin/migrate para aplicar las migraciones pendientes en el servidor
+# (el MySQL compartido de OVH no acepta conexiones desde fuera).
 # Se sube el contenido de web/ a ./proyectos/ets2economy/. El subdominio debe apuntar a proyectos/ets2economy/public.
 name: Desplegar en OVH
 
@@ -37,6 +41,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+      - name: Generar config.php desde los secretos
+        env:
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          MIGRATE_TOKEN: ${{ secrets.MIGRATE_TOKEN }}
+        run: php web/bin/make-config.php
       - name: Subir por FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
@@ -45,10 +60,16 @@ jobs:
           password: ${{ secrets.FTP_PASSWORD }}
           server-dir: ./proyectos/ets2economy/
           local-dir: ./web/
-          # config.php vive solo en el servidor y no se toca
+          # config.php se genera en el paso anterior desde los secretos
           exclude: |
             **/.git*
             **/.git*/**
             tests/**
             bin/**
-            config/config.php
+      - name: Aplicar migraciones
+        env:
+          MIGRATE_TOKEN: ${{ secrets.MIGRATE_TOKEN }}
+        run: |
+          curl --fail-with-body -sS -X POST \
+            -H "X-Migrate-Token: $MIGRATE_TOKEN" \
+            https://ets2economy.perezbalseiro.com/api/v1/admin/migrate

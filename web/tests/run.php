@@ -96,5 +96,14 @@ try {
     check(true, 'rechaza ciudad no válida');
 }
 
+// 5. Migraciones: división de sentencias
+$st = \Ets2Economy\Migrator::statements("-- comentario\nCREATE TABLE a (x INT);\n\nINSERT INTO a VALUES (1), (2);\n");
+check($st === ['CREATE TABLE a (x INT)', 'INSERT INTO a VALUES (1), (2)'], 'migraciones: separa sentencias y quita comentarios');
+$all = glob(__DIR__ . '/../migrations/*.sql');
+check(count($all) >= 2, 'migraciones: existen los ficheros');
+foreach ($all as $f) {
+    check(preg_match('/^\d{4}_[a-z0-9_]+\.sql$/', basename($f)) === 1, 'migraciones: nombre válido ' . basename($f));
+}
+
 echo ($tests - $failures) . "/{$tests} tests OK\n";
 exit($failures ? 1 : 0);
