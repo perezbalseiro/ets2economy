@@ -226,12 +226,12 @@ return [
     'company.no_garages' => 'Sin garajes todavía.',
 
     // Mercado
-    'market.meta_title' => 'Mercado de camiones y remolques usados · ETS2 Economy',
-    'market.meta_description' => 'Camiones y remolques de segunda mano a la venta en ETS2 Economy, con kilómetros, desgaste y ciudad.',
+    'market.meta_title' => 'Mercado de camiones y remolques nuevos y usados · ETS2 Economy',
+    'market.meta_description' => 'Compra camiones y remolques nuevos en el concesionario, usados con sus kilómetros y desgaste, o véndelos a otros jugadores en ETS2 Economy.',
     'market.h1' => 'Mercado de vehículos',
-    'market.lead' => 'Camiones y remolques usados a la venta, con su historial.',
+    'market.lead' => 'Nuevos en el concesionario, usados del concesionario oficial y compraventa entre jugadores al precio que pongan.',
     'market.empty' => 'No hay vehículos a la venta ahora mismo.',
-    'market.note' => 'Comprar vehículos llegará con la etapa de autónomo.',
+    'market.note' => 'El concesionario oficial recompra tus vehículos siempre por menos de su valor a nuevo, y menos cuantos más kilómetros tengan. Hazlo desde tu flota.',
     'vehicle.truck' => 'Tractora',
     'vehicle.trailer' => 'Remolque',
     'vehicle.odometer' => 'Kilómetros',

@@ -1,0 +1,41 @@
+<?php
+/** @var \Ets2Economy\Web\View $this */
+$this->meta = ['title' => $this->t('panel.fleet') . ' · ETS2 Economy'];
+?>
+<div class="wrap panel">
+  <?= $this->include('partials/panel_nav') ?>
+  <div class="panel__main">
+    <?= $this->include('partials/player_bar') ?>
+    <header class="row-head">
+      <h1><?= $this->te('panel.fleet') ?></h1>
+      <p class="muted"><?= $this->te('fleet.lead') ?></p>
+      <p class="muted"><?= $this->te('market.cash', ['cash' => $this->money($cash)]) ?></p>
+    </header>
+    <?php if (!$fleet): ?>
+      <p class="empty"><?= $this->te('fleet.empty') ?> <a href="<?= $this->url('market') ?>"><?= $this->te('fleet.go_market') ?> →</a></p>
+    <?php endif ?>
+    <div class="grid">
+      <?php foreach ($fleet as $v): $wear = \Ets2Economy\Domain\VehicleMarket::wear($v); ?>
+      <article class="card">
+        <p class="tag"><?= $this->te('vehicle.' . $v['kind']) ?> · <?= $this->e($v['plate']) ?></p>
+        <h3><a href="<?= $this->url('panel.vehicle', ['slug' => $v['id']]) ?>"><?= $this->e($v['model_name'] ? $this->name($v, 'model_name') : $v['model']) ?></a></h3>
+        <dl class="kv">
+          <div><dt><?= $this->te('vehicle.odometer') ?></dt><dd><?= $this->num($v['odometer_km']) ?> km</dd></div>
+          <div><dt><?= $this->te('vehicle.wear') ?></dt><dd><?= $this->num($wear * 100) ?> %</dd></div>
+          <div><dt><?= $this->te('vehicle.where') ?></dt><dd><?= $this->e($v['city'] ? $this->name($v, 'city') : '—') ?></dd></div>
+          <div><dt><?= $this->te('vehicle.new_value') ?></dt><dd><?= $this->money($v['new_value_cents']) ?></dd></div>
+          <div><dt><?= $this->te('fleet.dealer_offer') ?></dt><dd><?= $this->money($v['dealer_offer']) ?></dd></div>
+        </dl>
+        <?php if ($v['listing_id']): ?>
+          <p class="ok"><?= $this->te('fleet.listed', ['price' => $this->money($v['listing_price'])]) ?></p>
+          <form method="post"><?= $this->csrf() ?><input type="hidden" name="action" value="withdraw"><input type="hidden" name="listing" value="<?= (int) $v['listing_id'] ?>">
+            <button class="btn btn--small btn--ghost" type="submit"><?= $this->te('fleet.withdraw') ?></button></form>
+        <?php else: ?>
+          <?= $this->include('partials/vehicle_sell', ['v' => $v, 'offer' => (int) $v['dealer_offer']]) ?>
+        <?php endif ?>
+        <p class="small"><a href="<?= $this->url('panel.vehicle', ['slug' => $v['id']]) ?>"><?= $this->te('fleet.workshop') ?> →</a></p>
+      </article>
+      <?php endforeach ?>
+    </div>
+  </div>
+</div>

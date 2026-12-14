@@ -61,6 +61,7 @@ $p = $this->player;
       <a href="<?= $this->url('cities') ?>"<?= $this->active('cities', 'city') ?>><?= $this->te('nav.cities') ?></a>
       <a href="<?= $this->url('companies') ?>"<?= $this->active('companies', 'company') ?>><?= $this->te('nav.companies') ?></a>
       <a href="<?= $this->url('market') ?>"<?= $this->active('market') ?>><?= $this->te('nav.market') ?></a>
+      <a href="<?= $this->url('vehicles') ?>"<?= $this->active('vehicles', 'vehicle') ?>><?= $this->te('nav.vehicles') ?></a>
       <a class="nav__guide" href="<?= $this->url('guide') ?>"<?= $this->active('guide') ?>><?= $this->te('nav.guide') ?></a>
     </nav>
     <div class="top__right">
@@ -79,6 +80,7 @@ $p = $this->player;
             <a href="<?= $this->url('panel') ?>"><?= $this->te('nav.panel') ?></a>
             <a href="<?= $this->url('panel.jobs') ?>"><?= $this->te('panel.jobs') ?></a>
             <a href="<?= $this->url('panel.travel') ?>"><?= $this->te('panel.travel') ?></a>
+            <a href="<?= $this->url('panel.fleet') ?>"><?= $this->te('panel.fleet') ?></a>
             <a href="<?= $this->url('panel.licenses') ?>"><?= $this->te('panel.licenses') ?></a>
             <a href="<?= $this->url('panel.ledger') ?>"><?= $this->te('panel.ledger') ?></a>
             <a href="<?= $this->url('panel.client') ?>"><?= $this->te('panel.client') ?></a>

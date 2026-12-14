@@ -3,6 +3,7 @@
   <a href="<?= $this->url('panel') ?>"<?= $this->active('panel') ?>><?= $this->te('panel.home') ?></a>
   <a href="<?= $this->url('panel.jobs') ?>"<?= $this->active('panel.jobs') ?>><?= $this->te('panel.jobs') ?></a>
   <a href="<?= $this->url('panel.travel') ?>"<?= $this->active('panel.travel') ?>><?= $this->te('panel.travel') ?></a>
+  <a href="<?= $this->url('panel.fleet') ?>"<?= $this->active('panel.fleet', 'panel.vehicle') ?>><?= $this->te('panel.fleet') ?></a>
   <a href="<?= $this->url('panel.licenses') ?>"<?= $this->active('panel.licenses') ?>><?= $this->te('panel.licenses') ?></a>
   <a href="<?= $this->url('panel.ledger') ?>"<?= $this->active('panel.ledger') ?>><?= $this->te('panel.ledger') ?></a>
   <a href="<?= $this->url('panel.client') ?>"<?= $this->active('panel.client') ?>><?= $this->te('panel.client') ?></a>
