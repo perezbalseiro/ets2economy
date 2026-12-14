@@ -108,7 +108,7 @@ $p = $this->player;
 </main>
 
 <footer class="foot">
-  <p class="wrap foot__legal"><?= $this->te('foot.legal') ?> · <?= $this->te('foot.by') ?> Jorge Pérez Balseiro · <a href="https://perezbalseiro.com" rel="author">perezbalseiro.com</a> · <a href="<?= $this->url('sitemap') ?>"><?= $this->te('foot.sitemap') ?></a></p>
+  <p class="wrap foot__legal"><?= $this->te('foot.legal') ?> · <?= $this->te('foot.by') ?> Jorge Pérez Balseiro · <a href="https://perezbalseiro.com" rel="author noopener" target="_blank">perezbalseiro.com</a> · <a href="<?= $this->url('sitemap') ?>"><?= $this->te('foot.sitemap') ?></a></p>
 </footer>
 </body>
 </html>
