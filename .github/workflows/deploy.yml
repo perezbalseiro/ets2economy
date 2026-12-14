@@ -1,0 +1,54 @@
+# Despliegue al hosting de OVH por FTP en cada push a main (o a mano desde la pestaña Actions).
+# Secretos necesarios en GitHub (Settings > Secrets and variables > Actions):
+#   FTP_SERVER    p. ej. ftp.cluster0XX.hosting.ovh.net
+#   FTP_USERNAME  usuario FTP de OVH
+#   FTP_PASSWORD  contraseña FTP
+# Se sube el contenido de web/ a ./proyectos/ets2economy/. El subdominio debe apuntar a proyectos/ets2economy/public.
+name: Desplegar en OVH
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: openssl, zlib, mbstring, pdo_mysql
+      - name: Comprobar sintaxis
+        run: find web -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Tests
+        run: php web/tests/run.php
+
+  deploy:
+    needs: test
+    # En los PR solo se pasan los tests; se despliega al llegar a main
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Subir por FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          server-dir: ./proyectos/ets2economy/
+          local-dir: ./web/
+          # config.php vive solo en el servidor y no se toca
+          exclude: |
+            **/.git*
+            **/.git*/**
+            tests/**
+            bin/**
+            config/config.php

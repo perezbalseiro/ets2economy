@@ -1,0 +1,44 @@
+SiiNunit
+{
+economy : _nameless.1.0 {
+ bank: _nameless.2.0
+ player: _nameless.3.0
+ game_time: 4800
+ experience_points: 0
+ adr: 0
+ long_dist: 0
+ heavy: 0
+ fragile: 0
+ urgent: 0
+ mechanical: 0
+ total_fuel_litres: 0
+}
+
+bank : _nameless.2.0 {
+ money_account: 1500
+ loans: 0
+}
+
+player : _nameless.3.0 {
+ hq_city: valencia
+ trucks: 0
+ trailers: 0
+ drivers: 0
+ current_job: null
+ driving_time: 0
+ last_sleep_time: 0
+ time_since_mandatory_break: 0
+}
+
+garage : garage.valencia {
+ vehicles: 1
+ vehicles[0]: null
+ status: 6
+}
+
+garage : garage.madrid {
+ vehicles: 0
+ status: 0
+}
+
+}
