@@ -36,10 +36,10 @@ final class Api
                 ['GET', '/api/v1/client'] => [200, $this->clientRelease()],
                 ['GET', '/api/v1/me'] => [200, $this->me($this->auth($headers))],
                 ['POST', '/api/v1/profile/dlcs'] => [200, $this->syncDlcs($this->auth($headers), $this->json($body))],
-                ['POST', '/api/v1/profile/info'] => [200, $this->syncInfo($this->auth($headers), $this->inflate($headers, $body))],
-                ['POST', '/api/v1/profile/save'] => $this->syncSave($this->auth($headers), $this->inflate($headers, $body)),
+                ['POST', '/api/v1/profile/info'] => [200, $this->syncInfo($this->authGame($headers), $this->inflate($headers, $body))],
+                ['POST', '/api/v1/profile/save'] => $this->syncSave($this->authGame($headers), $this->inflate($headers, $body)),
                 ['POST', '/api/v1/admin/migrate'] => [200, $this->migrate($headers)],
-                ['POST', '/api/v1/telemetry'] => [202, $this->telemetry($this->auth($headers), $this->json($body))],
+                ['POST', '/api/v1/telemetry'] => [202, $this->telemetry($this->authGame($headers), $this->json($body))],
                 default => throw new HttpError(404, 'Ruta no encontrada'),
             };
         } catch (HttpError $e) {
@@ -133,6 +133,20 @@ final class Api
         return $player;
     }
 
+    /**
+     * Para lo que viene de una partida de ETS2. Si el jugador ha reiniciado la cuenta, los datos de la partida anterior no
+     * valen: el programa manda en X-Career la carrera con la que creó el perfil. Sin la cabecera no se comprueba.
+     */
+    private function authGame(array $headers): array
+    {
+        $player = $this->auth($headers);
+        $career = $headers['x-career'] ?? null;
+        if ($career !== null && $career !== (string) $player['career']) {
+            throw new HttpError(409, 'Has reiniciado la cuenta en la web. Cierra ETS2 y pulsa «Jugar» para empezar la partida nueva.', ['code' => 'career_changed']);
+        }
+        return $player;
+    }
+
     /** Estado que la web impone al guardado. */
     private function serverState(array $player): array
     {
@@ -166,7 +180,7 @@ final class Api
         $id = (int) $player['id'];
         $cap = in_array(Licenses::REQUIRED_FOR_JOBS, (new Players($this->db))->licenses($id), true) ? 'owned'
             : ((new Licenses($this->db, $this->ledger))->activeExam($id) ? 'exam' : 'none');
-        return ['player_id' => $id, 'cap' => $cap, 'display_name' => $name->fetchColumn(), 'current_city' => $player['current_city'],
+        return ['player_id' => $id, 'career' => (int) $player['career'], 'cap' => $cap, 'display_name' => $name->fetchColumn(), 'current_city' => $player['current_city'],
             'residence_name' => $city->fetchColumn(),
             'game_profile_path' => $path->fetchColumn() ?: null, 'state' => $this->serverState($player)];
     }

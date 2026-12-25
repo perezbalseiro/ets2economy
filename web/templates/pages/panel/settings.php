@@ -2,6 +2,7 @@
 /** @var \Ets2Economy\Web\View $this */
 $this->meta = ['title' => $this->t('settings.tab.panel.settings') . ' · ' . $this->t('panel.settings') . ' · ETS2 Economy'];
 $p = $this->player;
+$home = $this->old['residence_city'] ?? $p['residence_city'];
 ?>
 <div class="wrap panel">
   <?= $this->include('partials/panel_nav') ?>
@@ -58,6 +59,27 @@ $p = $this->player;
         <span class="muted small"><?= $this->te('settings.game_path_help') ?></span>
       </label>
       <button class="btn btn--small" type="submit"><?= $this->te('settings.save') ?></button>
+    </form>
+    <form class="card form card--danger" method="post" id="restart"><?= $this->csrf() ?>
+      <h2><?= $this->te('settings.restart_t') ?></h2>
+      <input type="hidden" name="action" value="restart">
+      <p class="muted"><?= $this->te('settings.restart_help') ?></p>
+      <p class="muted"><?= $this->te('settings.restart_keep') ?></p>
+      <p class="muted"><?= $this->te('settings.restart_game') ?></p>
+      <label><?= $this->te('form.residence') ?>
+        <select name="residence_city" required>
+          <?php foreach ($cities as $country => $list): ?>
+          <optgroup label="<?= $this->e($country) ?>">
+            <?php foreach ($list as $c): ?><option value="<?= $this->e($c['code']) ?>"<?= $home === $c['code'] ? ' selected' : '' ?>><?= $this->e($this->name($c)) ?></option><?php endforeach ?>
+          </optgroup>
+          <?php endforeach ?>
+        </select>
+      </label>
+      <label><?= $this->te('settings.password_current') ?>
+        <input type="password" name="password" required autocomplete="current-password">
+      </label>
+      <label class="check"><input type="checkbox" name="confirm" value="1" required> <?= $this->te('settings.delete_check') ?></label>
+      <button class="btn btn--small btn--danger" type="submit" data-confirm="<?= $this->te('settings.restart_confirm_js') ?>"><?= $this->te('settings.restart_btn') ?></button>
     </form>
     <form class="card form card--danger" method="post"><?= $this->csrf() ?>
       <h2><?= $this->te('settings.delete_t') ?></h2>

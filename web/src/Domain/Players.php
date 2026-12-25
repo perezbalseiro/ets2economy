@@ -32,7 +32,6 @@ final class Players
             throw new GameError('err.city_unknown');
         }
 
-        $ledger = new Ledger($this->db);
         $this->db->beginTransaction();
         try {
             $this->db->prepare('INSERT INTO users (email, password_hash, display_name, locale) VALUES (?, ?, ?, ?)')
@@ -41,11 +40,7 @@ final class Players
             $this->db->prepare('INSERT INTO players (user_id, residence_city, current_city) VALUES (?, ?, ?)')
                 ->execute([$userId, $city, $city]);
             $playerId = (int) $this->db->lastInsertId();
-            $this->db->prepare('INSERT INTO player_licenses (player_id, license_code) VALUES (?, ?)')->execute([$playerId, 'C']);
-            $cash = $ledger->account('player', $playerId, 'cash');
-            if ($startingCash > 0) {
-                $ledger->post('Fondos iniciales', [$ledger->account('system', null, 'grants') => -$startingCash, $cash => $startingCash], 'grant', $playerId, 0);
-            }
+            $this->grantStart($playerId, $startingCash);
             $this->db->commit();
         } catch (\PDOException $e) {
             $this->db->rollBack();
@@ -55,6 +50,17 @@ final class Players
             throw $e;
         }
         return ['user_id' => $userId, 'player_id' => $playerId, 'residence_city' => $city];
+    }
+
+    /** Lo que recibe un jugador al empezar, al registrarse o al reiniciar la cuenta. Va dentro de la transacción de quien llama. */
+    public function grantStart(int $playerId, int $startingCash): void
+    {
+        $ledger = new Ledger($this->db);
+        $this->db->prepare('INSERT INTO player_licenses (player_id, license_code) VALUES (?, ?)')->execute([$playerId, 'C']);
+        $cash = $ledger->account('player', $playerId, 'cash');
+        if ($startingCash > 0) {
+            $ledger->post('Fondos iniciales', [$ledger->account('system', null, 'grants') => -$startingCash, $cash => $startingCash], 'grant', $playerId, 0);
+        }
     }
 
     public function byUser(int $userId): ?array

@@ -73,6 +73,7 @@ return [
     'security.ev.logout_all' => 'Cierre de las demás sesiones',
     'security.ev.email_verified' => 'Correo confirmado',
     'security.ev.email_changed' => 'Correo cambiado',
+    'security.ev.restarted' => 'Cuenta reiniciada desde cero',
     'security.ev.client_token' => 'Token nuevo del cliente de escritorio',
 
     'flash.session_expired' => 'Tu sesión ha caducado. Vuelve a entrar.',

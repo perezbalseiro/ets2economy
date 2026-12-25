@@ -14,6 +14,7 @@ use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Licenses;
 use Ets2Economy\Domain\MapProjection;
 use Ets2Economy\Domain\Players;
+use Ets2Economy\Domain\Restart;
 use Ets2Economy\Domain\Travel;
 use Ets2Economy\Domain\VehicleCatalog;
 use Ets2Economy\Domain\VehicleMarket;
@@ -579,7 +580,7 @@ final class App
 
     private function pagePanelSettings(View $v): string
     {
-        return $v->render('panel/settings');
+        return $v->render('panel/settings', ['cities' => $this->citySelect()]);
     }
 
     // ------------------------------------------------------------------ POST
@@ -742,6 +743,16 @@ final class App
                         case 'avatar_remove':
                             $acc->removeAvatar($uid);
                             Session::flash('ok', 'flash.saved');
+                            break;
+                        case 'restart':
+                            if (empty($in['confirm'])) {
+                                throw new GameError('err.restart_confirm');
+                            }
+                            $this->auth()->requirePassword($this->auth()->user($uid), (string) ($in['password'] ?? ''));
+                            (new Restart($this->db(), $this->ledger()))->run((int) $p['id'], (string) ($in['residence_city'] ?? ''), (int) $this->cfg['starting_cash_cents']);
+                            $this->auth()->event($uid, 'restarted');
+                            Session::flash('ok', 'flash.restarted');
+                            $back = $this->url('panel');
                             break;
                         case 'delete':
                             $user = $this->auth()->user($uid);

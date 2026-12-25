@@ -73,6 +73,7 @@ return [
     'security.ev.logout_all' => 'Other sessions logged out',
     'security.ev.email_verified' => 'Email confirmed',
     'security.ev.email_changed' => 'Email changed',
+    'security.ev.restarted' => 'Account restarted from scratch',
     'security.ev.client_token' => 'New desktop client token',
 
     'flash.session_expired' => 'Your session has expired. Please log in again.',
