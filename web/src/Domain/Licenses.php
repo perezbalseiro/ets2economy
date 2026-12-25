@@ -50,6 +50,20 @@ final class Licenses
     }
 
     /**
+     * Por qué se suspendió el último examen. null si no se suspendió o si fue simulado.
+     *
+     * @return ?array{crashed:bool, damage:float} damage: daños de la carga, de 0 a 1
+     */
+    public function lastFailure(int $playerId): ?array
+    {
+        $q = $this->db->prepare('SELECT status, crashed, cargo_damage FROM license_exams WHERE player_id = ? AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1');
+        $q->execute([$playerId]);
+        $last = $q->fetch();
+        return $last && $last['status'] === 'failed' && $last['cargo_damage'] !== null
+            ? ['crashed' => (bool) $last['crashed'], 'damage' => (float) $last['cargo_damage']] : null;
+    }
+
+    /**
      * Termina el examen en curso. Aprobado: el jugador recibe el carnet y queda en la ciudad de destino.
      * Suspendido (accidente): no hay devolución de la tasa.
      */
@@ -90,9 +104,10 @@ final class Licenses
             $real[$column] = $city->fetchColumn() ?: $exam['from_city'];
         }
         $km = is_numeric($delivery['distance.km'] ?? null) ? (int) round(min(10000, max(0, (float) $delivery['distance.km']))) : 0;
-        $this->db->prepare('UPDATE license_exams SET from_city = ?, to_city = ?, distance_km = ? WHERE id = ?')
-            ->execute([$real['from_city'], $real['to_city'], $km, $exam['id']]);
-        $passed = !$crashed && (float) ($delivery['cargo.damage'] ?? 0) < self::EXAM_MAX_DAMAGE;
+        $damage = is_numeric($delivery['cargo.damage'] ?? null) ? min(1.0, max(0.0, (float) $delivery['cargo.damage'])) : 0.0;
+        $this->db->prepare('UPDATE license_exams SET from_city = ?, to_city = ?, distance_km = ?, crashed = ?, cargo_damage = ? WHERE id = ?')
+            ->execute([$real['from_city'], $real['to_city'], $km, (int) $crashed, $damage, $exam['id']]);
+        $passed = !$crashed && $damage < self::EXAM_MAX_DAMAGE;
         $this->closeExam($playerId, ['to_city' => $real['to_city'], 'distance_km' => $km] + $exam, $passed);
         return $passed;
     }

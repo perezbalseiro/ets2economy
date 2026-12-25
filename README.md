@@ -57,7 +57,7 @@ php web/bin/sii2txt.php ruta/a/game.sii salida.txt
 | --- | --- | --- |
 | `POST /api/v1/register` | ninguna | Crea cuenta y jugador. JSON: `email`, `password`, `display_name`, `residence_city` |
 | `POST /api/v1/client-tokens` | email + contraseña en JSON (+ `otp` si la cuenta tiene 2FA) | Devuelve un token para el cliente de escritorio. Sin `otp` en una cuenta con 2FA: 401 con `"otp_required": true`. Demasiados fallos: 429 |
-| `GET /api/v1/me` | `Authorization: Bearer <token>` | Estado que la web impone al perfil. `career` sube en 1 cada vez que el jugador reinicia la cuenta |
+| `GET /api/v1/me` | `Authorization: Bearer <token>` | Estado que la web impone al perfil. `career` sube en 1 cada vez que el jugador reinicia la cuenta. `cap_failed` dice por qué se suspendió el último examen del CAP |
 | `POST /api/v1/cap-exam` | Bearer | Paga la tasa del examen del CAP y devuelve lo mismo que `/me`. Si ya está pagada o el jugador tiene el CAP, no cobra |
 | `POST /api/v1/profile/dlcs` | Bearer | JSON `{"files":["dlc_iberia.scs", ...]}`: sustituye los DLC del jugador por los instalados |
 | `GET /api/v1/client` | — | Versión publicada del programa: `version`, `file` (en `/downloads/`) y `sha256`. El resto de rutas con Bearer exige esa versión o una posterior en `X-Client-Version`; si no, 426 |
