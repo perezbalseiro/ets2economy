@@ -37,29 +37,42 @@ final class Routes
         'email.verify'  => ['es' => 'cuenta/verificar/{slug}', 'en' => 'account/verify/{slug}', 'cat' => 'account'],
         'logout'        => ['es' => 'salir',            'en' => 'log-out'],
         'panel'         => ['es' => 'panel',            'en' => 'dashboard', 'cat' => 'panel'],
+        // Mismo orden que PANEL_MENU: el mapa web lista las páginas en el orden de esta tabla
+        'panel.ledger'  => ['es' => 'panel/economia',   'en' => 'dashboard/economy', 'cat' => 'panel'],
+        'panel.fleet'   => ['es' => 'panel/flota',      'en' => 'dashboard/fleet', 'cat' => 'panel'],
+        'panel.vehicle' => ['es' => 'panel/flota/{slug}', 'en' => 'dashboard/fleet/{slug}', 'cat' => 'panel'],
+        'panel.licenses'=> ['es' => 'panel/autoescuela', 'en' => 'dashboard/driving-school', 'cat' => 'panel'],
         'panel.jobs'    => ['es' => 'panel/trabajos',   'en' => 'dashboard/jobs', 'cat' => 'panel'],
         'panel.trips'   => ['es' => 'panel/viajes',     'en' => 'dashboard/trips', 'cat' => 'panel'],
         'panel.trip'    => ['es' => 'panel/viajes/{slug}', 'en' => 'dashboard/trips/{slug}', 'cat' => 'panel'],
         'panel.travel'  => ['es' => 'panel/viajar',     'en' => 'dashboard/travel', 'cat' => 'panel'],
-        'panel.fleet'   => ['es' => 'panel/flota',      'en' => 'dashboard/fleet', 'cat' => 'panel'],
-        'panel.vehicle' => ['es' => 'panel/flota/{slug}', 'en' => 'dashboard/fleet/{slug}', 'cat' => 'panel'],
-        'panel.licenses'=> ['es' => 'panel/autoescuela', 'en' => 'dashboard/driving-school', 'cat' => 'panel'],
-        'panel.ledger'  => ['es' => 'panel/economia',   'en' => 'dashboard/economy', 'cat' => 'panel'],
-        'panel.dlc'     => ['es' => 'panel/dlc',        'en' => 'dashboard/dlc', 'cat' => 'panel'],
-        // Configuración: Perfil, Seguridad y API - Tracker
+        // Configuración: Perfil, Seguridad, API - Tracker y DLC
         'panel.settings'=> ['es' => 'panel/configuracion', 'en' => 'dashboard/settings', 'cat' => 'panel'],
         'panel.security'=> ['es' => 'panel/configuracion/seguridad', 'en' => 'dashboard/settings/security', 'cat' => 'panel'],
         'panel.client'  => ['es' => 'panel/configuracion/api-tracker', 'en' => 'dashboard/settings/api-tracker', 'cat' => 'panel'],
+        'panel.dlc'     => ['es' => 'panel/configuracion/dlc', 'en' => 'dashboard/settings/dlc', 'cat' => 'panel'],
     ];
 
     /** Direcciones antiguas que redirigen (301) a la ruta actual. */
     public const MOVED = [
-        'es' => ['panel/cuentas' => 'panel.ledger', 'panel/ajustes' => 'panel.settings', 'panel/seguridad' => 'panel.security', 'panel/cliente' => 'panel.client'],
-        'en' => ['dashboard/accounts' => 'panel.ledger', 'dashboard/security' => 'panel.security', 'dashboard/client' => 'panel.client'],
+        'es' => ['panel/cuentas' => 'panel.ledger', 'panel/ajustes' => 'panel.settings', 'panel/seguridad' => 'panel.security', 'panel/cliente' => 'panel.client', 'panel/dlc' => 'panel.dlc'],
+        'en' => ['dashboard/accounts' => 'panel.ledger', 'dashboard/security' => 'panel.security', 'dashboard/client' => 'panel.client', 'dashboard/dlc' => 'panel.dlc'],
     ];
 
     /** Pestañas de la página de configuración, en orden. */
-    public const SETTINGS_TABS = ['panel.settings', 'panel.security', 'panel.client'];
+    public const SETTINGS_TABS = ['panel.settings', 'panel.security', 'panel.client', 'panel.dlc'];
+
+    /** Menú del panel (lateral y desplegable del perfil), en orden: ruta => rutas que la marcan como activa. */
+    public const PANEL_MENU = [
+        'panel'          => ['panel'],
+        'panel.ledger'   => ['panel.ledger'],
+        'panel.fleet'    => ['panel.fleet', 'panel.vehicle'],
+        'panel.licenses' => ['panel.licenses'],
+        'panel.jobs'     => ['panel.jobs'],
+        'panel.trips'    => ['panel.trips', 'panel.trip'],
+        'panel.travel'   => ['panel.travel'],
+        'panel.settings' => self::SETTINGS_TABS,
+    ];
 
     /** @return array{0:string, 1:array<string,string>}|null [nombre, parámetros] */
     public static function match(string $lang, string $path): ?array

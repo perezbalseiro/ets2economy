@@ -123,6 +123,16 @@ foreach (Routes::ALL as $name => $r) {
     }
 }
 check(Routes::match('es', 'ciudades/../panel') === null, 'rutas: rechaza slugs raros');
+// Menú del panel: todas las rutas existen, llevan icono y las direcciones antiguas redirigen a rutas vigentes
+foreach (array_keys(Routes::PANEL_MENU) as $name) {
+    check(isset(Routes::ALL[$name]), "menú: la ruta {$name} existe");
+    check(isset(\Ets2Economy\Web\View::ICONS[$name]), "menú: {$name} tiene icono");
+}
+foreach (Routes::MOVED as $lang => $moved) {
+    foreach ($moved as $old => $name) {
+        check(isset(Routes::ALL[$name]) && Routes::match($lang, $old) === null, "rutas: {$old} ({$lang}) redirige a {$name}");
+    }
+}
 check(Routes::match('en', 'ciudades') === null, 'rutas: la URL española no vale en inglés');
 
 // 7. Traducciones: mismas claves en es y en, y toda clave fija usada en plantillas existe

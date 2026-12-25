@@ -42,7 +42,7 @@ $p = $this->player;
 <?php endif ?>
 <meta name="theme-color" content="#0a1418">
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=16">
+<link rel="stylesheet" href="/assets/app.css?v=17">
 <script src="/assets/app.js?v=10" defer></script>
 <?php foreach ($m['jsonld'] as $ld) {
     echo $this->jsonLd($ld), "\n";
@@ -74,7 +74,7 @@ $p = $this->player;
               <a class="me__photo" href="<?= $this->url('panel.settings') ?>#avatar" title="<?= $this->te('settings.avatar_change') ?>"><?= $this->avatar($p, 'avatar avatar--big') ?><span><?= $this->te($p['avatar'] ? 'settings.avatar_change' : 'settings.avatar_add') ?></span></a>
               <strong><?= $this->e($p['display_name']) ?></strong><span class="muted small"><?= $this->te('stage.' . $p['stage']) ?></span>
             </div>
-            <?php foreach (['panel', 'panel.jobs', 'panel.travel', 'panel.fleet', 'panel.licenses', 'panel.ledger', 'panel.dlc', 'panel.settings'] as $r): ?>
+            <?php foreach (array_keys(\Ets2Economy\Web\Routes::PANEL_MENU) as $r): ?>
             <a href="<?= $this->url($r) ?>"><?= $this->icon($r) ?><span><?= $this->te($r === 'panel' ? 'nav.panel' : $r) ?></span></a>
             <?php endforeach ?>
             <form method="post" action="<?= $this->url('logout') ?>"><?= $this->csrf() ?><button class="link" type="submit"><?= $this->icon('logout') ?><span><?= $this->te('nav.logout') ?></span></button></form>
