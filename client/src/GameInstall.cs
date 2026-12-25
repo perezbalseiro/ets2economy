@@ -37,6 +37,9 @@ namespace Ets2Economy
 
         public static bool IsGame(string dir) => File.Exists(Path.Combine(dir, "bin", "win_x64", "eurotrucks2.exe"));
 
+        /// <summary>DLC instalados: Steam solo descarga los ficheros dlc_*.scs de los que tiene el jugador.</summary>
+        public static List<string> DlcFiles(string game) => Directory.GetFiles(game, "dlc_*.scs").Select(Path.GetFileName).OrderBy(f => f, StringComparer.Ordinal).ToList();
+
         private static string PluginPath(string game) => Path.Combine(game, "bin", "win_x64", "plugins", PluginName);
 
         /// <summary>null: no está; false: hay otra versión; true: es la de este programa.</summary>

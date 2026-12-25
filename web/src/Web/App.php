@@ -5,6 +5,7 @@ namespace Ets2Economy\Web;
 
 use Ets2Economy\Domain\Accounts;
 use Ets2Economy\Domain\Activity;
+use Ets2Economy\Domain\Dlcs;
 use Ets2Economy\Domain\GameError;
 use Ets2Economy\Domain\GameLink;
 use Ets2Economy\Domain\Geo;
@@ -557,13 +558,19 @@ final class App
             "SELECT d.code, d.name, d.slug, COUNT(c.code) AS cities FROM dlcs d LEFT JOIN cities c ON c.dlc = d.code
              GROUP BY d.code, d.name, d.slug ORDER BY d.code NOT LIKE 'eut2\\_%', d.name"
         )->fetchAll();
+        $dlcs = new Dlcs($this->db());
+        $maps = $dlcs->mapCodes();
+        $vehicle = $this->db()->query('SELECT code, name FROM vehicle_dlcs WHERE code NOT IN (SELECT code FROM dlcs) ORDER BY name')->fetchAll();
         $owned = (new Players($this->db()))->dlcs((int) $this->player['id']);
-        foreach ($rows as &$r) {
-            $r['owned'] = in_array($r['code'], $owned, true);
-            $r['map'] = str_starts_with($r['code'], 'eut2_');
+        foreach ([&$rows, &$vehicle] as &$list) {
+            foreach ($list as &$r) {
+                $r['owned'] = in_array($r['code'], $owned, true);
+                $r['group'] = !isset($r['cities']) ? 'vehicle' : (in_array($r['code'], $maps, true) ? 'map' : 'other');
+            }
+            unset($r);
         }
-        unset($r);
-        return $v->render('panel/dlc', ['dlcs' => $rows, 'reported' => $owned !== []]);
+        unset($list);
+        return $v->render('panel/dlc', ['dlcs' => array_merge($rows, $vehicle), 'reported' => $owned !== [], 'syncedAt' => $dlcs->syncedAt((int) $this->player['id'])]);
     }
 
     private function pagePanelSettings(View $v): string

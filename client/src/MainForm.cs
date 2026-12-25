@@ -18,7 +18,7 @@ namespace Ets2Economy
         private GameProfile? _profile;
         private readonly Timer _timer = new Timer { Interval = 5000 };
         private readonly TextBox _token = new TextBox { UseSystemPasswordChar = true };
-        private readonly Label _account = Status(), _save = Status(), _plugin = Status(), _live = Status();
+        private readonly Label _account = Status(), _dlc = Status(), _save = Status(), _plugin = Status(), _live = Status();
         private readonly Button _connect, _sync, _install;
         private WebApi? _api;
         private string _homeCity = "", _name = "";
@@ -33,18 +33,18 @@ namespace Ets2Economy
             AutoScaleDimensions = new SizeF(96, 96);
             BackColor = Back;
             ForeColor = Ink;
-            ClientSize = new Size(600, 600);
+            ClientSize = new Size(600, 630);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
 
             _connect = MakeButton(T.L("Conectar", "Connect"), async () => await Connect());
             _sync = MakeButton(T.L("Traer mi estado de la web", "Get my web status"), async () => await Sync());
-            _install = MakeButton(T.L("Instalar el plugin", "Install the plugin"), InstallPlugin);
+            _install = MakeButton(T.L("Instalar el plugin", "Install the plugin"), async () => await InstallPlugin());
             var folder = MakeButton(T.L("Carpeta…", "Folder…"), ChooseRoot);
             var stack = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14, 12, 14, 8), AutoScroll = true };
             stack.Controls.Add(Card(T.L("1. Tu cuenta", "1. Your account"),
-                T.L("Crea un token en la web, en Configuración › API - Tracker, y pégalo aquí.", "Create a token on the website, under Settings › API - Tracker, and paste it here."), Row(_token, 380, _connect), _account));
+                T.L("Crea un token en la web, en Configuración › API - Tracker, y pégalo aquí.", "Create a token on the website, under Settings › API - Tracker, and paste it here."), Row(_token, 380, _connect), _account, _dlc));
             stack.Controls.Add(Card(T.L("2. De la web al juego", "2. From the website to the game"),
                 T.L("Al conectar se crea un perfil de ETS2 solo para la web. Ahí se prepara la partida con tu dinero y tus carnets. Tus otros perfiles no se tocan.",
                     "Connecting creates an ETS2 profile just for the website. Your money and licences go into a save there. Your other profiles are not touched."),
@@ -103,6 +103,22 @@ namespace Ets2Economy
             }
             _connect.Enabled = true;
             PrepareProfile();
+            await SendDlcs();
+        }
+
+        /// <summary>Al conectar, la web recibe los DLC instalados para ofrecer solo zonas y vehículos que el jugador tiene.</summary>
+        private async Task SendDlcs()
+        {
+            var api = _api;
+            if (api == null) { Set(_dlc, "", Muted); return; }
+            string game = _settings.GameDir;
+            if (game == "") { Set(_dlc, T.L("Para detectar tus DLC necesito la carpeta del juego: elígela en el paso 3.", "To detect your DLCs, the game folder is needed: choose it in step 3."), Muted); return; }
+            try
+            {
+                var n = await Task.Run(() => api.SendDlcs(GameInstall.DlcFiles(game)));
+                Set(_dlc, T.L($"DLC detectados: {n["maps"]} de mapas y {n["other"]} de vehículos, remolques y carga.", $"DLCs detected: {n["maps"]} map and {n["other"]} vehicle, trailer and cargo."), Good);
+            }
+            catch (Exception e) { Set(_dlc, T.L("DLC sin detectar. ", "DLCs not detected. ") + Explain(e), Bad); }
         }
 
         // --- 2. De la web al juego
@@ -193,10 +209,11 @@ namespace Ets2Economy
             catch (Exception e) { Set(_plugin, Explain(e), Bad); }
         }
 
-        private void InstallPlugin()
+        private async Task InstallPlugin()
         {
             if (GameInstall.IsRunning()) { Set(_plugin, T.L("Cierra antes ETS2.", "Close ETS2 first."), Bad); return; }
-            if (_settings.GameDir == "")
+            bool chosen = _settings.GameDir == "";
+            if (chosen)
             {
                 using var d = new FolderBrowserDialog { Description = T.L("Carpeta donde está instalado Euro Truck Simulator 2", "Folder where Euro Truck Simulator 2 is installed") };
                 if (d.ShowDialog(this) != DialogResult.OK) return;
@@ -211,6 +228,7 @@ namespace Ets2Economy
             }
             catch (Exception e) { Set(_plugin, Explain(e), Bad); return; }
             RefreshPlugin();
+            if (chosen) await SendDlcs();
         }
 
         private async Task Pump()

@@ -254,6 +254,9 @@ check(password_verify('caballo correcto', Passwords::hash('caballo correcto')), 
 check(Auth::normalizeRecovery('K7M2-9QXP-C4TR') === 'k7m29qxpc4tr' && Auth::normalizeRecovery('123456') === null, 'recuperación: normaliza códigos');
 check(Auth::browser('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36') === 'Chrome · Windows', 'actividad: navegador resumido');
 check(!str_contains(Headers::CSP, "script-src 'self' 'unsafe-inline'") && str_contains(Headers::CSP, "frame-ancestors 'none'"), 'cabeceras: CSP sin scripts en línea ni marcos');
+use Ets2Economy\Domain\Dlcs;
+check(Dlcs::codeOf('dlc_iberia.scs') === 'eut2_iberia' && Dlcs::codeOf('dlc_balkan_e.scs') === 'eut2_balkane' && Dlcs::codeOf('dlc_polar.scs') === 'eut2_nordic', 'dlc: fichero a código');
+check(Dlcs::codeOf('base.scs') === null && Dlcs::codeOf('../dlc_x.scs') === null, 'dlc: ignora otros ficheros');
 $inline = [];
 foreach ($files as $f) {
     if (preg_match('/<script(?![^>]*\b(src=|type="application\/(ld\+)?json"))[^>]*>/', (string) file_get_contents($f))) {

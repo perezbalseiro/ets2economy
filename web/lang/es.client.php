@@ -7,6 +7,8 @@ return [
     'client.step3' => 'Al conectar, el programa crea en ETS2 un perfil «ETS2 Economy» solo para la web; tus otros perfiles no se tocan. Entra con él, pon la sede en {city} y cierra el juego.',
     'client.step4' => 'En el programa, pulsa «Traer mi estado de la web» y carga en el juego la partida «ETS2 Economy».',
     'client.smartscreen' => 'Windows puede avisar de que no reconoce el programa porque todavía no está firmado: «Más información» y «Ejecutar de todas formas».',
+    'dlc.auto' => 'Detectados por el tracker en tu instalación de ETS2 ({when}). Se actualizan cada vez que se conecta.',
+    'dlc.group_vehicle' => 'DLC de vehículos, remolques y carga',
     'link.title' => 'Conexión con el juego',
     'link.online' => 'En directo',
     'link.offline' => 'Sin conexión',

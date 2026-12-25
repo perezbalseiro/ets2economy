@@ -108,8 +108,8 @@ osnabruck|Osnabrück|Osnabrück|germany|-|52.2799|8.0472
 rostock|Rostock|Rostock|germany|-|54.0924|12.0991
 stuttgart|Stuttgart|Stuttgart|germany|-|48.7758|9.1829
 travemunde|Travemünde|Travemünde|germany|-|53.9600|10.8700
-werlte|Werlte|Werlte|germany|krone|52.8500|7.6800
-winsen|Winsen|Winsen|germany|feldbinder|53.3580|10.2120
+werlte|Werlte|Werlte|germany|eut2_krone|52.8500|7.6800
+winsen|Winsen|Winsen|germany|eut2_ffb|53.3580|10.2120
 milano|Milán|Milan|italy|-|45.4642|9.1900
 torino|Turín|Turin|italy|-|45.0703|7.6869
 trieste|Trieste|Trieste|italy|-|45.6495|13.7768
@@ -312,36 +312,36 @@ pskov|Pskov|Pskov|russia|eut2_balt|57.8136|28.3496
 st_petersburg|San Petersburgo|Saint Petersburg|russia|eut2_balt|59.9311|30.3609
 sosnovy_bor|Sosnovy Bor|Sosnovy Bor|russia|eut2_balt|59.9000|29.0900
 vyborg|Víborg|Vyborg|russia|eut2_balt|60.7139|28.7570
-bacau|Bacău|Bacău|romania|eut2_blkss|46.5670|26.9146
-brasov|Brașov|Brașov|romania|eut2_blkss|45.6427|25.5887
-bucuresti|Bucarest|Bucharest|romania|eut2_blkss|44.4268|26.1025
-calarasi|Călărași|Călărași|romania|eut2_blkss|44.2058|27.3307
-cernavoda|Cernavodă|Cernavodă|romania|eut2_blkss|44.3381|28.0331
-cluj_napoca|Cluj-Napoca|Cluj-Napoca|romania|eut2_blkss|46.7712|23.6236
-constanta|Constanza|Constanța|romania|eut2_blkss|44.1598|28.6348
-craiova|Craiova|Craiova|romania|eut2_blkss|44.3302|23.7949
-galati|Galați|Galați|romania|eut2_blkss|45.4353|28.0080
-hunedoara|Hunedoara|Hunedoara|romania|eut2_blkss|45.7697|22.9203
-iasi|Iași|Iași|romania|eut2_blkss|47.1585|27.6014
-mangalia|Mangalia|Mangalia|romania|eut2_blkss|43.8170|28.5827
-pitesti|Pitești|Pitești|romania|eut2_blkss|44.8565|24.8692
-resita|Reșița|Reșița|romania|eut2_blkss|45.3008|21.8892
-targu_mures|Târgu Mureș|Târgu Mureș|romania|eut2_blkss|46.5455|24.5627
-timisoara|Timișoara|Timișoara|romania|eut2_blkss|45.7489|21.2087
-burgas|Burgas|Burgas|bulgaria|eut2_blkss|42.5048|27.4626
-karlovo|Karlovo|Karlovo|bulgaria|eut2_blkss|42.6420|24.8050
-kozloduy|Kozloduy|Kozloduy|bulgaria|eut2_blkss|43.7780|23.7220
-pernik|Pernik|Pernik|bulgaria|eut2_blkss|42.6052|23.0378
-pirdop|Pirdop|Pirdop|bulgaria|eut2_blkss|42.7000|24.1800
-pleven|Pleven|Pleven|bulgaria|eut2_blkss|43.4170|24.6067
-plovdiv|Plovdiv|Plovdiv|bulgaria|eut2_blkss|42.1354|24.7453
-ruse|Ruse|Ruse|bulgaria|eut2_blkss|43.8356|25.9657
-sofia|Sofía|Sofia|bulgaria|eut2_blkss|42.6977|23.3219
-varna|Varna|Varna|bulgaria|eut2_blkss|43.2141|27.9147
-veliko_tarnovo|Veliko Tarnovo|Veliko Tarnovo|bulgaria|eut2_blkss|43.0757|25.6172
-edirne|Edirne|Edirne|turkey|eut2_blkss|41.6771|26.5557
-istanbul|Estambul|Istanbul|turkey|eut2_blkss|41.0082|28.9784
-tekirdag|Tekirdağ|Tekirdağ|turkey|eut2_blkss|40.9781|27.5115
+bacau|Bacău|Bacău|romania|eut2_balkane|46.5670|26.9146
+brasov|Brașov|Brașov|romania|eut2_balkane|45.6427|25.5887
+bucuresti|Bucarest|Bucharest|romania|eut2_balkane|44.4268|26.1025
+calarasi|Călărași|Călărași|romania|eut2_balkane|44.2058|27.3307
+cernavoda|Cernavodă|Cernavodă|romania|eut2_balkane|44.3381|28.0331
+cluj_napoca|Cluj-Napoca|Cluj-Napoca|romania|eut2_balkane|46.7712|23.6236
+constanta|Constanza|Constanța|romania|eut2_balkane|44.1598|28.6348
+craiova|Craiova|Craiova|romania|eut2_balkane|44.3302|23.7949
+galati|Galați|Galați|romania|eut2_balkane|45.4353|28.0080
+hunedoara|Hunedoara|Hunedoara|romania|eut2_balkane|45.7697|22.9203
+iasi|Iași|Iași|romania|eut2_balkane|47.1585|27.6014
+mangalia|Mangalia|Mangalia|romania|eut2_balkane|43.8170|28.5827
+pitesti|Pitești|Pitești|romania|eut2_balkane|44.8565|24.8692
+resita|Reșița|Reșița|romania|eut2_balkane|45.3008|21.8892
+targu_mures|Târgu Mureș|Târgu Mureș|romania|eut2_balkane|46.5455|24.5627
+timisoara|Timișoara|Timișoara|romania|eut2_balkane|45.7489|21.2087
+burgas|Burgas|Burgas|bulgaria|eut2_balkane|42.5048|27.4626
+karlovo|Karlovo|Karlovo|bulgaria|eut2_balkane|42.6420|24.8050
+kozloduy|Kozloduy|Kozloduy|bulgaria|eut2_balkane|43.7780|23.7220
+pernik|Pernik|Pernik|bulgaria|eut2_balkane|42.6052|23.0378
+pirdop|Pirdop|Pirdop|bulgaria|eut2_balkane|42.7000|24.1800
+pleven|Pleven|Pleven|bulgaria|eut2_balkane|43.4170|24.6067
+plovdiv|Plovdiv|Plovdiv|bulgaria|eut2_balkane|42.1354|24.7453
+ruse|Ruse|Ruse|bulgaria|eut2_balkane|43.8356|25.9657
+sofia|Sofía|Sofia|bulgaria|eut2_balkane|42.6977|23.3219
+varna|Varna|Varna|bulgaria|eut2_balkane|43.2141|27.9147
+veliko_tarnovo|Veliko Tarnovo|Veliko Tarnovo|bulgaria|eut2_balkane|43.0757|25.6172
+edirne|Edirne|Edirne|turkey|eut2_balkane|41.6771|26.5557
+istanbul|Estambul|Istanbul|turkey|eut2_balkane|41.0082|28.9784
+tekirdag|Tekirdağ|Tekirdağ|turkey|eut2_balkane|40.9781|27.5115
 argostoli|Argostoli|Argostoli|greece|eut2_greece|38.1754|20.4890
 athens|Atenas|Athens|greece|eut2_greece|37.9838|23.7275
 chania|La Canea|Chania|greece|eut2_greece|35.5138|24.0180
@@ -357,33 +357,33 @@ patra|Patras|Patras|greece|eut2_greece|38.2466|21.7346
 rodos|Rodas|Rhodes|greece|eut2_greece|36.4341|28.2176
 thessaloniki|Salónica|Thessaloniki|greece|eut2_greece|40.6401|22.9444
 trikala|Tríkala|Trikala|greece|eut2_greece|39.5555|21.7679
-koper|Koper|Koper|slovenia|eut2_balkan_w|45.5481|13.7302
-ljubljana|Liubliana|Ljubljana|slovenia|eut2_balkan_w|46.0569|14.5058
-maribor|Maribor|Maribor|slovenia|eut2_balkan_w|46.5547|15.6459
-novo_mesto|Novo Mesto|Novo Mesto|slovenia|eut2_balkan_w|45.8040|15.1689
-osijek|Osijek|Osijek|croatia|eut2_balkan_w|45.5550|18.6955
-rijeka|Rijeka|Rijeka|croatia|eut2_balkan_w|45.3271|14.4422
-split|Split|Split|croatia|eut2_balkan_w|43.5081|16.4402
-zadar|Zadar|Zadar|croatia|eut2_balkan_w|44.1194|15.2314
-zagreb|Zagreb|Zagreb|croatia|eut2_balkan_w|45.8150|15.9819
-banja_luka|Banja Luka|Banja Luka|bosnia|eut2_balkan_w|44.7722|17.1910
-bihac|Bihać|Bihać|bosnia|eut2_balkan_w|44.8169|15.8708
-karakaj|Karakaj|Karakaj|bosnia|eut2_balkan_w|44.4100|19.1300
-mostar|Mostar|Mostar|bosnia|eut2_balkan_w|43.3438|17.8078
-sarajevo|Sarajevo|Sarajevo|bosnia|eut2_balkan_w|43.8563|18.4131
-tuzla|Tuzla|Tuzla|bosnia|eut2_balkan_w|44.5384|18.6763
-zenica|Zenica|Zenica|bosnia|eut2_balkan_w|44.2017|17.9078
-beograd|Belgrado|Belgrade|serbia|eut2_balkan_w|44.7866|20.4489
-kragujevac|Kragujevac|Kragujevac|serbia|eut2_balkan_w|44.0128|20.9114
-nis|Niš|Niš|serbia|eut2_balkan_w|43.3209|21.8958
-novi_sad|Novi Sad|Novi Sad|serbia|eut2_balkan_w|45.2671|19.8335
-bijelo_polje|Bijelo Polje|Bijelo Polje|montenegro|eut2_balkan_w|43.0383|19.7476
-niksic|Nikšić|Nikšić|montenegro|eut2_balkan_w|42.7731|18.9445
-podgorica|Podgorica|Podgorica|montenegro|eut2_balkan_w|42.4304|19.2594
-bitola|Bitola|Bitola|macedonia|eut2_balkan_w|41.0297|21.3292
-skopje|Skopie|Skopje|macedonia|eut2_balkan_w|41.9981|21.4254
-prishtine|Pristina|Pristina|kosovo|eut2_balkan_w|42.6629|21.1655
-durres|Durrës|Durrës|albania|eut2_balkan_w|41.3246|19.4565
-fier|Fier|Fier|albania|eut2_balkan_w|40.7239|19.5561
-tirane|Tirana|Tirana|albania|eut2_balkan_w|41.3275|19.8187
-vlore|Vlorë|Vlorë|albania|eut2_balkan_w|40.4660|19.4914
+koper|Koper|Koper|slovenia|eut2_balkanw|45.5481|13.7302
+ljubljana|Liubliana|Ljubljana|slovenia|eut2_balkanw|46.0569|14.5058
+maribor|Maribor|Maribor|slovenia|eut2_balkanw|46.5547|15.6459
+novo_mesto|Novo Mesto|Novo Mesto|slovenia|eut2_balkanw|45.8040|15.1689
+osijek|Osijek|Osijek|croatia|eut2_balkanw|45.5550|18.6955
+rijeka|Rijeka|Rijeka|croatia|eut2_balkanw|45.3271|14.4422
+split|Split|Split|croatia|eut2_balkanw|43.5081|16.4402
+zadar|Zadar|Zadar|croatia|eut2_balkanw|44.1194|15.2314
+zagreb|Zagreb|Zagreb|croatia|eut2_balkanw|45.8150|15.9819
+banja_luka|Banja Luka|Banja Luka|bosnia|eut2_balkanw|44.7722|17.1910
+bihac|Bihać|Bihać|bosnia|eut2_balkanw|44.8169|15.8708
+karakaj|Karakaj|Karakaj|bosnia|eut2_balkanw|44.4100|19.1300
+mostar|Mostar|Mostar|bosnia|eut2_balkanw|43.3438|17.8078
+sarajevo|Sarajevo|Sarajevo|bosnia|eut2_balkanw|43.8563|18.4131
+tuzla|Tuzla|Tuzla|bosnia|eut2_balkanw|44.5384|18.6763
+zenica|Zenica|Zenica|bosnia|eut2_balkanw|44.2017|17.9078
+beograd|Belgrado|Belgrade|serbia|eut2_balkanw|44.7866|20.4489
+kragujevac|Kragujevac|Kragujevac|serbia|eut2_balkanw|44.0128|20.9114
+nis|Niš|Niš|serbia|eut2_balkanw|43.3209|21.8958
+novi_sad|Novi Sad|Novi Sad|serbia|eut2_balkanw|45.2671|19.8335
+bijelo_polje|Bijelo Polje|Bijelo Polje|montenegro|eut2_balkanw|43.0383|19.7476
+niksic|Nikšić|Nikšić|montenegro|eut2_balkanw|42.7731|18.9445
+podgorica|Podgorica|Podgorica|montenegro|eut2_balkanw|42.4304|19.2594
+bitola|Bitola|Bitola|macedonia|eut2_balkanw|41.0297|21.3292
+skopje|Skopie|Skopje|macedonia|eut2_balkanw|41.9981|21.4254
+prishtine|Pristina|Pristina|kosovo|eut2_balkanw|42.6629|21.1655
+durres|Durrës|Durrës|albania|eut2_balkanw|41.3246|19.4565
+fier|Fier|Fier|albania|eut2_balkanw|40.7239|19.5561
+tirane|Tirana|Tirana|albania|eut2_balkanw|41.3275|19.8187
+vlore|Vlorë|Vlorë|albania|eut2_balkanw|40.4660|19.4914
