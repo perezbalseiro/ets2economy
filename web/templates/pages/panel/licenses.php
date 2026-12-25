@@ -42,6 +42,7 @@ $this->meta = ['title' => $this->t('panel.licenses') . ' · ETS2 Economy'];
           <p class="small"><?= $this->te('exam.rules') ?></p>
           <?php if ($h['attempts'] > 0): ?><p class="muted small"><?= $this->te('exam.history', ['n' => $h['attempts'], 'f' => $h['failed']]) ?></p><?php endif ?>
         <?php endif ?>
+        <?php if ($l['exam'] && !$l['owned'] && !$exam && $failure): ?><p class="notice"><?= $this->te($failure['crashed'] ? 'exam.failed_crash' : 'exam.failed_damage', ['d' => $this->num((int) round($failure['damage'] * 100))]) ?></p><?php endif ?>
         <?php if ($l['owned']): ?>
           <p class="ok"><?= $this->te('lic.owned') ?></p>
         <?php elseif ($l['exam'] && $exam && $exam['license_code'] === $l['code']): ?>

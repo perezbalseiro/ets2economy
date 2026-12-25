@@ -1,5 +1,7 @@
 <?php
 /** @var \Ets2Economy\Web\View $this */
+use Ets2Economy\Domain\MapProjection;
+
 $this->meta = [
     'title' => $this->t('home.meta_title'),
     'description' => $this->t('home.meta_description'),
@@ -13,6 +15,11 @@ $this->meta = [
 ];
 ?>
 <section class="hero-band">
+<svg class="hero-map" viewBox="-460 270 1600 620" preserveAspectRatio="xMaxYMid slice" data-live="/api/v1/live/<?= $this->i18n->lang ?>" data-live-link="<?= $this->url('map') ?>" role="group" aria-label="<?= $this->te('map.h1') ?>">
+  <image href="/assets/europe.svg?v=2" x="<?= -MapProjection::PAD ?>" y="0" width="<?= MapProjection::W + 2 * MapProjection::PAD ?>" height="<?= MapProjection::H ?>"/>
+  <g data-live-routes></g>
+  <g data-live-trucks></g>
+</svg>
 <div class="hero wrap">
   <p class="hero__brand" aria-hidden="true"><img src="/assets/icon.svg" alt="" width="72" height="72"><span>ETS2<b>Economy</b></span></p>
   <p class="eyebrow"><?= $this->te('home.eyebrow') ?></p>
@@ -22,6 +29,7 @@ $this->meta = [
     <a class="btn" href="<?= $this->url($this->player ? 'panel' : 'register') ?>"><?= $this->te($this->player ? 'nav.panel' : 'home.cta') ?></a>
     <a class="btn btn--ghost" href="<?= $this->url('map') ?>"><?= $this->te('home.cta_map') ?></a>
   </div>
+  <p class="hero__live" data-live-badge hidden><i class="dot dot--live"></i><strong data-live-count>0</strong> <?= $this->te('live.now') ?></p>
 </div>
 </section>
 

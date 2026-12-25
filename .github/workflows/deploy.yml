@@ -19,7 +19,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: deploy
+  # Los despliegues van de uno en uno. Cada PR tiene su propia cola: en una común, GitHub cancela las pruebas que esperan
+  group: ${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
   cancel-in-progress: false
 
 jobs:

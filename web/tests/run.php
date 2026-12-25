@@ -4,6 +4,7 @@ declare(strict_types=1);
 // Tests sin dependencias: php web/tests/run.php
 require __DIR__ . '/../src/autoload.php';
 
+use Ets2Economy\Domain\MapProjection;
 use Ets2Economy\Game\SaveState;
 use Ets2Economy\Sii\BsiiDecoder;
 use Ets2Economy\Sii\SiiCrypto;
@@ -294,6 +295,28 @@ preg_match_all('/c\.code IN \((.*?)\)/s', $sql, $groups);
 preg_match_all("/'(\\w+)'/", implode(',', $groups[1]), $codes);
 check(array_diff($codes[1], array_column($tsv, 0)) === [], 'garajes: códigos de ciudad existentes: ' . implode(', ', array_diff($codes[1], array_column($tsv, 0))));
 check(count($codes[1]) === count(array_unique($codes[1])), 'garajes: cada ciudad en un solo grupo');
+
+// Mapa en directo: posiciones reales de ETS2 en Murcia, y ciudades del juego en Reino Unido, Islandia y Berlín (coordenadas de ETS2)
+$at = array_column($tsv, null, 0);
+foreach ([['murcia', -55486.352, 64721.134], ['london', -39546.9, -11564.2], ['reykjavik', -73021.5, -98952.6], ['berlin', 10070.25, -9794.414]] as [$code, $x, $z]) {
+    [$mx, $my] = MapProjection::fromGame($x, $z);
+    [$cx, $cy] = MapProjection::point((float) $at[$code][5], (float) $at[$code][6]);
+    check(hypot($mx - $cx, $my - $cy) < 5, "mapa: la posición del juego en {$code} cae sobre la ciudad");
+}
+[$lat, $lon] = MapProjection::geo(...MapProjection::point(40.0, -3.0));
+check(abs($lat - 40) < 0.02 && abs($lon + 3) < 0.02, 'mapa: geo() es la inversa de point()');
+$roads = require __DIR__ . '/../src/Domain/data/roads.php';
+check(array_diff(array_merge(...$roads), array_column($tsv, 0)) === [], 'mapa: la red solo une ciudades que existen');
+$reached = ['valencia' => true];
+do {
+    $before = count($reached);
+    foreach ($roads as [$a, $b]) {
+        if (isset($reached[$a]) || isset($reached[$b])) {
+            $reached[$a] = $reached[$b] = true;
+        }
+    }
+} while (count($reached) > $before);
+check(count($reached) === count($tsv), 'mapa: hay ruta entre cualquier par de ciudades');
 
 echo ($tests - $failures) . "/{$tests} tests OK\n";
 exit($failures ? 1 : 0);

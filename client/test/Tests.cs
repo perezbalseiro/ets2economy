@@ -594,6 +594,7 @@ public static class Tests
         void Send(string type, string data) => api.SendEvents("{\"events\":[{\"uid\":\"examen-" + Guid.NewGuid().ToString("N") + ":" + n++ + "\",\"type\":\"" + type + "\",\"game_time\":700,\"data\":{" + data + "}}]}");
         void Pay() { using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("php", pay) { UseShellExecute = false }); p!.WaitForExit(); }
         string Cap() => (string)api.Me()["cap"];
+        object Why(string key) => ((Dictionary<string, object>)api.Me()["cap_failed"])[key];
         const string Start = "\"cargo.id\":\"apples\"", Crash = "\"fine.offence\":\"crash\",\"fine.amount\":400";
         string Done(string damage) => "\"cargo.damage\":" + damage + ",\"distance.km\":120.4,\"source.city.id\":\"valencia\",\"destination.city.id\":\"madrid\"";
 
@@ -606,10 +607,10 @@ public static class Tests
         Check((string)paid["cap"] == "exam" && Money(paid) == Money(unpaid) - Convert.ToInt32(unpaid["cap_fee"]), "examen: tasa pagada desde el programa");
         Check(Money(api.PayExam()) == Money(paid), "examen: repetir el pago no cobra dos veces");
         Send("job_started", Start); Send("fine", Crash); Send("job_started", Start); Send("job_delivered", Done("0.0"));
-        Check(Cap() == "none", "examen: suspende con un accidente, aunque se reabra el juego");
+        Check(Cap() == "none" && Why("crashed") is true, "examen: suspende con un accidente, aunque se reabra el juego");
         Pay();
         Send("job_started", Start); Send("job_delivered", Done("0.10"));
-        Check(Cap() == "none", "examen: suspende con la carga dañada");
+        Check(Cap() == "none" && Why("crashed") is false && Convert.ToDouble(Why("damage")) == 0.1, "examen: suspende con la carga dañada y dice cuánto");
         Pay();
         Send("fine", Crash); Send("job_started", Start); Send("fine", "\"fine.offence\":\"speeding\""); Send("job_delivered", Done("0.09"));
         Check(Cap() == "owned" && (string)api.Me()["current_city"] == "madrid", "examen: aprobado, y el jugador queda en el destino");
