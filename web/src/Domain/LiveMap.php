@@ -13,7 +13,7 @@ final class LiveMap
     private const ONLINE_SECONDS = 60;
     /** Tras dejar de jugar, el camión sigue un día en el mapa, apagado, donde se quedó. */
     private const KEEP_HOURS = 24;
-    /** Una unidad del mapa son unos 4 km. */
+    /** Una unidad del mapa son unos 5 km. */
     private const TRAIL_STEP = 1.0;
     private const TRAIL_MAX = 400;
     /** Ir campo a través cuesta más que por la red, para que la ruta se pegue a las carreteras. */
