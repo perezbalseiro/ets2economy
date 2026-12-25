@@ -20,6 +20,8 @@ namespace Ets2Economy
         public string OverlayPosition { get; set; } = "";
         public double OverlayScale { get; set; } = 1;
         public double OverlayOpacity { get; set; } = 0.9;
+        /// <summary>Pantalla amarilla del tacógrafo en vez de la oscura.</summary>
+        public bool OverlayLight { get; set; }
         public bool TachoSound { get; set; } = true;
 
         private static string FilePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ETS2Economy", "settings.json");
