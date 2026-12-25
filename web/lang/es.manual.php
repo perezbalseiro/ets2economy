@@ -56,4 +56,8 @@ return [
     'manual.help4' => 'Cierra el juego y vuelve a abrirlo con «Jugar», no desde Steam.',
     'manual.help5_t' => 'No tienes el DLC de tu ciudad',
     'manual.help5' => 'ETS2 no puede empezar en una ciudad que no tienes. Instala ese DLC y vuelve a conectar.',
+    'manual.help6_t' => 'Tengo un garaje en el juego y no lo he comprado',
+    'manual.help6' => 'ETS2 no deja jugar sin un garaje en la ciudad sede. Es de un tercero, que te cede una plaza: no es tuyo y en la web no cuenta como propiedad. Tampoco cuentan los garajes que compres o amplíes dentro del juego.',
+    'manual.help7_t' => 'Quiero empezar de cero',
+    'manual.help7' => 'Reinicia tu cuenta en la web, cierra ETS2 y pulsa «Jugar». El programa crea una partida nueva y aparta la anterior.',
 ];
