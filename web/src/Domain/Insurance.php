@@ -14,7 +14,7 @@ namespace Ets2Economy\Domain;
  */
 final class Insurance
 {
-    /** Un año de juego: 12 meses de 7 días. */
+    /** Un año de juego: 12 meses de 7 días, lo mismo que Economy::YEAR_MIN. */
     public const YEAR_MIN = 120960;
     /** Días de juego para dar un parte (los del artículo 16 de la Ley de Contrato de Seguro). */
     public const CLAIM_DAYS = 7;
