@@ -80,7 +80,7 @@ final class Ledger
                     COALESCE(jf.name, tf.name) AS from_name, COALESCE(jf.name_en, tf.name_en) AS from_name_en,
                     COALESCE(jt.name, tt.name) AS to_name, COALESCE(jt.name_en, tt.name_en) AS to_name_en, tr.mode AS trip_mode
              FROM ledger_postings p JOIN ledger_transactions t ON t.id = p.transaction_id
-             LEFT JOIN job_legs jl ON t.reference_type = 'job' AND jl.job_id = t.reference_id AND jl.seq = 1
+             LEFT JOIN job_legs jl ON t.reference_type IN ('job', 'fuel', 'toll') AND jl.job_id = t.reference_id AND jl.seq = 1
              LEFT JOIN cities jf ON jf.code = jl.from_city LEFT JOIN cities jt ON jt.code = jl.to_city
              LEFT JOIN player_trips tr ON t.reference_type = 'trip' AND tr.id = t.reference_id
              LEFT JOIN cities tf ON tf.code = tr.from_city LEFT JOIN cities tt ON tt.code = tr.to_city

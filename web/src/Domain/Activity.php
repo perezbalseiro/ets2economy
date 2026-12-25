@@ -10,7 +10,7 @@ final class Activity
     {
     }
 
-    private const JOB_SELECT = "SELECT j.id, j.status, j.cargo, j.mass_kg, j.required_license, j.reward_cents, j.deadline_game_time_min,
+    private const JOB_SELECT = "SELECT j.id, j.status, j.cargo, j.mass_kg, j.required_license, j.reward_cents, j.paid_cents, j.deadline_game_time_min,
                 c.name AS cargo_name, c.name_en AS cargo_name_en, l.distance_km, l.cargo_damage,
                 l.started_game_time_min, l.delivered_game_time_min,
                 f.code AS from_code, f.slug AS from_slug, f.name AS from_name, f.name_en AS from_name_en, f.lat AS from_lat, f.lon AS from_lon,
