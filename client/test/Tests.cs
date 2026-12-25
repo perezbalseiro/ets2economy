@@ -35,6 +35,7 @@ public static class Tests
             Install(Path.Combine(tmp, "game"));
             Update(Path.Combine(tmp, "upd"));
             Tacho(Path.Combine(tmp, "tacho"));
+            Device();
             Live();
             Render(Environment.GetEnvironmentVariable("ETS2E_TEST_RENDER") ?? Path.Combine(tmp, "render"));
             if (Environment.OSVersion.Platform == PlatformID.Win32NT) Windows(Environment.GetEnvironmentVariable("ETS2E_TEST_RENDER"));
@@ -186,7 +187,8 @@ public static class Tests
         // Artículo 8: descanso diario dentro de las 24 h, de 11 h o tres veces de 9
         s = Shift(Mon, (D, 60)).Status();
         Check(s.DailyRestBy == Mon + 15 * H && s.DailyRestNeed == 9 * H && s.WeeklyRestBy == Mon + 6 * 24 * H, "límites de los descansos diario y semanal");
-        Check(Shift(Mon, (W, 15 * H)).Status().Faults.Count == 0 && Shift(Mon, (W, 15 * H + 1)).Status().Faults.Count == 1, "descanso diario fuera de plazo");
+        (Activity, int)[] shift = { (W, 5 * H), (R, 45), (W, 5 * H), (R, 45), (W, 210) }; // 15 h de jornada
+        Check(Shift(Mon, shift).Status().Faults.Count == 0 && Shift(Mon, shift.Append((W, 1)).ToArray()).Status().Faults.Count == 1, "descanso diario fuera de plazo");
         t = new Tachograph();
         at = Mon;
         for (int i = 0; i < 3; i++) at = Append(t, at, (D, 60), (W, 60), (R, 9 * H));
@@ -211,6 +213,41 @@ public static class Tests
         Check(s.Week == 5 * 540 && s.Fortnight == 11 * 540, "horas por semana natural");
         Check(s.Faults.Any(f => f.Text == T.L("Más de 90 h de conducción en dos semanas", "More than 90 h driving in two weeks")), "más de 90 h en dos semanas");
         Check(Shift(7 * 24 * H - 60, (D, 120)).Status().Week == 60, "una conducción que cruza el lunes se reparte");
+
+        // Artículo 8.6 ter y 8.7: lo que le falta a un descanso semanal reducido se recupera de una vez, junto a otro de 9 h o más
+        const int Week = 7 * 24 * H;
+        s = Shift(Mon, (D, 60), (R, 40 * H), (D, 60)).Status();
+        Check(s.Owed == 5 * H && s.OweBy == 4 * Week, "40 h de descanso semanal dejan 5 por compensar");
+        s = Shift(Mon, (D, 60), (R, 40 * H), (D, 60), (R, 13 * H), (D, 60)).Status();
+        Check(s.Owed == 5 * H, "9 + 4 no compensa 5: no va por partes");
+        s = Shift(Mon, (D, 60), (R, 40 * H), (D, 60), (R, 14 * H), (D, 60)).Status();
+        Check(s.Owed == 0 && s.ReducedLeft == 2, "9 + 5 compensa, y ese día el descanso es el reducido de 9");
+        Check(Shift(Mon, (D, 60), (R, 40 * H), (D, 60), (R, 16 * H), (D, 60)).Status().ReducedLeft == 3, "11 + 5 compensa sin gastar un reducido");
+        Check(Shift(Mon, (D, 60), (R, 40 * H), (D, 60), (R, 49 * H), (D, 60)).Status().Owed == 5 * H, "45 + 4 no llega");
+        Check(Shift(Mon, (D, 60), (R, 40 * H), (D, 60), (R, 50 * H), (D, 60)).Status().Owed == 0, "45 + 5 sí");
+        t = Shift(Mon, (D, 60), (R, 40 * H), (D, 60));
+        for (int d = 3; d <= 23; d += 5) t.Add(d * 24 * H, (d * 24 + 45) * H, R);
+        t.Add(4 * Week + H, 4 * Week + 2 * H, D);
+        Check(t.Status().Owed == 0 && t.Status().Faults.Any(f => f.At == 4 * Week), "sin compensar en tres semanas es infracción");
+
+        // Directiva 2002/15/CE: conducir y otros trabajos cuentan igual
+        s = Shift(Mon, (W, 300), (D, 60)).Status();
+        Check(s.DriveLeft == 0 && s.Stop == StopKind.Break && s.DayWork == 360 && s.Faults.Count == 0, "seis horas de trabajo piden pausa aunque se conduzca poco");
+        Check(Shift(Mon, (W, 300), (D, 61)).Status().Faults.Count == 1, "más de seis horas seguidas es infracción");
+        Check(Shift(Mon, (W, 200), (R, 15), (W, 200), (R, 9 * H), (W, 1)).Status().Faults.Count == 1, "15 min de pausa en más de 6 h de trabajo no bastan");
+        Check(Shift(Mon, (W, 200), (R, 15), (W, 100), (R, 15), (W, 100), (R, 9 * H), (W, 1)).Status().Faults.Count == 0, "dos de 15 sí");
+        Check(Shift(Mon, (W, 300), (R, 30), (W, 300), (R, 9 * H), (W, 1)).Status().Faults.Count == 1, "en más de 9 h hacen falta 45");
+        (Activity, int)[] night = { (W, 300), (R, 45), (W, 300) };
+        Check(Shift(5 * H, night).Status().Night == false && Shift(2 * H, night).Status().Night, "trabajo entre las 00:00 y las 04:00");
+        Check(Shift(2 * H, night).Status().DriveLeft == 0 && Shift(2 * H, night.Append((W, 1)).ToArray()).Status().Faults.Count == 1 && Shift(5 * H, night.Append((W, 1)).ToArray()).Status().Faults.Count == 0, "de noche, 10 h de trabajo");
+        t = new Tachograph();
+        for (int d = 0; d < 5; d++) Append(t, d * 24 * H + 6 * H, (W, 300), (R, 45), (W, 360), (R, 15), (W, 60), (R, 11 * H));
+        s = t.Status();
+        Check(s.WeekWork == 60 * H && s.Faults.Count == 0, "60 h de trabajo en la semana");
+        t.Add(5 * 24 * H + 6 * H, 5 * 24 * H + 6 * H + 1, W);
+        Check(t.Status().Faults.Count == 1, "un minuto más es infracción");
+        t.Add(2 * Week + H, 2 * Week + 2 * H, W);
+        Check(t.Status().AverageWork == (60 * H + 1) / 2 || t.Status().AverageWork == 0, "media de las semanas completas");
 
         // Lectura del juego: el reloj avanza a la escala del mapa
         t = new Tachograph();
@@ -260,6 +297,33 @@ public static class Tests
         Check(Tachograph.Load(file).Spans.Count == 0, "un fichero dañado empieza de cero");
     }
 
+    /// <summary>Todo lo que puede salir en la pantalla cabe en 16 caracteres y tiene dibujo.</summary>
+    private static void Device()
+    {
+        const Activity D = Activity.Drive, R = Activity.Rest, W = Activity.Work;
+        var f = LiveFrame.Parse(Encoding.UTF8.GetBytes(LiveJson));
+        f.Speed = 100; f.Odometer = 1234567.8; f.NavKm = 4321;
+        (string, string) Main(TachoStatus s) => TachoDevice.Lines(0, false, f, s, true, false);
+        var cases = new List<TachoStatus> { new Tachograph().Status(), Shift(8 * H, (D, 285)).Status(), Shift(8 * H, (D, 260)).Status(), Shift(8 * H, (D, 100), (W, 5)).Status(),
+            Shift(8 * H, (D, 100), (R, 20)).Status(), Shift(8 * H, (D, 100), (R, 50)).Status(), Shift(8 * H, (D, 270), (R, 45), (D, 270)).Status(), Shift(8 * H, (D, 270), (R, 45), (D, 270), (R, 100)).Status(),
+            Shift(8 * H, (D, 60), (R, 30 * H), (D, 60)).Status(), Shift(8 * H, (D, 60), (R, 30 * H), (W, 50 * 24 * H)).Status(),
+            Shift(8 * H, (D, 60), (W, 6 * 24 * H)).Status(), Shift(8 * H, (D, 60), (W, 6 * 24 * H), (R, 600)).Status() };
+        for (int day = 0; day < 7; day++) cases.Add(Shift(day * 24 * H, (D, 60)).Status());
+        foreach (var s in cases)
+            foreach (var frame in new[] { f, null })
+                for (int screen = 0; screen < TachoDevice.Screens; screen++)
+                    foreach (bool on in new[] { true, false })
+                    {
+                        var (a, b) = TachoDevice.Lines(screen, on, frame, s, on, !on);
+                        var (c, d) = TachoDevice.Lines(screen, on, frame, s, true, false);
+                        foreach (string line in new[] { a, b, c, d }) Check(TachoDevice.CanShow(line), "no cabe en la pantalla: " + line);
+                    }
+        Check(Main(cases[3]) == ("\u0001\u000402h50  100km/h", "\u0002\u000400h45   \u000300h05"), "parado sin freno de mano se ve que no es pausa");
+        Check(Main(cases[4]) == ("\u0002 00h20 / 00h45", "\u0002\u000400h25   ~1 min"), "durante la pausa, lo que falta");
+        Check(Main(cases[7]).Item1 == "\u0002 01h40 / 09h00", "durante el descanso diario");
+        Check(TachoDevice.KeyAt(new System.Drawing.PointF(130, 110)) == TachoDevice.Key.Up && TachoDevice.KeyAt(new System.Drawing.PointF(130, 50)) == TachoDevice.Key.None, "teclas");
+    }
+
     private const string LiveJson = "{\"session\":\"1-2\",\"profile\":\"ETS2 Economy\",\"game_time\":4835,\"paused\":false,\"scale\":19.000,\"speed_kmh\":86.400,\"limit_kmh\":80.000,\"cruise_kmh\":85.000,"
         + "\"rpm\":1180.000,\"rpm_limit\":2500.000,\"gear\":12,\"parking\":false,\"engine\":true,\"odometer_km\":48210.500,\"fuel_l\":412.000,\"fuel_capacity_l\":900.000,\"fuel_range_km\":1240.000,\"fuel_warning\":false,"
         + "\"nav_km\":318.400,\"nav_min\":262.000,\"rest_stop_min\":300,\"truck_damage\":0.018,\"cargo_damage\":0.000,\"truck\":\"Volvo FH\",\"truck_id\":\"vehicle.volvo.fh_2024\","
@@ -292,7 +356,7 @@ public static class Tests
     private static void Render(string dir)
     {
         Directory.CreateDirectory(dir);
-        const Activity D = Activity.Drive, R = Activity.Rest;
+        const Activity D = Activity.Drive, R = Activity.Rest, W = Activity.Work;
         var f = LiveFrame.Parse(Encoding.UTF8.GetBytes(LiveJson));
         // Lunes a miércoles a las 08:35 + lo conducido hoy; el reloj de la muestra es jueves 08:35
         var days = new[] { (D, 270), (R, 45), (D, 250), (R, 875) };
@@ -302,20 +366,27 @@ public static class Tests
         at = Append(t, at, days);
         t.Add(at, f.GameTime, D);
         Shot(dir, "tracker", Dashboard.TrackerSize, 1, g => Dashboard.DrawTracker(g, f, t.Status(), true, false));
-        Shot(dir, "overlay", Dashboard.OverlaySize, 2, g => Dashboard.DrawOverlay(g, f, t.Status(), true, false));
+        Shot(dir, "overlay", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, true, f, t.Status(), true, false));
+        for (int i = 1; i < TachoDevice.Screens; i++) Shot(dir, "overlay-pantalla-" + i, TachoDevice.Size, 1, g => TachoDevice.Draw(g, i, false, false, f, t.Status(), true, false));
+        Shot(dir, "overlay-amarillo", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 1, true, false, f, t.Status(), true, false));
+        Shot(dir, "overlay-pequeno", TachoDevice.Size, 0.8f, g => TachoDevice.Draw(g, 0, false, false, f, t.Status(), true, false));
         t.Add(f.GameTime, f.GameTime + 110, D);
         f.GameTime += 110;
-        Shot(dir, "overlay-limite", Dashboard.OverlaySize, 2, g => Dashboard.DrawOverlay(g, f, t.Status(), true, false));
+        Shot(dir, "overlay-limite", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, true, f, t.Status(), true, false));
         t.Add(f.GameTime, f.GameTime + 15, D);
         t.Add(f.GameTime + 15, f.GameTime + 45, R);
         f.GameTime += 45; f.Speed = 0; f.Parking = true; f.Limit = 0;
-        Shot(dir, "overlay-pausa", Dashboard.OverlaySize, 2, g => Dashboard.DrawOverlay(g, f, t.Status(), true, false));
+        Shot(dir, "overlay-pausa", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, true, f, t.Status(), true, false));
         // El aviso más largo
         var late = Shift(8 * H, (D, 270), (R, 45), (D, 230));
         Shot(dir, "tracker-descanso", Dashboard.TrackerSize, 1, g => Dashboard.DrawTracker(g, f, late.Status(), true, false));
-        Shot(dir, "overlay-descanso", Dashboard.OverlaySize, 2, g => Dashboard.DrawOverlay(g, f, late.Status(), true, false));
+        Shot(dir, "overlay-descanso", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, true, f, late.Status(), true, false));
+        var over = Shift(8 * H, (D, 285)).Status();
+        t = Shift(6 * H, (W, 30), (D, 240), (R, 40 * H), (D, 270), (R, 45), (D, 100));
+        Shot(dir, "tracker-compensar", Dashboard.TrackerSize, 1, g => Dashboard.DrawTracker(g, f, t.Status(), true, false));
+        Shot(dir, "overlay-pasado", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, true, f, over, true, false));
         Shot(dir, "tracker-sin-juego", Dashboard.TrackerSize, 1, g => Dashboard.DrawTracker(g, null, new Tachograph().Status(), true, false));
-        Shot(dir, "overlay-sin-juego", Dashboard.OverlaySize, 2, g => Dashboard.DrawOverlay(g, null, new Tachograph().Status(), true, false));
+        Shot(dir, "overlay-sin-juego", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, true, null, new Tachograph().Status(), true, false));
         Check(Directory.GetFiles(dir, "*.png").Length >= 6, "se dibujan las ventanas");
     }
 
@@ -355,6 +426,9 @@ public static class Tests
         Check(GetForegroundWindow() == front, "y no le quita el foco al juego");
         Check(!System.Windows.Forms.Application.OpenForms.OfType<TrackerForm>().Any(w => w.Visible), "el tracker se convierte en tacógrafo");
         Capture(shots, "win-overlay");
+        overlay.Press(TachoDevice.Key.Down);
+        Wait(100);
+        Check(GetForegroundWindow() == front, "las teclas tampoco le quitan el foco");
         tracker.ToggleOverlay();
         Check(!overlay.Visible, "Ctrl+F9 lo quita");
         tracker.ShowTracker();
@@ -379,9 +453,9 @@ public static class Tests
         image.Save(Path.Combine(dir, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
     }
 
-    private static void Shot(string dir, string name, System.Drawing.Size size, int scale, Action<System.Drawing.Graphics> draw)
+    private static void Shot(string dir, string name, System.Drawing.Size size, float scale, Action<System.Drawing.Graphics> draw)
     {
-        using var b = new System.Drawing.Bitmap(size.Width * scale, size.Height * scale);
+        using var b = new System.Drawing.Bitmap((int)(size.Width * scale), (int)(size.Height * scale));
         using (var g = System.Drawing.Graphics.FromImage(b))
         {
             g.Clear(Dashboard.Back);

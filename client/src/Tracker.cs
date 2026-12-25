@@ -74,8 +74,12 @@ namespace Ets2Economy
 
         private void Warn()
         {
-            int level = Status.Activity == Activity.Rest || Status.DriveLeft > 15 ? 0 : Status.DriveLeft > 0 ? 1 : 2;
-            if (level > _warned && _settings.TachoSound) SystemSounds.Exclamation.Play();
+            int level = TachoDevice.Level(Status);
+            if (level > _warned)
+            {
+                if (_settings.TachoSound) SystemSounds.Exclamation.Play();
+                _overlay?.ShowMain();
+            }
             _warned = level;
         }
 

@@ -5,7 +5,7 @@
     <TargetFramework>net48</TargetFramework>
     <AssemblyName>ETS2Economy</AssemblyName>
     <RootNamespace>Ets2Economy</RootNamespace>
-    <Version>0.8.0</Version>
+    <Version>0.10.0</Version>
     <Product>ETS2 Economy</Product>
     <LangVersion>10</LangVersion>
     <Nullable>enable</Nullable>

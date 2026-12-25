@@ -8,7 +8,7 @@ namespace Ets2Economy
 {
     /// <summary>
     /// Tacógrafo siempre visible encima del juego. Es una ventana normal de Windows que no quita el foco al juego: no se
-    /// mete en ETS2 ni en DirectX, que es lo que haría desconfiar a un antivirus.
+    /// mete en ETS2 ni en DirectX, que es lo que haría desconfiar a un antivirus. El aparato lo dibuja TachoDevice.
     /// </summary>
     public sealed class OverlayForm : Form
     {
@@ -17,7 +17,9 @@ namespace Ets2Economy
         private readonly Settings _settings;
         private readonly ContextMenuStrip _menu = new ContextMenuStrip();
         private readonly float _dpi;
-        private int _ticks;
+        private readonly ToolTip _tip = new ToolTip { ShowAlways = true };
+        private TachoDevice.Key _hover;
+        private int _ticks, _screen;
 
         [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int w, int h, uint flags);
 
@@ -63,6 +65,7 @@ namespace Ets2Economy
             foreach (int percent in new[] { 100, 90, 75, 60 })
                 Item(T.L("Opacidad ", "Opacity ") + percent + " %", Math.Abs(_settings.OverlayOpacity * 100 - percent) < 1, () => Opacity = _settings.OverlayOpacity = percent / 100.0);
             _menu.Items.Add(new ToolStripSeparator());
+            Item(T.L("Pantalla amarilla", "Yellow display"), _settings.OverlayLight, () => { _settings.OverlayLight = !_settings.OverlayLight; Invalidate(); });
             Item(T.L("Aviso sonoro", "Warning sound"), _settings.TachoSound, () => _settings.TachoSound = !_settings.TachoSound);
             _menu.Items.Add(new ToolStripSeparator());
             Item(T.L("Volver al tracker", "Back to the tracker"), false, _tracker.ShowTracker);
@@ -74,8 +77,8 @@ namespace Ets2Economy
         private void Rescale(double scale)
         {
             float f = Factor;
-            Size = new Size((int)(Dashboard.OverlaySize.Width * f), (int)(Dashboard.OverlaySize.Height * f));
-            using var path = Dashboard.Round(new RectangleF(0, 0, Width, Height), 12 * f);
+            Size = new Size((int)(TachoDevice.Size.Width * f), (int)(TachoDevice.Size.Height * f));
+            using var path = Dashboard.Round(new RectangleF(0, 0, Width, Height), 10 * f);
             var old = Region;
             Region = new Region(path);
             old?.Dispose();
@@ -94,19 +97,40 @@ namespace Ets2Economy
         {
             base.OnPaint(e);
             e.Graphics.ScaleTransform(Factor, Factor);
-            Dashboard.DrawOverlay(e.Graphics, _tracker.Frame, _tracker.Status, _tracker.HasProfile, _tracker.OtherProfile);
+            // Con un aviso activo, dos segundos de cifras y dos de texto
+            TachoDevice.Draw(e.Graphics, _screen, _settings.OverlayLight, _ticks / 8 % 2 == 0, _tracker.Frame, _tracker.Status, _tracker.HasProfile, _tracker.OtherProfile);
         }
 
-        private bool OnBackButton(Point client)
+        private TachoDevice.Key KeyAt(Point client) => TachoDevice.KeyAt(new PointF(client.X / Factor, client.Y / Factor));
+
+        /// <summary>Vuelve a la pantalla de tiempos, por ejemplo al saltar un aviso.</summary>
+        public void ShowMain() { _screen = 0; Invalidate(); }
+
+        public void Press(TachoDevice.Key key)
         {
-            var b = Dashboard.BackButton;
-            return new RectangleF(b.X * Factor, b.Y * Factor, b.Width * Factor, b.Height * Factor).Contains(client);
+            if (key == TachoDevice.Key.Back) _tracker.ShowTracker();
+            else if (key == TachoDevice.Key.Ok) ShowMain();
+            else if (key != TachoDevice.Key.None)
+            {
+                _screen = (_screen + (key == TachoDevice.Key.Down ? 1 : TachoDevice.Screens - 1)) % TachoDevice.Screens;
+                Invalidate();
+            }
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            var key = KeyAt(e.Location);
+            if (key == _hover) return;
+            _hover = key;
+            _tip.SetToolTip(this, key == TachoDevice.Key.Back ? T.L("Volver al tracker", "Back to the tracker") : key == TachoDevice.Key.Ok ? T.L("Pantalla principal", "Main screen")
+                : key == TachoDevice.Key.Up ? T.L("Pantalla anterior", "Previous screen") : key == TachoDevice.Key.Down ? T.L("Pantalla siguiente", "Next screen") : "");
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
-            if (e.Button == MouseButtons.Left && OnBackButton(e.Location)) _tracker.ShowTracker();
+            if (e.Button == MouseButtons.Left) Press(KeyAt(e.Location));
             if (e.Button == MouseButtons.Right) _menu.Show(Cursor.Position);
         }
 
@@ -119,7 +143,7 @@ namespace Ets2Economy
             if (m.Msg == NcHitTest && (int)m.Result == HitClient)
             {
                 int at = unchecked((int)m.LParam.ToInt64());
-                if (!OnBackButton(PointToClient(new Point((short)at, (short)(at >> 16))))) m.Result = new IntPtr(HitCaption);
+                if (KeyAt(PointToClient(new Point((short)at, (short)(at >> 16)))) == TachoDevice.Key.None) m.Result = new IntPtr(HitCaption);
             }
             if (m.Msg == ExitSizeMove)
             {
@@ -130,7 +154,7 @@ namespace Ets2Economy
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) _menu.Dispose();
+            if (disposing) { _menu.Dispose(); _tip.Dispose(); }
             base.Dispose(disposing);
         }
     }
