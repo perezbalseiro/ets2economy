@@ -27,6 +27,7 @@ $this->meta = [
             <strong><?= $this->e($this->name($c)) ?></strong>
             <span class="muted small"><?= $c['dlc_name'] ? $this->e($c['dlc_name']) : $this->te('city.base_map') ?></span>
             <span class="muted small"><?= $this->te('city.garages_short', ['n' => $this->num($c['garages']), 'max' => $this->num($c['garage_slots'])]) ?> · <?= $this->te('city.companies_short', ['n' => $this->num($c['companies'])]) ?></span>
+            <span class="muted small"><?= $this->te('city.garage_from', ['price' => $this->money($c['garage_price_cents'])]) ?></span>
             <span class="dot dot--<?= $c['garages'] ? 'taken' : 'free' ?>"></span>
           </a>
         </li>
