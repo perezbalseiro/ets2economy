@@ -58,6 +58,11 @@ try {
 http_response_code($status);
 if (is_string($body)) {
     header('Content-Type: ' . ($result[2] ?? 'text/plain; charset=utf-8'));
+    if (str_contains($headers['accept-encoding'] ?? '', 'gzip')) {
+        header('Content-Encoding: gzip');
+        header('Vary: Accept-Encoding');
+        $body = (string) gzencode($body, 6);
+    }
     echo $body;
 } else {
     header('Content-Type: application/json; charset=utf-8');

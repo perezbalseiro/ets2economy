@@ -6,3 +6,8 @@ web/config/config.php
 *.sii
 !web/tests/fixtures/*.sii.txt
 /web/public/uploads/
+/plugin/build/
+/web/public/downloads/
+/client/**/bin/
+/client/**/obj/
+/out/

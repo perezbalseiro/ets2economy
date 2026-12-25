@@ -1,0 +1,88 @@
+// Hace de juego: carga el plugin, registra sus funciones y simula un porte corto. Uso: host.exe <plugin.dll>
+#include <windows.h>
+#include <shlobj.h>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <string>
+#include "scssdk_telemetry.h"
+#include "eurotrucks2/scssdk_eut2.h"
+#include "eurotrucks2/scssdk_telemetry_eut2.h"
+
+static std::map<scs_event_t, scs_telemetry_event_callback_t> events;
+static std::map<std::string, std::pair<scs_telemetry_channel_callback_t, scs_context_t>> channels;
+
+SCSAPI_VOID logMsg(const scs_log_type_t, const scs_string_t m) { printf("log: %s\n", m); }
+SCSAPI_RESULT regEvent(const scs_event_t e, const scs_telemetry_event_callback_t c, const scs_context_t) { events[e] = c; return SCS_RESULT_ok; }
+SCSAPI_RESULT unregEvent(const scs_event_t) { return SCS_RESULT_ok; }
+SCSAPI_RESULT regChannel(const scs_string_t n, const scs_u32_t, const scs_value_type_t, const scs_u32_t, const scs_telemetry_channel_callback_t c, const scs_context_t x) { channels[n] = {c, x}; return SCS_RESULT_ok; }
+SCSAPI_RESULT unregChannel(const scs_string_t, const scs_u32_t, const scs_value_type_t) { return SCS_RESULT_ok; }
+
+static scs_named_value_t str(const char *n, const char *v) { scs_named_value_t r{}; r.name = n; r.index = SCS_U32_NIL; r.value.type = SCS_VALUE_TYPE_string; r.value.value_string.value = v; return r; }
+static scs_named_value_t num(const char *n, long long v) { scs_named_value_t r{}; r.name = n; r.index = SCS_U32_NIL; r.value.type = SCS_VALUE_TYPE_s64; r.value.value_s64.value = v; return r; }
+static scs_named_value_t flt(const char *n, float v) { scs_named_value_t r{}; r.name = n; r.index = SCS_U32_NIL; r.value.type = SCS_VALUE_TYPE_float; r.value.value_float.value = v; return r; }
+static void channel(const char *n, scs_value_t v) { auto &c = channels.at(n); c.first(n, SCS_U32_NIL, &v, c.second); }
+static void config(const char *id, const scs_named_value_t *a) { scs_telemetry_configuration_t c{id, a}; events[SCS_TELEMETRY_EVENT_configuration](SCS_TELEMETRY_EVENT_configuration, &c, nullptr); }
+static void gameplay(const char *id, const scs_named_value_t *a) { scs_telemetry_gameplay_event_t e{id, a}; events[SCS_TELEMETRY_EVENT_gameplay](SCS_TELEMETRY_EVENT_gameplay, &e, nullptr); }
+static void frame() { events[SCS_TELEMETRY_EVENT_frame_end](SCS_TELEMETRY_EVENT_frame_end, nullptr, nullptr); }
+
+// Registro del juego de mentira. Si la carpeta del juego ya existe no se toca: podría ser un PC con ETS2.
+static std::wstring logFile;
+static bool fakeLog()
+{
+    wchar_t docs[MAX_PATH];
+    if (SHGetFolderPathW(nullptr, CSIDL_PERSONAL | CSIDL_FLAG_CREATE, nullptr, 0, docs) != S_OK) return false;
+    const std::wstring dir = std::wstring(docs) + L"\\Euro Truck Simulator 2";
+    if (!CreateDirectoryW(dir.c_str(), nullptr)) return false;
+    logFile = dir + L"\\game.log.txt";
+    return true;
+}
+static void writeLog(const char *s) { FILE *f = _wfopen(logFile.c_str(), L"ab"); if (f) { fputs(s, f); fclose(f); } }
+
+int main(int argc, char **argv)
+{
+    HMODULE dll = argc > 1 ? LoadLibraryA(argv[1]) : nullptr;
+    if (!dll) { printf("no carga la DLL\n"); return 1; }
+    auto init = reinterpret_cast<scs_result_t (__stdcall *)(scs_u32_t, const scs_telemetry_init_params_t *)>(reinterpret_cast<void *>(GetProcAddress(dll, "scs_telemetry_init")));
+    auto shutdown = reinterpret_cast<void (__stdcall *)()>(reinterpret_cast<void *>(GetProcAddress(dll, "scs_telemetry_shutdown")));
+    if (!init || !shutdown) { printf("faltan funciones exportadas\n"); return 1; }
+
+    if (!fakeLog()) { printf("ya existe la carpeta Euro Truck Simulator 2 en Documentos\n"); return 1; }
+    writeLog("00:00:10.424 : Set profile finished: 'Mi perfil'\n00:00:10.459 : New profile selected: 'Mi perfil'\n");
+
+    scs_telemetry_init_params_v101_t p{};
+    p.common.game_name = "Euro Truck Simulator 2";
+    p.common.game_id = "ats";
+    p.common.log = logMsg;
+    p.register_for_event = regEvent; p.unregister_from_event = unregEvent;
+    p.register_for_channel = regChannel; p.unregister_from_channel = unregChannel;
+    if (init(SCS_TELEMETRY_VERSION_1_01, &p) != SCS_RESULT_unsupported) { printf("debe rechazar otros juegos\n"); return 1; }
+    p.common.game_id = SCS_GAME_ID_EUT2;
+    if (init(SCS_TELEMETRY_VERSION_1_01, &p) != SCS_RESULT_ok) { printf("init falla\n"); return 1; }
+
+    const scs_named_value_t end{};
+    scs_named_value_t truck[] = {str("brand", "Volvo"), str("name", "FH \"Globetrotter\""), str("id", "vehicle.volvo.fh_2024"), end};
+    config("truck", truck);
+    scs_value_t v{}; v.type = SCS_VALUE_TYPE_u32; v.value_u32.value = 5000; channel("game.time", v);
+    v = {}; v.type = SCS_VALUE_TYPE_float; v.value_float.value = 22.5f; channel("truck.speed", v);
+    v = {}; v.type = SCS_VALUE_TYPE_float; v.value_float.value = 1234.5f; channel("truck.odometer", v);
+    v = {}; v.type = SCS_VALUE_TYPE_dplacement; v.value_dplacement.position = {-45000.25, 10, 31000.5}; channel("truck.world.placement", v);
+    events[SCS_TELEMETRY_EVENT_started](SCS_TELEMETRY_EVENT_started, nullptr, nullptr);
+    scs_named_value_t job[] = {str("cargo.id", "apples"), str("cargo", "Manzanas de A Coru\xc3\xb1" "a"), str("source.city.id", "valencia"), str("destination.city.id", "madrid"), num("income", 1200), flt("cargo.mass", 18000), end};
+    config("job", job);
+    config("job", job); // el juego la repite: no debe duplicarse
+    frame(); frame();
+    writeLog("00:09:00.000 : New profile selected: 'ETS2 Economy'\n");
+    scs_named_value_t toll[] = {num("pay.amount", 12), end};
+    gameplay("player.tollgate.paid", toll);
+    scs_named_value_t none[] = {end};
+    config("job", none);
+    scs_named_value_t done[] = {num("revenue", 1150), flt("cargo.damage", 0.02f), flt("distance.km", 357), end};
+    gameplay("job.delivered", done);
+    shutdown();
+    FreeLibrary(dll);
+    DeleteFileW(logFile.c_str());
+    RemoveDirectoryW(logFile.substr(0, logFile.rfind(L'\\')).c_str());
+    printf("ok\n");
+    return 0;
+}

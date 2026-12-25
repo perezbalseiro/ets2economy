@@ -6,6 +6,7 @@ namespace Ets2Economy\Web;
 use Ets2Economy\Domain\Accounts;
 use Ets2Economy\Domain\Activity;
 use Ets2Economy\Domain\GameError;
+use Ets2Economy\Domain\GameLink;
 use Ets2Economy\Domain\Geo;
 use Ets2Economy\Domain\JobBoard;
 use Ets2Economy\Domain\Ledger;
@@ -541,7 +542,13 @@ final class App
         $q->execute([$this->player['user_id']]);
         $new = $_SESSION['new_token'] ?? null;
         unset($_SESSION['new_token']);
-        return $v->render('panel/client', ['tokens' => $q->fetchAll(), 'newToken' => $new]);
+        $exe = __DIR__ . '/../../public/downloads/ETS2Economy.exe';
+        return $v->render('panel/client', [
+            'tokens' => $q->fetchAll(), 'newToken' => $new,
+            'download' => is_file($exe) ? ['url' => '/downloads/ETS2Economy.exe?v=' . filemtime($exe), 'kb' => (int) ceil(filesize($exe) / 1024)] : null,
+            'home' => $this->city($this->player['residence_city']),
+            'link' => (new GameLink($this->db()))->status((int) $this->player['id']),
+        ]);
     }
 
     private function pagePanelDlc(View $v): string

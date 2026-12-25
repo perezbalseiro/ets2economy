@@ -1,0 +1,299 @@
+// Plugin de telemetría de ETS2 Economy.
+//
+// El juego lo carga desde bin\win_x64\plugins. Solo lee datos del SDK oficial de SCS y los apunta como líneas JSON en
+// %LOCALAPPDATA%\ETS2Economy\telemetry\<fecha>-<pid>.jsonl. No usa la red: el cliente de escritorio las envía a la web.
+// Al ir a fichero no se pierde ninguna entrega aunque el cliente esté cerrado o no haya conexión.
+#ifndef WINVER
+#define WINVER 0x0601
+#define _WIN32_WINNT 0x0601
+#endif
+#include <windows.h>
+#include <shlobj.h>
+#include <share.h>
+#include <cstdio>
+#include <cmath>
+#include <ctime>
+#include <string>
+
+#include "scssdk_telemetry.h"
+#include "eurotrucks2/scssdk_eut2.h"
+#include "eurotrucks2/scssdk_telemetry_eut2.h"
+
+namespace {
+
+const ULONGLONG SAMPLE_MS = 5000;
+
+struct State {
+    scs_u32_t gameTime = 0;
+    float speed = 0, odometer = 0, fuel = 0, cargoDamage = 0;
+    double x = 0, z = 0;
+    bool paused = true;
+    std::string truck, truckId, jobKey, cargo, from, to;
+};
+
+State st;
+FILE *out = nullptr;
+ULONGLONG lastSample = 0;
+scs_log_t gameLog = nullptr;
+
+void log(const char *msg)
+{
+    if (gameLog) gameLog(SCS_LOG_TYPE_message, msg);
+}
+
+std::string quote(const char *s)
+{
+    std::string r = "\"";
+    for (; s && *s; ++s) {
+        const unsigned char c = static_cast<unsigned char>(*s);
+        if (c == '"' || c == '\\') { r += '\\'; r += *s; }
+        else if (c < 0x20) { char b[8]; snprintf(b, sizeof b, "\\u%04x", c); r += b; }
+        else r += *s;
+    }
+    return r + "\"";
+}
+
+std::string number(double v)
+{
+    if (!std::isfinite(v)) return "0";
+    char b[40];
+    snprintf(b, sizeof b, "%.3f", v);
+    // el separador decimal depende del idioma del proceso; JSON exige punto
+    for (char *p = b; *p; ++p) if (*p == ',') *p = '.';
+    return b;
+}
+
+/** Valor del SDK como JSON; vacío si el tipo no interesa (vectores, posiciones). */
+std::string json(const scs_value_t &v)
+{
+    switch (v.type) {
+        case SCS_VALUE_TYPE_bool: return v.value_bool.value ? "true" : "false";
+        case SCS_VALUE_TYPE_s32: return std::to_string(v.value_s32.value);
+        case SCS_VALUE_TYPE_u32: return std::to_string(v.value_u32.value);
+        case SCS_VALUE_TYPE_u64: return std::to_string(v.value_u64.value);
+        case SCS_VALUE_TYPE_s64: return std::to_string(v.value_s64.value);
+        case SCS_VALUE_TYPE_float: return number(v.value_float.value);
+        case SCS_VALUE_TYPE_double: return number(v.value_double.value);
+        case SCS_VALUE_TYPE_string: return quote(v.value_string.value);
+        default: return "";
+    }
+}
+
+/** Todos los atributos simples de un evento o configuración: {"cargo.id":"...", ...} */
+std::string object(const scs_named_value_t *a)
+{
+    std::string r = "{";
+    for (; a && a->name; ++a) {
+        const std::string v = json(a->value);
+        if (v.empty()) continue;
+        if (r.size() > 1) r += ',';
+        r += quote(a->name) + ":" + v;
+    }
+    return r + "}";
+}
+
+const scs_named_value_t *find(const scs_named_value_t *a, const char *name)
+{
+    for (; a && a->name; ++a) if (strcmp(a->name, name) == 0) return a;
+    return nullptr;
+}
+
+std::string text(const scs_named_value_t *a, const char *name)
+{
+    const scs_named_value_t *v = find(a, name);
+    return v && v->value.type == SCS_VALUE_TYPE_string && v->value.value_string.value ? v->value.value_string.value : "";
+}
+
+std::wstring gameLogPath;
+long long gameLogPos = 0;
+std::string gameLogRest, profile;
+
+/**
+ * El SDK no dice con qué perfil se juega, pero el juego lo apunta en game.log.txt: "New profile selected: 'Nombre'".
+ * Lee lo añadido desde la última vez. Con el perfil en cada línea, el cliente envía solo los viajes del perfil de la web.
+ */
+void readProfile()
+{
+    FILE *f = gameLogPath.empty() ? nullptr : _wfsopen(gameLogPath.c_str(), L"rb", _SH_DENYNO);
+    if (!f) return;
+    _fseeki64(f, 0, SEEK_END);
+    if (_ftelli64(f) < gameLogPos) { gameLogPos = 0; gameLogRest.clear(); }
+    _fseeki64(f, gameLogPos, SEEK_SET);
+    char buf[16384];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof buf, f)) > 0) {
+        gameLogPos += static_cast<long long>(n);
+        gameLogRest.append(buf, n);
+        size_t end;
+        while ((end = gameLogRest.find('\n')) != std::string::npos) {
+            static const std::string KEY = " : New profile selected: '";
+            const std::string line = gameLogRest.substr(0, end);
+            gameLogRest.erase(0, end + 1);
+            const size_t a = line.find(KEY), b = line.rfind('\'');
+            if (a != std::string::npos && b >= a + KEY.size()) profile = line.substr(a + KEY.size(), b - a - KEY.size());
+        }
+    }
+    fclose(f);
+}
+
+void emit(const char *type, const std::string &data)
+{
+    if (!out) return;
+    readProfile();
+    fprintf(out, "{\"type\":\"%s\",\"game_time\":%u,\"profile\":%s,\"data\":%s}\n", type, st.gameTime, quote(profile.c_str()).c_str(), data.c_str());
+    fflush(out);
+}
+
+SCSAPI_VOID onGameplay(const scs_event_t, const void *const info, const scs_context_t)
+{
+    const auto *e = static_cast<const scs_telemetry_gameplay_event_t *>(info);
+    static const struct { const char *id, *type; } MAP[] = {
+        {SCS_TELEMETRY_GAMEPLAY_EVENT_job_delivered, "job_delivered"},
+        {SCS_TELEMETRY_GAMEPLAY_EVENT_job_cancelled, "job_cancelled"},
+        {SCS_TELEMETRY_GAMEPLAY_EVENT_player_fined, "fine"},
+        {SCS_TELEMETRY_GAMEPLAY_EVENT_player_tollgate_paid, "tollgate"},
+        {SCS_TELEMETRY_GAMEPLAY_EVENT_player_use_ferry, "ferry"},
+        {SCS_TELEMETRY_GAMEPLAY_EVENT_player_use_train, "train"},
+    };
+    for (const auto &m : MAP) {
+        if (strcmp(e->id, m.id) != 0) continue;
+        std::string data = object(e->attributes);
+        // el evento de entrega no dice qué carga era: se añade la del trabajo en curso
+        if (strncmp(m.type, "job_", 4) == 0) {
+            data.pop_back();
+            if (data.size() > 1) data += ',';
+            data += "\"cargo.id\":" + quote(st.cargo.c_str()) + ",\"source.city.id\":" + quote(st.from.c_str())
+                + ",\"destination.city.id\":" + quote(st.to.c_str()) + "}";
+        }
+        emit(m.type, data);
+    }
+}
+
+SCSAPI_VOID onConfiguration(const scs_event_t, const void *const info, const scs_context_t)
+{
+    const auto *c = static_cast<const scs_telemetry_configuration_t *>(info);
+    if (strcmp(c->id, SCS_TELEMETRY_CONFIG_truck) == 0) {
+        st.truckId = text(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_id);
+        st.truck = text(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_brand) + " " + text(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_name);
+        return;
+    }
+    if (strcmp(c->id, SCS_TELEMETRY_CONFIG_job) != 0) return;
+    const std::string cargo = text(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_cargo_id);
+    if (cargo.empty()) {
+        // Sin trabajo. No se borran carga ni ciudades: el evento de entrega puede llegar después de este.
+        st.jobKey.clear();
+        return;
+    }
+    st.cargo = cargo;
+    st.from = text(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_source_city_id);
+    st.to = text(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_destination_city_id);
+    // El juego repite esta configuración varias veces por trabajo (al enganchar, al cargar...): solo cuenta la primera.
+    const scs_named_value_t *income = find(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_income);
+    const scs_named_value_t *due = find(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_delivery_time);
+    const std::string key = cargo + "|" + st.from + "|" + st.to + "|" + (income ? json(income->value) : "") + "|" + (due ? json(due->value) : "");
+    if (key == st.jobKey) return;
+    st.jobKey = key;
+    emit("job_started", object(c->attributes));
+}
+
+SCSAPI_VOID onPause(const scs_event_t event, const void *const, const scs_context_t)
+{
+    st.paused = event == SCS_TELEMETRY_EVENT_paused;
+}
+
+SCSAPI_VOID onFrameEnd(const scs_event_t, const void *const, const scs_context_t)
+{
+    const ULONGLONG now = GetTickCount64();
+    if (st.gameTime == 0 || (lastSample && now - lastSample < SAMPLE_MS)) return;
+    lastSample = now;
+    std::string d = "{\"speed_kmh\":" + number(std::fabs(st.speed) * 3.6) + ",\"odometer_km\":" + number(st.odometer)
+        + ",\"fuel_l\":" + number(st.fuel) + ",\"cargo_damage\":" + number(st.cargoDamage)
+        + ",\"x\":" + number(st.x) + ",\"z\":" + number(st.z) + ",\"paused\":" + (st.paused ? "true" : "false")
+        + ",\"truck\":" + quote(st.truck.c_str()) + ",\"truck_id\":" + quote(st.truckId.c_str());
+    if (!st.jobKey.empty()) {
+        d += ",\"cargo\":" + quote(st.cargo.c_str()) + ",\"from\":" + quote(st.from.c_str()) + ",\"to\":" + quote(st.to.c_str());
+    }
+    emit("sample", d + "}");
+}
+
+SCSAPI_VOID storeFloat(const scs_string_t, const scs_u32_t, const scs_value_t *const v, const scs_context_t ctx)
+{
+    if (v && v->type == SCS_VALUE_TYPE_float) *static_cast<float *>(ctx) = v->value_float.value;
+}
+
+SCSAPI_VOID storeTime(const scs_string_t, const scs_u32_t, const scs_value_t *const v, const scs_context_t)
+{
+    if (v && v->type == SCS_VALUE_TYPE_u32) st.gameTime = v->value_u32.value;
+}
+
+SCSAPI_VOID storePlacement(const scs_string_t, const scs_u32_t, const scs_value_t *const v, const scs_context_t)
+{
+    if (v && v->type == SCS_VALUE_TYPE_dplacement) {
+        st.x = v->value_dplacement.position.x;
+        st.z = v->value_dplacement.position.z;
+    }
+}
+
+bool openOutput()
+{
+    wchar_t base[MAX_PATH];
+    const DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) return false;
+    std::wstring dir = std::wstring(base) + L"\\ETS2Economy";
+    CreateDirectoryW(dir.c_str(), nullptr);
+    dir += L"\\telemetry";
+    CreateDirectoryW(dir.c_str(), nullptr);
+    const std::wstring file = dir + L"\\" + std::to_wstring(static_cast<long long>(time(nullptr))) + L"-" + std::to_wstring(GetCurrentProcessId()) + L".jsonl";
+    out = _wfsopen(file.c_str(), L"ab", _SH_DENYWR);
+    return out != nullptr;
+}
+
+} // namespace
+
+SCSAPI_RESULT scs_telemetry_init(const scs_u32_t version, const scs_telemetry_init_params_t *const params)
+{
+    if (version != SCS_TELEMETRY_VERSION_1_01) return SCS_RESULT_unsupported;
+    const auto *p = static_cast<const scs_telemetry_init_params_v101_t *>(params);
+    if (strcmp(p->common.game_id, SCS_GAME_ID_EUT2) != 0) return SCS_RESULT_unsupported;
+    gameLog = p->common.log;
+    st = State();
+    lastSample = 0;
+    wchar_t docs[MAX_PATH];
+    gameLogPath = SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, docs) == S_OK ? std::wstring(docs) + L"\\Euro Truck Simulator 2\\game.log.txt" : L"";
+    gameLogPos = 0;
+    gameLogRest.clear();
+    profile.clear();
+    if (!openOutput()) {
+        log("[ETS2 Economy] no se pudo crear el fichero de telemetria");
+        gameLog = nullptr;
+        return SCS_RESULT_generic_error;
+    }
+    const bool ok = p->register_for_event(SCS_TELEMETRY_EVENT_frame_end, onFrameEnd, nullptr) == SCS_RESULT_ok
+        && p->register_for_event(SCS_TELEMETRY_EVENT_paused, onPause, nullptr) == SCS_RESULT_ok
+        && p->register_for_event(SCS_TELEMETRY_EVENT_started, onPause, nullptr) == SCS_RESULT_ok
+        && p->register_for_event(SCS_TELEMETRY_EVENT_configuration, onConfiguration, nullptr) == SCS_RESULT_ok
+        && p->register_for_event(SCS_TELEMETRY_EVENT_gameplay, onGameplay, nullptr) == SCS_RESULT_ok;
+    if (!ok) {
+        // si init falla, el juego quita los registros por su cuenta
+        fclose(out);
+        out = nullptr;
+        gameLog = nullptr;
+        return SCS_RESULT_generic_error;
+    }
+    const scs_u32_t none = SCS_TELEMETRY_CHANNEL_FLAG_none;
+    p->register_for_channel(SCS_TELEMETRY_CHANNEL_game_time, SCS_U32_NIL, SCS_VALUE_TYPE_u32, none, storeTime, nullptr);
+    p->register_for_channel(SCS_TELEMETRY_TRUCK_CHANNEL_world_placement, SCS_U32_NIL, SCS_VALUE_TYPE_dplacement, none, storePlacement, nullptr);
+    p->register_for_channel(SCS_TELEMETRY_TRUCK_CHANNEL_speed, SCS_U32_NIL, SCS_VALUE_TYPE_float, none, storeFloat, &st.speed);
+    p->register_for_channel(SCS_TELEMETRY_TRUCK_CHANNEL_odometer, SCS_U32_NIL, SCS_VALUE_TYPE_float, none, storeFloat, &st.odometer);
+    p->register_for_channel(SCS_TELEMETRY_TRUCK_CHANNEL_fuel, SCS_U32_NIL, SCS_VALUE_TYPE_float, none, storeFloat, &st.fuel);
+    p->register_for_channel(SCS_TELEMETRY_JOB_CHANNEL_cargo_damage, SCS_U32_NIL, SCS_VALUE_TYPE_float, none, storeFloat, &st.cargoDamage);
+    log("[ETS2 Economy] telemetria activa");
+    return SCS_RESULT_ok;
+}
+
+SCSAPI_VOID scs_telemetry_shutdown(void)
+{
+    if (out) fclose(out);
+    out = nullptr;
+    gameLog = nullptr;
+}

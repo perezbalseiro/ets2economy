@@ -31,8 +31,8 @@ final class Api
                 ['POST', '/api/v1/register'] => [201, $this->register($this->json($body))],
                 ['POST', '/api/v1/client-tokens'] => [201, $this->createClientToken($this->json($body))],
                 ['GET', '/api/v1/me'] => [200, $this->me($this->auth($headers))],
-                ['POST', '/api/v1/profile/info'] => [200, $this->syncInfo($this->auth($headers), $body)],
-                ['POST', '/api/v1/profile/save'] => $this->syncSave($this->auth($headers), $body),
+                ['POST', '/api/v1/profile/info'] => [200, $this->syncInfo($this->auth($headers), $this->inflate($headers, $body))],
+                ['POST', '/api/v1/profile/save'] => $this->syncSave($this->auth($headers), $this->inflate($headers, $body)),
                 ['POST', '/api/v1/admin/migrate'] => [200, $this->migrate($headers)],
                 ['POST', '/api/v1/telemetry'] => [202, $this->telemetry($this->auth($headers), $this->json($body))],
                 default => throw new HttpError(404, 'Ruta no encontrada'),
@@ -143,11 +143,19 @@ final class Api
     {
         $path = $this->db->prepare('SELECT game_profile_path FROM users WHERE id = ?');
         $path->execute([$player['user_id']]);
-        return ['player_id' => (int) $player['id'], 'current_city' => $player['current_city'],
+        $name = $this->db->prepare('SELECT display_name FROM users WHERE id = ?');
+        $name->execute([$player['user_id']]);
+        $city = $this->db->prepare('SELECT name FROM cities WHERE code = ?');
+        $city->execute([$player['residence_city']]);
+        return ['player_id' => (int) $player['id'], 'display_name' => $name->fetchColumn(), 'current_city' => $player['current_city'],
+            'residence_name' => $city->fetchColumn(),
             'game_profile_path' => $path->fetchColumn() ?: null, 'state' => $this->serverState($player)];
     }
 
-    /** info.sii: registra los DLC del jugador para limitar zonas. */
+    /**
+     * info.sii: registra los DLC del jugador para limitar zonas. Devuelve además la ficha para la partida que
+     * escribirá el cliente ("save_info"), con nombre propio y la fecha actual para que salga la primera en la lista.
+     */
     private function syncInfo(array $player, string $body): array
     {
         $doc = $this->parseSii($body);
@@ -164,7 +172,13 @@ final class Api
         foreach ($dlcs as $d) {
             $ins->execute([$player['id'], $d]);
         }
-        return ['dlcs' => $dlcs];
+        $state = $this->serverState($player);
+        foreach (['name' => '"ETS2 Economy"', 'file_time' => (string) time(), 'info_money_account' => (string) $state['money']] as $k => $v) {
+            if (isset($container['attributes'][$k])) {
+                $doc->set($container['id'], $k, $v);
+            }
+        }
+        return ['dlcs' => $dlcs, 'save_info' => $doc->toText()];
     }
 
     /**
@@ -177,7 +191,11 @@ final class Api
         $state = new SaveState($doc);
         try {
             $before = $state->summary();
-            $state->applyServerState($this->serverState($player));
+            $apply = $this->serverState($player);
+            $this->checkHeadquarters($doc, $before['hq_city'], $player['residence_city']);
+            // La sede no se escribe: el perfil ya se creó en esa ciudad y moverla dejaría el garaje en otra.
+            unset($apply['hq_city']);
+            $state->applyServerState($apply);
         } catch (\RuntimeException $e) {
             throw new HttpError(422, $e->getMessage());
         }
@@ -192,6 +210,18 @@ final class Api
         return [200, $text, 'text/plain; charset=utf-8'];
     }
 
+    /**
+     * El perfil del juego tiene que tener su sede en la residencia del jugador. También evita aplicar por error la
+     * economía de la web a otra partida. Si el guardado no conoce la ciudad (DLC sin instalar) no se comprueba.
+     */
+    private function checkHeadquarters(SiiDocument $doc, string $hq, string $residence): void
+    {
+        if ($hq !== $residence && $doc->byId('garage.' . $residence) !== null) {
+            throw new HttpError(422, "La sede de este perfil es {$hq}, pero tu residencia en la web es {$residence}. "
+                . 'Borra ese perfil en el juego, vuelve a conectar el programa y elige esa ciudad como sede.', ['code' => 'hq_mismatch']);
+        }
+    }
+
     private const EVENT_TYPES = ['sample', 'job_started', 'job_delivered', 'job_cancelled', 'refuel', 'fine', 'tollgate', 'ferry', 'train'];
 
     private function telemetry(array $player, array $in): array
@@ -200,14 +230,35 @@ final class Api
         if (!is_array($events) || count($events) > 500) {
             throw new HttpError(422, 'Se espera {"events": [...]} con un máximo de 500');
         }
-        $ins = $this->db->prepare('INSERT INTO telemetry_events (player_id, event_type, game_time_min, payload) VALUES (?, ?, ?, ?)');
+        // Se comprueba el lote entero antes de guardar nada
+        foreach ($events as $i => $e) {
+            if (!is_array($e) || !in_array($e['type'] ?? null, self::EVENT_TYPES, true)
+                || !is_int($e['game_time'] ?? null) || $e['game_time'] < 0 || $e['game_time'] > 0xFFFFFFFF
+                || !is_array($e['data'] ?? []) || strlen((string) json_encode($e['data'] ?? [])) > 4000
+                || (isset($e['uid']) && !(is_string($e['uid']) && preg_match('/^[\w.:-]{1,60}$/', $e['uid'])))) {
+                throw new HttpError(422, "Evento {$i} no válido");
+            }
+        }
+        // "ON DUPLICATE KEY" sin cambios: un reintento con el mismo uid no crea otra fila
+        $ins = $this->db->prepare(
+            'INSERT INTO telemetry_events (player_id, event_type, game_time_min, payload, client_uid) VALUES (?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE client_uid = VALUES(client_uid)'
+        );
+        $sample = null;
         $n = 0;
         foreach ($events as $e) {
-            if (!is_array($e) || !in_array($e['type'] ?? null, self::EVENT_TYPES, true) || !is_int($e['game_time'] ?? null)) {
-                throw new HttpError(422, "Evento {$n} no válido");
+            if ($e['type'] === 'sample') {
+                $sample = $e;
+            } else {
+                $ins->execute([$player['id'], $e['type'], $e['game_time'], json_encode((object) ($e['data'] ?? [])), $e['uid'] ?? null]);
             }
-            $ins->execute([$player['id'], $e['type'], $e['game_time'], json_encode($e['data'] ?? new \stdClass())]);
             $n++;
+        }
+        if ($sample !== null) {
+            $this->db->prepare(
+                'INSERT INTO player_live (player_id, game_time_min, payload) VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE game_time_min = VALUES(game_time_min), payload = VALUES(payload), updated_at = NOW()'
+            )->execute([$player['id'], $sample['game_time'], json_encode((object) ($sample['data'] ?? []))]);
         }
         return ['accepted' => $n];
     }
@@ -222,6 +273,19 @@ final class Api
         }
         $applied = (new \Ets2Economy\Migrator($this->db, __DIR__ . '/../../migrations'))->migrate();
         return ['applied' => $applied];
+    }
+
+    /** El cliente comprime los guardados (en texto pasan de 10 MB) para no chocar con el límite de subida del hosting. */
+    private function inflate(array $headers, string $body): string
+    {
+        if (strtolower($headers['content-encoding'] ?? '') !== 'gzip') {
+            return $body;
+        }
+        $data = @gzdecode($body, (int) $this->cfg['max_save_bytes'] + 1);
+        if ($data === false) {
+            throw new HttpError(422, 'Fichero comprimido no válido o demasiado grande');
+        }
+        return $data;
     }
 
     private function parseSii(string $body): SiiDocument
