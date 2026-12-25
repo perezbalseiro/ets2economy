@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <map>
 #include <string>
 #include "scssdk_input.h"
@@ -51,7 +52,7 @@ static bool fakeLog(const char *home)
 static void writeLog(const char *s) { FILE *f = _wfopen(logFile.c_str(), L"ab"); if (f) { fputs(s, f); fclose(f); } }
 
 /** Lo que lee el tracker del cliente. */
-static bool liveOk()
+static bool liveOk(LONG seq, std::initializer_list<const char *> expected)
 {
     HANDLE m = OpenFileMappingW(FILE_MAP_READ, FALSE, L"Local\\ETS2EconomyLive");
     const char *p = m ? static_cast<const char *>(MapViewOfFile(m, FILE_MAP_READ, 0, 0, 0)) : nullptr;
@@ -59,10 +60,10 @@ static bool liveOk()
     const LONG *head = reinterpret_cast<const LONG *>(p);
     const std::string json(p + 8, static_cast<size_t>(head[1]));
     printf("tracker: %s\n", json.c_str());
-    const bool ok = head[0] == 2;
+    const bool ok = head[0] == seq;
     UnmapViewOfFile(p);
     CloseHandle(m);
-    for (const char *s : {"\"game_time\":5000", "\"paused\":false", "\"speed_kmh\":81.000", "\"nav_km\":357.000", "\"engine\":true", "\"destination.city.id\":\"madrid\""})
+    for (const char *s : expected)
         if (json.find(s) == std::string::npos) return false;
     return ok;
 }
@@ -111,7 +112,7 @@ int main(int argc, char **argv)
     v = {}; v.type = SCS_VALUE_TYPE_float; v.value_float.value = 357000; channel("truck.navigation.distance", v);
     v = {}; v.type = SCS_VALUE_TYPE_bool; v.value_bool.value = 1; channel("truck.engine.enabled", v);
     frame(); frame();
-    if (!liveOk()) { printf("la memoria compartida no tiene lo esperado\n"); return 1; }
+    if (!liveOk(2, {"\"game_time\":5000", "\"paused\":false", "\"speed_kmh\":81.000", "\"nav_km\":357.000", "\"engine\":true", "\"destination.city.id\":\"madrid\"", "\"deliveries\":0"})) { printf("la memoria compartida no tiene lo esperado\n"); return 1; }
     // Con un trabajo en marcha guarda, pero no carga
     if (!inputFrame().empty() || !ask(L"Local\\ETS2EconomySave") || !ask(L"Local\\ETS2EconomyLoad")) { printf("mandos: sin peticiones no debe pulsar\n"); return 1; }
     frame();
@@ -123,6 +124,9 @@ int main(int argc, char **argv)
     config("job", none);
     scs_named_value_t done[] = {num("revenue", 1150), flt("cargo.damage", 0.02f), flt("distance.km", 357), end};
     gameplay("job.delivered", done);
+    Sleep(150);
+    frame();
+    if (!liveOk(4, {"\"deliveries\":1", "\"ended\":1", "\"distance.km\":357.000", "\"job\":null"})) { printf("la entrega no llega al tracker\n"); return 1; }
     ask(L"Local\\ETS2EconomyLoad");
     frame();
     if (inputFrame() != "1+" || inputFrame() != "1-" || !inputFrame().empty()) { printf("mandos: carga rapida\n"); return 1; }

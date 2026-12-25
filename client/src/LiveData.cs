@@ -15,6 +15,13 @@ namespace Ets2Economy
         public long Due;
     }
 
+    /// <summary>Última entrega de la sesión.</summary>
+    public sealed class LiveDelivery
+    {
+        public string To = "";
+        public double Km, Damage;
+    }
+
     /// <summary>Estado del juego en un instante, tal como lo deja el plugin en la memoria compartida.</summary>
     public sealed class LiveFrame
     {
@@ -23,6 +30,11 @@ namespace Ets2Economy
         public bool Paused, Parking, Engine, FuelWarning;
         public double Scale, Speed, Limit, Cruise, Rpm, RpmLimit, Odometer, Fuel, FuelCapacity, FuelRange, NavKm, NavMin, TruckDamage, CargoDamage;
         public LiveJob? Job;
+        /// <summary>Entregas desde que se abrió el juego.</summary>
+        public int Deliveries;
+        /// <summary>Trabajos terminados, entregados o cancelados, desde que se abrió el juego.</summary>
+        public int Ended;
+        public LiveDelivery? Delivery;
 
         public static LiveFrame Parse(byte[] json)
         {
@@ -35,7 +47,7 @@ namespace Ets2Economy
                 Scale = Number(d, "scale"), Speed = Number(d, "speed_kmh"), Limit = Number(d, "limit_kmh"), Cruise = Number(d, "cruise_kmh"),
                 Rpm = Number(d, "rpm"), RpmLimit = Number(d, "rpm_limit"), Odometer = Number(d, "odometer_km"),
                 Fuel = Number(d, "fuel_l"), FuelCapacity = Number(d, "fuel_capacity_l"), FuelRange = Number(d, "fuel_range_km"),
-                NavKm = Number(d, "nav_km"), NavMin = Number(d, "nav_min"), TruckDamage = Number(d, "truck_damage"), CargoDamage = Number(d, "cargo_damage"),
+                NavKm = Number(d, "nav_km"), NavMin = Number(d, "nav_min"), TruckDamage = Number(d, "truck_damage"), CargoDamage = Number(d, "cargo_damage"), Deliveries = (int)Number(d, "deliveries"), Ended = (int)Number(d, "ended"),
             };
             if (d.TryGetValue("job", out var o) && o is Dictionary<string, object> j)
             {
@@ -45,6 +57,10 @@ namespace Ets2Economy
                     To = Text(j, "destination.city"), ToCompany = Text(j, "destination.company"),
                     MassKg = Number(j, "cargo.mass"), PlannedKm = Number(j, "planned_distance.km"), Income = Number(j, "income"), Due = (long)Number(j, "delivery.time"),
                 };
+            }
+            if (d.TryGetValue("delivery", out o) && o is Dictionary<string, object> e)
+            {
+                f.Delivery = new LiveDelivery { Km = Number(e, "distance.km"), Damage = Number(e, "cargo.damage") };
             }
             return f;
         }
