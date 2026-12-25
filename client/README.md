@@ -3,7 +3,7 @@
 Un único `ETS2Economy.exe` (.NET Framework 4.8, que ya viene con Windows) con el plugin dentro. La lógica económica está en el servidor.
 
 1. **Cuenta**: el jugador pega un token creado en Configuración > API - Tracker. Se guarda cifrado con su cuenta de Windows (DPAPI). Al conectar envía los DLC instalados (`dlc_*.scs` de la carpeta del juego).
-2. **De la web al juego**: la primera vez que conecta crea en `profiles` un perfil «ETS2 Economy», marcado con `ets2economy.txt`, y solo escribe en ese. Sube `info.sii` y `game.sii` de su partida más reciente y escribe la respuesta como partida nueva. Si el jugador guarda encima de la nuestra, la siguiente va a otra carpeta.
+2. **De la web al juego**: «Jugar» abre ETS2 por Steam con `-homedir %LOCALAPPDATA%\ETS2Economy\game`, donde el programa crea un perfil «ETS2 Economy» con los ajustes gráficos del jugador. En Documentos solo lee: los perfiles normales quedan aparte y la protección contra ransomware de Windows no interviene. Sube `info.sii` y `game.sii` de su partida más reciente y escribe la respuesta como partida nueva. Si el jugador guarda encima de la nuestra, la siguiente va a otra carpeta.
 3. **Del juego a la web**: instala el [plugin](../plugin) y envía cada 5 s lo jugado con ese perfil, que el plugin apunta en `%LOCALAPPDATA%\ETS2Economy\telemetry`. Sin conexión, lo pendiente se envía después.
 
 ## Límites de esta versión

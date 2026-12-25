@@ -555,6 +555,6 @@ return [
     'dlc.manual_help' => 'Al conectar el tracker se detectan solos y dejan de marcarse a mano. El mapa base está incluido siempre.',
     'settings.game_path_t' => 'Carpeta del perfil de ETS2',
     'settings.game_path' => 'Ruta de la carpeta de perfiles en tu PC',
-    'settings.game_path_help' => 'Normalmente es Documentos\\Euro Truck Simulator 2\\profiles. El tracker la usa para leer y escribir tu partida.',
+    'settings.game_path_help' => 'Normalmente es Documentos\\Euro Truck Simulator 2\\profiles. El tracker solo la lee, para copiar tus ajustes gráficos al perfil de la web.',
     'err.game_path' => 'La ruta no es válida. Escribe la ruta completa de la carpeta, sin los caracteres < > " | ? *.',
 ];

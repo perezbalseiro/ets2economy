@@ -74,7 +74,7 @@ jobs:
       - name: Cargar el plugin y simular un porte
         shell: pwsh
         run: |
-          .\host.exe ets2economy.dll
+          .\host.exe ets2economy.dll -homedir "$env:RUNNER_TEMP\casa"
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $lines = Get-Content "$env:LOCALAPPDATA\ETS2Economy\telemetry\*.jsonl" -Encoding utf8
           $lines

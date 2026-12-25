@@ -56,10 +56,8 @@ public static class Tests
 
     private static void Profiles(string root)
     {
-        bool threw = false;
-        try { GameProfiles.Ensure(root, 7, "X", out _); } catch (DirectoryNotFoundException) { threw = true; }
-        Check(threw && !Directory.Exists(root), "perfil: sin carpeta del juego no crea nada");
-
+        bool threw;
+        string home = root + "-web";
         string mine = Path.Combine(root, "profiles", Hex("Camión Ñ")), cloud = Path.Combine(root, "steam_profiles", Hex("Nube"));
         string same = Path.Combine(root, "profiles", Hex("ETS2 Economy"));
         foreach (string d in new[] { mine, cloud, same })
@@ -69,15 +67,26 @@ public static class Tests
         }
         string before = Snapshot(mine) + Snapshot(cloud) + Snapshot(same);
 
-        var profile = GameProfiles.Ensure(root, 7, "José \"T\"", out bool created);
-        Check(created && profile.Name == "ETS2 Economy 2" && Path.GetFileName(profile.Folder) == Hex("ETS2 Economy 2"), "perfil: crea uno propio aunque el nombre esté ocupado");
+        File.WriteAllText(Path.Combine(root, "config.cfg"), "gráficos");
+        before += Snapshot(root);
+
+        var profile = GameProfiles.Ensure(home, root, 7, "José \"T\"", out bool created);
+        Check(created && profile.Folder == Path.Combine(home, "Euro Truck Simulator 2", "profiles", Hex("ETS2 Economy")), "perfil: crea uno propio fuera de la carpeta del jugador");
         string sii = File.ReadAllText(Path.Combine(profile.Folder, "profile.sii"));
-        Check(sii.Contains(" profile_name: \"ETS2 Economy 2\"\n") && sii.Contains(" company_name: \"Jos\\xc3\\xa9 \\\"T\\\"\"\n"), "perfil: contenido y escapes");
-        Check(GameProfiles.Ensure(root, 7, "X", out created).Folder == profile.Folder && !created, "perfil: la segunda vez usa el mismo");
-        Directory.CreateDirectory(Path.Combine(root, "profiles", Hex("ETS2 Economy 3")));
-        Check(GameProfiles.Ensure(root, 8, "Y", out created).Folder != profile.Folder && created, "perfil: otra cuenta, otro perfil");
-        Check(GameProfiles.Ensure(root, 8, "Y", out _).Name == "ETS2 Economy 3", "perfil: aprovecha una carpeta vacía a medias");
-        Check(GameProfiles.IsWriteBlocked(root, new FileNotFoundException()) && !GameProfiles.IsWriteBlocked(root + "-no", new FileNotFoundException()), "perfil: reconoce el bloqueo de Windows");
+        Check(sii.Contains(" profile_name: \"ETS2 Economy\"\n") && sii.Contains(" company_name: \"Jos\\xc3\\xa9 \\\"T\\\"\"\n"), "perfil: contenido y escapes");
+        Check(File.ReadAllText(Path.Combine(home, "Euro Truck Simulator 2", "config.cfg")) == "gráficos" && File.Exists(Path.Combine(home, "ets2economy.txt")), "perfil: copia los ajustes y deja la marca del plugin");
+        Check(GameProfiles.Ensure(home, root, 7, "X", out created).Folder == profile.Folder && !created, "perfil: la segunda vez usa el mismo");
+        Check(GameProfiles.Ensure(home, root, 8, "Y", out created).Name == "ETS2 Economy 2" && created, "perfil: otra cuenta, otro perfil");
+        Check(GameProfiles.Ensure(home + "2", root + "-no", 7, "X", out created).Name == "ETS2 Economy" && created, "perfil: funciona sin haber abierto nunca el juego");
+
+        string old = Path.Combine(root + "-old", "profiles", Hex("ETS2 Economy"));
+        MakeSave(old, "1", "de la 0.1", DateTime.UtcNow);
+        File.WriteAllText(Path.Combine(old, "ets2economy.txt"), "7");
+        File.WriteAllText(Path.Combine(old, "profile.sii"), "antiguo");
+        string oldBefore = Snapshot(old);
+        var moved = GameProfiles.Ensure(home + "3", root + "-old", 7, "X", out created);
+        Check(!created && File.ReadAllText(Path.Combine(moved.Folder, "save", "1", "game.sii")) == "de la 0.1" && Snapshot(old) == oldBefore, "perfil: copia el que la versión 0.1 creó en Documentos");
+        Check(GameInstall.LaunchArguments(@"C:\x") == "-applaunch 227300 -homedir \"C:\\x\"", "juego: argumentos de Steam");
         Check(GameProfiles.NormalizeRoot(Path.Combine(root, "profiles") + Path.DirectorySeparatorChar) == root, "perfiles: acepta la carpeta profiles");
         Check(GameProfiles.LatestSave(profile) == null, "partida: perfil sin partidas");
         string p = profile.Folder;
@@ -99,7 +108,7 @@ public static class Tests
         threw = false;
         try { GameProfiles.WriteWebSave(new GameProfile(mine, "Camión Ñ"), auto, game, info); } catch (InvalidOperationException) { threw = true; }
         Check(threw, "partida web: se niega a escribir en un perfil que no es nuestro");
-        Check(before == Snapshot(mine) + Snapshot(cloud) + Snapshot(same), "perfiles del jugador: idénticos byte a byte");
+        Check(before == Snapshot(mine) + Snapshot(cloud) + Snapshot(same) + Snapshot(root), "perfiles del jugador: idénticos byte a byte");
     }
 
     private static void Telemetry(string dir)
@@ -164,7 +173,7 @@ public static class Tests
         var state = (Dictionary<string, object>)api.Me()["state"];
         string e2e = Path.Combine(tmp, "e2e");
         Directory.CreateDirectory(e2e);
-        var profile = GameProfiles.Ensure(e2e, 1, "Prueba", out _);
+        var profile = GameProfiles.Ensure(e2e, tmp, 1, "Prueba", out _);
         var dlcs = api.SendDlcs(new[] { "dlc_balkan_e.scs", "dlc_balkan_w.scs", "dlc_iberia.scs", "dlc_polar.scs", "dlc_krone.scs", "dlc_flags_es.scs" });
         Check(Convert.ToInt32(dlcs["maps"]) == 4 && Convert.ToInt32(dlcs["other"]) == 1, "completo: DLC reconocidos por la web");
         string game = File.ReadAllText(Environment.GetEnvironmentVariable("ETS2E_TEST_SAVE"));

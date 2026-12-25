@@ -10,7 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Tests.cs" />
-    <Compile Include="../src/WebApi.cs;../src/GameProfiles.cs;../src/Telemetry.cs;../src/GameInstall.cs;../src/Settings.cs" />
+    <Compile Include="../src/WebApi.cs;../src/GameProfiles.cs;../src/Telemetry.cs;../src/GameInstall.cs;../src/Settings.cs;../src/Texts.cs" />
     <EmbeddedResource Include="../../plugin/build/ets2economy.dll" LogicalName="plugin.dll" />
     <Reference Include="System.Security" />
     <Reference Include="System.Web.Extensions" />

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Text;
@@ -20,9 +19,9 @@ namespace Ets2Economy
         private readonly Timer _timer = new Timer { Interval = 5000 };
         private readonly TextBox _token = new TextBox { UseSystemPasswordChar = true };
         private readonly Label _account = Status(), _dlc = Status(), _save = Status(), _plugin = Status(), _live = Status();
-        private readonly Button _connect, _sync, _install, _security;
+        private readonly Button _connect, _play, _sync, _install;
         private WebApi? _api;
-        private string _homeCity = "", _name = "";
+        private string _homeCity = "", _name = "", _userRoot = GameProfiles.UserRoot;
         private int _playerId;
         private bool _pumping;
 
@@ -42,16 +41,14 @@ namespace Ets2Economy
             _connect = MakeButton(T.L("Conectar", "Connect"), async () => await Connect());
             _sync = MakeButton(T.L("Traer mi estado de la web", "Get my web status"), async () => await Sync());
             _install = MakeButton(T.L("Instalar el plugin", "Install the plugin"), async () => await InstallPlugin());
-            _security = MakeButton(T.L("Abrir Seguridad de Windows", "Open Windows Security"), () => Process.Start("windowsdefender:"));
-            _security.Visible = false;
-            var folder = MakeButton(T.L("Carpeta…", "Folder…"), ChooseRoot);
+            _play = MakeButton(T.L("Jugar", "Play"), Play);
             var stack = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14, 12, 14, 8), AutoScroll = true };
             stack.Controls.Add(Card(T.L("1. Tu cuenta", "1. Your account"),
                 T.L("Crea un token en la web, en Configuración › API - Tracker, y pégalo aquí.", "Create a token on the website, under Settings › API - Tracker, and paste it here."), Row(_token, 380, _connect), _account, _dlc));
             stack.Controls.Add(Card(T.L("2. De la web al juego", "2. From the website to the game"),
-                T.L("Al conectar se crea un perfil de ETS2 solo para la web. Ahí se prepara la partida con tu dinero y tus carnets. Tus otros perfiles no se tocan.",
-                    "Connecting creates an ETS2 profile just for the website. Your money and licences go into a save there. Your other profiles are not touched."),
-                Row(_sync, folder), _save, _security));
+                T.L("«Jugar» abre ETS2 con un perfil solo para la web, guardado aparte de los tuyos. Ahí se prepara la partida con tu dinero y tus carnets.",
+                    "“Play” opens ETS2 with a profile just for the website, kept apart from yours. Your money and licences go into a save there."),
+                Row(_play, _sync), _save));
             var licenses = new LinkLabel { Text = T.L("Licencias", "Licences"), AutoSize = true, LinkColor = Muted, Margin = new Padding(6, 0, 0, 0) };
             licenses.LinkClicked += (_, _) => MessageBox.Show(this, Encoding.UTF8.GetString(GameInstall.Resource("sdk_license.txt")), "SCS SDK");
             stack.Controls.Add(Card(T.L("3. Del juego a la web", "3. From the game to the website"),
@@ -91,10 +88,7 @@ namespace Ets2Economy
                 _name = Convert.ToString(me["display_name"]);
                 _playerId = Convert.ToInt32(me["player_id"]);
                 _settings.SetToken(token);
-                if (_settings.Root == "" && me["game_profile_path"] is string p && Directory.Exists(GameProfiles.NormalizeRoot(p)))
-                {
-                    _settings.Root = GameProfiles.NormalizeRoot(p);
-                }
+                _userRoot = me["game_profile_path"] is string p && Directory.Exists(GameProfiles.NormalizeRoot(p)) ? GameProfiles.NormalizeRoot(p) : GameProfiles.UserRoot;
                 _settings.Save();
                 Set(_account, T.L($"Conectado como {me["display_name"]}. Saldo {state["money"]:N0} v€, residencia en {_homeCity}.",
                     $"Connected as {me["display_name"]}. Balance v€{state["money"]:N0}, home in {_homeCity}."), Good);
@@ -126,45 +120,45 @@ namespace Ets2Economy
 
         // --- 2. De la web al juego
 
-        private string Root => _settings.Root != "" ? _settings.Root : GameProfiles.DefaultRoot;
-
         /// <summary>La primera vez crea el perfil de la web; después lo encuentra por su marca.</summary>
         private void PrepareProfile()
         {
             _profile = null;
             _telemetry = null;
-            _security.Visible = false;
             if (_api != null)
             {
-                try
+                if (GameInstall.IsRunning() && !Directory.Exists(GameProfiles.Home))
                 {
-                    _profile = GameProfiles.Ensure(Root, _playerId, _name, out _);
-                    _telemetry = new TelemetryReader(TelemetryReader.DefaultDir, _profile.Name);
-                }
-                catch (DirectoryNotFoundException)
-                {
-                    _sync.Enabled = false;
-                    Set(_save, T.L("No encuentro la carpeta «Euro Truck Simulator 2» de Documentos. Abre ETS2 una vez o elígela con «Carpeta…».",
-                        "The “Euro Truck Simulator 2” folder in Documents was not found. Open ETS2 once or pick it with “Folder…”."), Bad);
+                    // El perfil de la versión 0.1 se copia de Documentos: no puede estar a medio guardar
+                    _play.Enabled = _sync.Enabled = false;
+                    Set(_save, T.L("Cierra ETS2 y vuelve a pulsar «Conectar».", "Close ETS2 and press “Connect” again."), Bad);
                     return;
                 }
-                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { _sync.Enabled = false; SaveFailed(e); return; }
+                try
+                {
+                    _profile = GameProfiles.Ensure(GameProfiles.Home, _userRoot, _playerId, _name, out _);
+                    _telemetry = new TelemetryReader(TelemetryReader.DefaultDir, _profile.Name);
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    _play.Enabled = _sync.Enabled = false;
+                    Set(_save, Explain(e), Bad);
+                    return;
+                }
             }
             RefreshSave();
         }
 
-        private void SaveFailed(Exception e)
+        private void Play()
         {
-            bool blocked = GameProfiles.IsWriteBlocked(Root, e);
-            _security.Visible = blocked;
-            Set(_save, !blocked ? Explain(e) : T.L(
-                "Windows no deja que este programa escriba en Documentos. En Protección antivirus y contra amenazas > Administrar la protección contra ransomware > Permitir que una aplicación acceda, añade ETS2Economy.exe y vuelve a pulsar Conectar. No hace falta desactivar el antivirus.",
-                "Windows is not letting this program write to Documents. Under Virus & threat protection > Manage ransomware protection > Allow an app through, add ETS2Economy.exe and press Connect again. There is no need to turn off the antivirus."), Bad);
+            if (GameInstall.IsRunning()) { Set(_save, T.L("ETS2 ya está abierto. Ciérralo y vuelve a pulsar «Jugar».", "ETS2 is already open. Close it and press “Play” again."), Bad); return; }
+            try { GameInstall.Launch(GameProfiles.Home); }
+            catch (Exception e) { Set(_save, Explain(e), Bad); }
         }
 
         private void RefreshSave()
         {
-            _sync.Enabled = _profile != null;
+            _play.Enabled = _sync.Enabled = _profile != null;
             if (_profile == null) Set(_save, T.L("Conecta primero tu cuenta.", "Connect your account first."), Muted);
             else if (GameProfiles.LatestSave(_profile) == null) Set(_save, NoSave(), Accent);
             else Set(_save, T.L($"Perfil «{_profile.Name}» listo.", $"Profile “{_profile.Name}” ready."), Good);
@@ -172,17 +166,8 @@ namespace Ets2Economy
 
         // Es el paso siguiente, no un error: nunca en rojo
         private string NoSave() => T.L(
-            $"Perfil «{_profile!.Name}» creado. Ahora te toca a ti:\n1. Abre ETS2 y entra con ese perfil.\n2. Pon la sede en {_homeCity} y, cuando estés dentro, cierra el juego.\n3. Vuelve aquí y pulsa «{_sync.Text}».",
-            $"Profile “{_profile!.Name}” created. Your turn now:\n1. Open ETS2 and play with that profile.\n2. Set the headquarters in {_homeCity} and, once inside, close the game.\n3. Come back here and press “{_sync.Text}”.");
-
-        private void ChooseRoot()
-        {
-            using var d = new FolderBrowserDialog { SelectedPath = Root, Description = T.L("Carpeta «Euro Truck Simulator 2» de Documentos", "“Euro Truck Simulator 2” folder in Documents") };
-            if (d.ShowDialog(this) != DialogResult.OK) return;
-            _settings.Root = GameProfiles.NormalizeRoot(d.SelectedPath);
-            _settings.Save();
-            PrepareProfile();
-        }
+            $"Perfil «{_profile!.Name}» creado. Ahora te toca a ti:\n1. Pulsa «{_play.Text}» y entra con ese perfil.\n2. Pon la sede en {_homeCity} y, cuando estés dentro, cierra el juego.\n3. Vuelve aquí y pulsa «{_sync.Text}».",
+            $"Profile “{_profile!.Name}” created. Your turn now:\n1. Press “{_play.Text}” and open that profile.\n2. Set the headquarters in {_homeCity} and, once inside, close the game.\n3. Come back here and press “{_sync.Text}”.");
 
         private async Task Sync()
         {
@@ -195,17 +180,17 @@ namespace Ets2Economy
                 Set(_save, NoSave(), Accent);
                 return;
             }
-            _sync.Enabled = _security.Visible = false;
+            _play.Enabled = _sync.Enabled = false;
             Set(_save, T.L("Preparando la partida…", "Preparing the save…"), Muted);
             try
             {
                 var api = _api;
                 string dir = await Task.Run(() => SaveSync.Run(api, profile, source));
-                Set(_save, T.L($"Lista. En ETS2 entra con el perfil «{profile.Name}», pulsa Cargar y elige «ETS2 Economy» (carpeta {Path.GetFileName(dir)}).",
-                    $"Ready. In ETS2 open the “{profile.Name}” profile, press Load and choose “ETS2 Economy” (folder {Path.GetFileName(dir)})."), Good);
+                Set(_save, T.L($"Lista. Pulsa «{_play.Text}», entra con el perfil «{profile.Name}», pulsa Cargar y elige «ETS2 Economy» (carpeta {Path.GetFileName(dir)}).",
+                    $"Ready. Press “{_play.Text}”, open the “{profile.Name}” profile, press Load and choose “ETS2 Economy” (folder {Path.GetFileName(dir)})."), Good);
             }
-            catch (Exception e) { SaveFailed(e); }
-            _sync.Enabled = true;
+            catch (Exception e) { Set(_save, Explain(e), Bad); }
+            _play.Enabled = _sync.Enabled = true;
         }
 
         // --- 3. Del juego a la web
@@ -254,7 +239,7 @@ namespace Ets2Economy
             try
             {
                 await Task.Run(() => reader.Pump(api.SendEvents));
-                if (reader.OtherProfile) Set(_live, T.L("Estás jugando con otro perfil: ese viaje no se envía.", "You are playing another profile: that trip is not sent."), Muted);
+                if (reader.OtherProfile) Set(_live, T.L("Estás jugando sin el perfil de la web: ese viaje no se envía. Abre ETS2 con «Jugar».", "You are playing without the website profile: that trip is not sent. Open ETS2 with “Play”."), Muted);
                 else if (reader.LastSample == null) Set(_live, T.L("Esperando al juego.", "Waiting for the game."), Muted);
                 else Set(_live, Live(reader), Good);
             }

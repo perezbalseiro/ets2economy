@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
@@ -20,6 +22,28 @@ namespace Ets2Economy
             foreach (var x in p) x.Dispose();
             return p.Length > 0;
         }
+
+        /// <summary>Abre el juego por Steam con su carpeta de datos en <paramref name="home"/> en vez de en Documentos.</summary>
+        public static void Launch(string home)
+        {
+            string? steam = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamExe", null) as string;
+            if (string.IsNullOrEmpty(steam) || !File.Exists(steam)) throw new FileNotFoundException(T.L("No encuentro Steam.", "Steam was not found."));
+            Process.Start(new ProcessStartInfo(steam, LaunchArguments(ShortPath(home))) { UseShellExecute = false })?.Dispose();
+        }
+
+        public static string LaunchArguments(string home) => $"-applaunch 227300 -homedir \"{home}\"";
+
+        /// <summary>La ruta pasa por Steam antes de llegar al juego: si el usuario de Windows lleva espacios o tildes, va en formato corto.</summary>
+        private static string ShortPath(string path)
+        {
+            if (path.All(c => c > ' ' && c < 127)) return path;
+            var b = new StringBuilder(260);
+            uint n = GetShortPathName(path, b, (uint)b.Capacity);
+            return n > 0 && n < b.Capacity ? b.ToString() : path;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        private static extern uint GetShortPathName(string path, StringBuilder result, uint size);
 
         /// <summary>Carpeta del juego según las bibliotecas de Steam, o null.</summary>
         public static string? Find()
