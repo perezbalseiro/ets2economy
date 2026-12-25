@@ -37,6 +37,7 @@ public static class Tests
             Tacho(Path.Combine(tmp, "tacho"));
             Device();
             Live();
+            Log(Path.Combine(tmp, "log"));
             Render(Environment.GetEnvironmentVariable("ETS2E_TEST_RENDER") ?? Path.Combine(tmp, "render"));
             if (Environment.OSVersion.Platform == PlatformID.Win32NT) Windows(Environment.GetEnvironmentVariable("ETS2E_TEST_RENDER"));
             string? url = Environment.GetEnvironmentVariable("ETS2E_TEST_URL");
@@ -329,6 +330,47 @@ public static class Tests
         Check(Main(cases[4]) == ("\u0002 00h20 / 00h45", "\u0002\u000400h25   ~1 min"), "durante la pausa, lo que falta");
         Check(Main(cases[7]).Item1 == "\u0002 01h40 / 09h00", "durante el descanso diario");
         Check(TachoDevice.KeyAt(new System.Drawing.PointF(130, 110)) == TachoDevice.Key.Up && TachoDevice.KeyAt(new System.Drawing.PointF(130, 50)) == TachoDevice.Key.None, "teclas");
+    }
+
+    /// <summary>Lo que el tacógrafo deja para el historial de viajes de la web.</summary>
+    private static void Log(string dir)
+    {
+        const Activity D = Activity.Drive, R = Activity.Rest;
+        string Sent()
+        {
+            string all = "";
+            new TelemetryReader(dir, "ETS2 Economy").Pump(b => all += b);
+            return all;
+        }
+        var log = new TachoLog(dir, "ETS2 Economy");
+        var f = LiveFrame.Parse(Encoding.UTF8.GetBytes(LiveJson));
+        var t = Shift(8 * H, (D, 100));
+        f.GameTime = 8 * H + 100;
+        log.Update(f, t, t.Status());
+        Check(Sent() == "", "sin nada que contar no envía nada");
+        int at = Append(t, f.GameTime, (D, 200), (R, 45), (Activity.Work, 5));
+        log.Update(f, t, t.Status());
+        string s = Sent();
+        Check(s.Contains("\"type\":\"tacho_infringement\",\"game_time\":" + (8 * H + 270)) && s.Contains("\"code\":\"continuous_driving\"") && s.Contains("\"uid\":\"") && s.Contains("Más de 4 h 30") , "envía la infracción: " + s);
+        log.Update(f, t, t.Status());
+        Check(Sent() == "", "una sola vez");
+        f.GameTime = at; f.Ended++; f.Job = null;
+        log.Update(f, t, t.Status());
+        s = Sent();
+        Check(s.Contains("\"type\":\"tacho_summary\",\"game_time\":" + at) && s.Contains("{\"drive_min\":200,\"work_min\":5,\"rest_min\":45,\"infringements\":1}"), "resumen solo de ese trabajo: " + s);
+        log.Update(f, t, t.Status());
+        Check(Sent() == "" && Directory.GetFiles(dir).Length == 0, "sin repetirlo ni dejar ficheros");
+        f.Session = "3-4"; f.Ended = 5;
+        log.Update(f, t, t.Status());
+        Check(Sent() == "", "abrir el juego de nuevo no es terminar un trabajo");
+
+        // Un fichero de una versión anterior ya tenía infracciones: no se envían como nuevas
+        string old = Path.Combine(dir, "viejo.json");
+        Shift(8 * H, (D, 300)).Save(old);
+        File.WriteAllText(old, File.ReadAllText(old).Replace("\"Sent\":[]", "\"Sent\":null"));
+        t = Tachograph.Load(old);
+        log.Update(f, t, t.Status());
+        Check(t.Status().Faults.Count == 1 && Sent() == "", "las infracciones antiguas no se envían");
     }
 
     private const string LiveJson = "{\"session\":\"1-2\",\"profile\":\"ETS2 Economy\",\"game_time\":4835,\"paused\":false,\"scale\":19.000,\"speed_kmh\":86.400,\"limit_kmh\":80.000,\"cruise_kmh\":85.000,"

@@ -36,7 +36,7 @@ struct State {
     scs_s32_t gear = 0, restStop = 0;
     bool parking = false, engine = false, fuelWarning = false;
     std::string job, delivery;
-    unsigned deliveries = 0;
+    unsigned deliveries = 0, ended = 0;
 };
 
 State st;
@@ -195,7 +195,7 @@ void writeLive()
         + ",\"truck_damage\":" + number(wear) + ",\"cargo_damage\":" + number(st.cargoDamage)
         + ",\"truck\":" + quote(st.truck.c_str()) + ",\"truck_id\":" + quote(st.truckId.c_str())
         + ",\"job\":" + (st.job.empty() ? "null" : st.job)
-        + ",\"deliveries\":" + std::to_string(st.deliveries) + ",\"delivery\":" + (st.delivery.empty() ? "null" : st.delivery) + "}";
+        + ",\"deliveries\":" + std::to_string(st.deliveries) + ",\"ended\":" + std::to_string(st.ended) + ",\"delivery\":" + (st.delivery.empty() ? "null" : st.delivery) + "}";
     if (d.size() > sizeof live->json) return;
     // Impar mientras se escribe: el cliente descarta lo que lea a medias
     InterlockedIncrement(&live->seq);
@@ -229,6 +229,7 @@ SCSAPI_VOID onGameplay(const scs_event_t, const void *const info, const scs_cont
             st.delivery = data;
             ++st.deliveries;
         }
+        if (strncmp(m.type, "job_", 4) == 0) ++st.ended; // entregado o cancelado
         emit(m.type, data);
     }
 }

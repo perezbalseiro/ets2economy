@@ -48,7 +48,9 @@ namespace Ets2Economy
     public sealed class TachoFault
     {
         public int At;
-        public string Text = "";
+        /// <summary>Identificador para la web: no cambiarlo una vez publicado.</summary>
+        public string Code = "", Es = "", En = "";
+        public string Text => T.L(Es, En);
     }
 
     /// <summary>
@@ -83,6 +85,11 @@ namespace Ets2Economy
             public int Minute { get; set; } = -1;
             public double Odometer { get; set; }
             public string Truck { get; set; } = "";
+            /// <summary>Infracciones ya enviadas a la web ("código@minuto"). Es null en los ficheros de antes de la 0.10.2.</summary>
+            public List<string>? Sent { get; set; }
+            /// <summary>Trabajo en curso y minuto en que empezó.</summary>
+            public string Job { get; set; } = "";
+            public int JobStart { get; set; }
         }
 
         private readonly Data _d;
@@ -90,7 +97,7 @@ namespace Ets2Economy
         private DateTime _lastRead = DateTime.MinValue;
         private int _behind;
 
-        public Tachograph(Data? data = null) { _d = data ?? new Data(); }
+        public Tachograph(Data? data = null) { _d = data ?? new Data { Sent = new List<string>() }; }
 
         public IReadOnlyList<Span> Spans => _d.Spans;
 
@@ -172,6 +179,41 @@ namespace Ets2Economy
             if (i > 0) _d.Spans.RemoveRange(0, i);
         }
 
+        // --- Para la web
+
+        /// <summary>Infracciones que aún no se han enviado. Las anteriores a que se enviaran no cuentan: no se sabe de qué viaje son.</summary>
+        public List<TachoFault> TakeNewFaults(TachoStatus s)
+        {
+            static string Id(TachoFault f) => f.Code + "@" + f.At;
+            if (_d.Sent == null)
+            {
+                _d.Sent = s.Faults.Select(Id).ToList();
+                return new List<TachoFault>();
+            }
+            var fresh = s.Faults.Where(f => !_d.Sent.Contains(Id(f))).ToList();
+            _d.Sent.AddRange(fresh.Select(Id));
+            return fresh;
+        }
+
+        /// <summary>Apunta cuándo empieza cada trabajo. El juego repite el mismo al cargar una partida: no cuenta como nuevo.</summary>
+        public void JobSeen(LiveJob job, int minute)
+        {
+            string key = string.Join("|", job.Cargo, job.From, job.To, job.Due, job.Income);
+            if (key == _d.Job) return;
+            _d.Job = key;
+            _d.JobStart = minute;
+        }
+
+        /// <summary>Horas del trabajo que termina, o null si no se vio empezar.</summary>
+        public (int drive, int work, int rest, int faults)? EndJob(TachoStatus s)
+        {
+            if (_d.Job == "") return null;
+            int Sum(Activity a) => _d.Spans.Where(x => x.A == a).Sum(x => Math.Max(0, x.E - Math.Max(x.S, _d.JobStart)));
+            var r = (Sum(Activity.Drive), Sum(Activity.Work), Sum(Activity.Rest), s.Faults.Count(f => f.At >= _d.JobStart));
+            _d.Job = "";
+            return r;
+        }
+
         // --- Cálculo
 
         public TachoStatus Status()
@@ -187,7 +229,7 @@ namespace Ets2Economy
             bool half = false, halfBefore = false, split = false, isExtended = false, lateDay = false, lateWeek = false, weekReduced = false, night = false, nightFault = false;
             int dayWork = 0, inRow = 0, breaks = 0;
 
-            void Fault(int at, string es, string en) => r.Faults.Add(new TachoFault { At = at, Text = T.L(es, en) });
+            void Fault(int at, string code, string es, string en) => r.Faults.Add(new TachoFault { At = at, Code = code, Es = es, En = en });
             void NewDay(int at) { day = dayWork = breaks = 0; dayStart = at; split = isExtended = lateDay = night = nightFault = false; }
             // La compensación va de una vez y unida a otro descanso de al menos 9 h, o a uno semanal normal
             int PayDebt(int spare)
@@ -210,7 +252,7 @@ namespace Ets2Economy
                     else if (len >= 15) half = true;
                     if (len >= 15) inRow = 0;
                     if (len >= DailyRestReduced && i > 0 && breaks < (dayWork > 540 ? 45 : dayWork > WorkInRow ? 30 : 0))
-                        Fault(s.S, dayWork > 540 ? "Menos de 45 min de pausa en más de 9 h de trabajo" : "Menos de 30 min de pausa en más de 6 h de trabajo",
+                        Fault(s.S, "short_breaks", dayWork > 540 ? "Menos de 45 min de pausa en más de 9 h de trabajo" : "Menos de 30 min de pausa en más de 6 h de trabajo",
                             dayWork > 540 ? "Less than 45 min of breaks in over 9 h of work" : "Less than 30 min of breaks in over 6 h of work");
                     if (len >= 15) breaks += len;
 
@@ -218,7 +260,7 @@ namespace Ets2Economy
                     else if (len >= WeeklyRestReduced)
                     {
                         bool isReduced = len < WeeklyRest;
-                        if (isReduced && weekReduced && !ongoing) Fault(s.E, "Dos descansos semanales reducidos seguidos", "Two reduced weekly rests in a row");
+                        if (isReduced && weekReduced && !ongoing) Fault(s.E, "two_reduced_weekly_rests", "Dos descansos semanales reducidos seguidos", "Two reduced weekly rests in a row");
                         if (!ongoing) weekReduced = isReduced;
                         if (isReduced) debts.Add((WeeklyRest - len, ((s.E - 1) / WeekMin + 4) * WeekMin)); // hasta el final de la tercera semana siguiente
                         else for (int spare = len - WeeklyRest, paid; (paid = PayDebt(spare)) > 0;) spare -= paid;
@@ -230,7 +272,7 @@ namespace Ets2Economy
                     else if (len >= DailyRestReduced)
                     {
                         int rest = len - PayDebt(len - DailyRestReduced);
-                        if (rest < DailyRest && !split && ++reduced > 3 && !ongoing) Fault(s.E, "Más de tres descansos diarios reducidos", "More than three reduced daily rests");
+                        if (rest < DailyRest && !split && ++reduced > 3 && !ongoing) Fault(s.E, "too_many_reduced_rests", "Más de tres descansos diarios reducidos", "More than three reduced daily rests");
                         NewDay(s.E);
                     }
                     else if (len >= 180) split = true;
@@ -239,39 +281,39 @@ namespace Ets2Economy
 
                 if (s.A == Activity.Drive)
                 {
-                    if (cont <= ContinuousDrive && cont + len > ContinuousDrive) Fault(s.S + ContinuousDrive - cont, "Más de 4 h 30 al volante sin pausa", "More than 4 h 30 driving without a break");
+                    if (cont <= ContinuousDrive && cont + len > ContinuousDrive) Fault(s.S + ContinuousDrive - cont, "continuous_driving", "Más de 4 h 30 al volante sin pausa", "More than 4 h 30 driving without a break");
                     cont += len;
                     // Por minutos: una conducción puede cruzar el límite del día o el cambio de semana, el lunes a las 00:00
                     for (int m = s.S; m < s.E; m++)
                     {
                         int w = m / WeekMin;
                         weeks[w] = Get(weeks, w) + 1;
-                        if (weeks[w] == WeekDrive + 1) Fault(m, "Más de 56 h de conducción en la semana", "More than 56 h driving in the week");
-                        if (weeks[w] + Get(weeks, w - 1) == FortnightDrive + 1) Fault(m, "Más de 90 h de conducción en dos semanas", "More than 90 h driving in two weeks");
+                        if (weeks[w] == WeekDrive + 1) Fault(m, "weekly_driving", "Más de 56 h de conducción en la semana", "More than 56 h driving in the week");
+                        if (weeks[w] + Get(weeks, w - 1) == FortnightDrive + 1) Fault(m, "fortnight_driving", "Más de 90 h de conducción en dos semanas", "More than 90 h driving in two weeks");
                         if (++day == DayDrive + 1)
                         {
                             isExtended = Get(extended, w) < 2;
                             if (isExtended) extended[w] = Get(extended, w) + 1;
-                            else Fault(m, "Más de 9 h de conducción en el día", "More than 9 h driving in the day");
+                            else Fault(m, "daily_driving", "Más de 9 h de conducción en el día", "More than 9 h driving in the day");
                         }
-                        if (isExtended && day == DayDriveExtended + 1) Fault(m, "Más de 10 h de conducción en el día", "More than 10 h driving in the day");
+                        if (isExtended && day == DayDriveExtended + 1) Fault(m, "daily_driving_extended", "Más de 10 h de conducción en el día", "More than 10 h driving in the day");
                     }
                 }
-                if (inRow <= WorkInRow && inRow + len > WorkInRow) Fault(s.S + WorkInRow - inRow, "Más de 6 h de trabajo sin pausa", "More than 6 h of work without a break");
+                if (inRow <= WorkInRow && inRow + len > WorkInRow) Fault(s.S + WorkInRow - inRow, "work_without_break", "Más de 6 h de trabajo sin pausa", "More than 6 h of work without a break");
                 inRow += len;
                 for (int m = s.S; m < s.E; m++)
                 {
                     int w = m / WeekMin;
                     work[w] = Get(work, w) + 1;
-                    if (work[w] == WeekWorkMax + 1) Fault(m, "Más de 60 h de trabajo en la semana", "More than 60 h of work in the week");
+                    if (work[w] == WeekWorkMax + 1) Fault(m, "weekly_work", "Más de 60 h de trabajo en la semana", "More than 60 h of work in the week");
                     dayWork++;
                     if (m % DayMin < 4 * 60) night = true;
-                    if (night && dayWork > NightWork && !nightFault) { nightFault = true; Fault(m, "Más de 10 h de trabajo con horario nocturno", "More than 10 h of work including night time"); }
+                    if (night && dayWork > NightWork && !nightFault) { nightFault = true; Fault(m, "night_work", "Más de 10 h de trabajo con horario nocturno", "More than 10 h of work including night time"); }
                 }
                 int by = dayStart + DayMin - RestNeed(split, reduced);
-                if (!lateDay && s.E > by) { lateDay = true; Fault(Math.Max(s.S, by), "Descanso diario fuera de las 24 h", "Daily rest not taken within 24 h"); }
+                if (!lateDay && s.E > by) { lateDay = true; Fault(Math.Max(s.S, by), "daily_rest_late", "Descanso diario fuera de las 24 h", "Daily rest not taken within 24 h"); }
                 by = weekStart + 6 * DayMin;
-                if (!lateWeek && s.E > by) { lateWeek = true; Fault(Math.Max(s.S, by), "Más de seis días sin descanso semanal", "More than six days without a weekly rest"); }
+                if (!lateWeek && s.E > by) { lateWeek = true; Fault(Math.Max(s.S, by), "weekly_rest_late", "Más de seis días sin descanso semanal", "More than six days without a weekly rest"); }
             }
 
             if (_d.Spans.Count > 0)
@@ -281,7 +323,7 @@ namespace Ets2Economy
                 r.ActivityMin = last.E - last.S;
             }
             int week = r.Now / WeekMin;
-            foreach (var d in debts) if (d.by < r.Now) Fault(d.by, "Descanso semanal reducido sin compensar a tiempo", "Reduced weekly rest not compensated in time");
+            foreach (var d in debts) if (d.by < r.Now) Fault(d.by, "rest_not_compensated", "Descanso semanal reducido sin compensar a tiempo", "Reduced weekly rest not compensated in time");
             // Lo vencido ya es infracción y no se puede arreglar
             debts.RemoveAll(d => d.by < r.Now);
             r.Owed = debts.Sum(d => d.min);

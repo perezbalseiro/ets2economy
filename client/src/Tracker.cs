@@ -16,6 +16,7 @@ namespace Ets2Economy
         private readonly Timer _timer = new Timer { Interval = 250 };
         private Tachograph _tacho = new Tachograph();
         private string? _profile;
+        private TachoLog? _log;
         private string _file = "";
         private bool _dirty;
         private DateTime _saved = DateTime.MinValue;
@@ -59,6 +60,7 @@ namespace Ets2Economy
             if (profile == _profile && file == _file) return;
             // Al reconectar pasa por null: se conserva lo que hay hasta saber quién entra
             _profile = profile;
+            _log = profile == null ? null : new TachoLog(TelemetryReader.DefaultDir, profile);
             if (profile == null) { Save(); return; }
             if (file == _file) return;
             Save();
@@ -71,11 +73,16 @@ namespace Ets2Economy
         private void Tick()
         {
             Frame = _reader.Read();
-            if (Frame != null && _profile != null && Frame.Profile == _profile && _tacho.Record(Frame, DateTime.UtcNow))
+            if (Frame != null && _profile != null && Frame.Profile == _profile)
             {
-                _dirty = true;
-                Status = _tacho.Status();
-                Warn();
+                if (_tacho.Record(Frame, DateTime.UtcNow))
+                {
+                    _dirty = true;
+                    Status = _tacho.Status();
+                    Warn();
+                }
+                try { _log?.Update(Frame, _tacho, Status); }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { /* solo falta en el historial de la web */ }
             }
             Deliveries(DateTime.UtcNow);
             if (_dirty && (Frame == null || DateTime.UtcNow - _saved > TimeSpan.FromSeconds(10))) Save();

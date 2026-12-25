@@ -100,7 +100,7 @@ int main(int argc, char **argv)
     gameplay("job.delivered", done);
     Sleep(150);
     frame();
-    if (!liveOk(4, {"\"deliveries\":1", "\"distance.km\":357.000", "\"job\":null"})) { printf("la entrega no llega al tracker\n"); return 1; }
+    if (!liveOk(4, {"\"deliveries\":1", "\"ended\":1", "\"distance.km\":357.000", "\"job\":null"})) { printf("la entrega no llega al tracker\n"); return 1; }
     if (GetFileAttributesA(argv[1]) != INVALID_FILE_ATTRIBUTES) { printf("la DLL sigue en plugins\n"); return 1; }
     shutdown();
     FreeLibrary(dll);
