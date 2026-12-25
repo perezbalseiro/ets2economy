@@ -6,11 +6,13 @@ namespace Ets2Economy\Http;
 use Ets2Economy\Domain\ClientRelease;
 use Ets2Economy\Domain\Dlcs;
 use Ets2Economy\Domain\GameError;
+use Ets2Economy\Domain\JobBoard;
 use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Licenses;
 use Ets2Economy\Domain\LiveMap;
 use Ets2Economy\Domain\Players;
 use Ets2Economy\Domain\Trips;
+use Ets2Economy\Game\JobOffers;
 use Ets2Economy\Game\SaveState;
 use Ets2Economy\Security\Auth;
 use Ets2Economy\Sii\SiiDocument;
@@ -166,6 +168,16 @@ final class Api
         foreach ($q->fetchAll() as $r) {
             $skills[$r['game_skill']] = (int) $r['v'];
         }
+        $job = (new JobBoard($this->db, $this->ledger))->active((int) $player['id']);
+        if ($job !== null) {
+            // Quién puede llevar qué ya lo ha decidido la web al aceptar: que ETS2 no lo bloquee por distancia, valor, fragilidad o plazo
+            foreach (['long_dist', 'heavy', 'fragile', 'urgent'] as $s) {
+                $skills[$s] = 6;
+            }
+            if (str_starts_with($job['required_license'], 'ADR')) {
+                $skills['adr'] = 63;
+            }
+        }
         $hq = $this->db->prepare('SELECT game_code FROM cities WHERE code = ?');
         $hq->execute([$player['residence_city']]);
         return [
@@ -174,6 +186,23 @@ final class Api
             'skills' => $skills,
             'hq_city' => $hq->fetchColumn(),
         ];
+    }
+
+    /**
+     * Huella de lo que la web impone a la partida. El programa la compara con la de la última partida que preparó: si cambia
+     * (cobro, compra, trabajo aceptado…), el juego se ha quedado atrás y hay que volver a cargarla.
+     */
+    private function syncKey(array $player): string
+    {
+        $job = (new JobBoard($this->db, $this->ledger))->active((int) $player['id']);
+        return substr(hash('sha256', (string) json_encode([$player['career'], $this->serverState($player), $job['id'] ?? null, $this->capStatus((int) $player['id'])])), 0, 16);
+    }
+
+    /** owned, exam (tasa pagada, pendiente de la entrega) o none. */
+    private function capStatus(int $id): string
+    {
+        return in_array(Licenses::REQUIRED_FOR_JOBS, (new Players($this->db))->licenses($id), true) ? 'owned'
+            : ((new Licenses($this->db, $this->ledger))->activeExam($id) ? 'exam' : 'none');
     }
 
     private function me(array $player): array
@@ -185,12 +214,14 @@ final class Api
         $city = $this->db->prepare('SELECT name FROM cities WHERE code = ?');
         $city->execute([$player['residence_city']]);
         $id = (int) $player['id'];
-        $cap = in_array(Licenses::REQUIRED_FOR_JOBS, (new Players($this->db))->licenses($id), true) ? 'owned'
-            : ((new Licenses($this->db, $this->ledger))->activeExam($id) ? 'exam' : 'none');
+        $cap = $this->capStatus($id);
+        $job = (new JobBoard($this->db, $this->ledger))->active($id);
         $fee = $this->db->query("SELECT price_eur FROM license_types WHERE code = '" . Licenses::REQUIRED_FOR_JOBS . "'")->fetchColumn();
         return ['player_id' => $id, 'career' => (int) $player['career'], 'cap' => $cap, 'cap_fee' => (int) $fee,
             'cap_failed' => $cap === 'none' ? (new Licenses($this->db, $this->ledger))->lastFailure($id) : null,
-            'display_name' => $name->fetchColumn(), 'current_city' => $player['current_city'],
+            'job' => $job === null ? null : ['cargo' => $job['cargo_name'], 'cargo_en' => $job['cargo_name_en'], 'from' => $job['from_name'], 'from_en' => $job['from_name_en'],
+                'to' => $job['to_name'], 'to_en' => $job['to_name_en'], 'reward' => intdiv((int) $job['reward_cents'], 100), 'started' => $job['status'] === 'in_progress'],
+            'sync' => $this->syncKey($player), 'display_name' => $name->fetchColumn(), 'current_city' => $player['current_city'],
             'residence_name' => $city->fetchColumn(),
             'game_profile_path' => $path->fetchColumn() ?: null, 'state' => $this->serverState($player)];
     }
@@ -267,6 +298,7 @@ final class Api
             // La sede no se escribe: el perfil ya se creó en esa ciudad y moverla dejaría el garaje en otra.
             unset($apply['hq_city']);
             $state->applyServerState($apply);
+            $this->putJob($player, $doc, $before['current_job']);
         } catch (\RuntimeException $e) {
             throw new HttpError(422, $e->getMessage());
         }
@@ -279,6 +311,33 @@ final class Api
         $this->db->prepare('INSERT INTO telemetry_events (player_id, event_type, game_time_min, payload) VALUES (?, ?, ?, ?)')
             ->execute([$player['id'], 'save_sync', $before['game_time_min'], json_encode($before)]);
         return [200, $text, 'text/plain; charset=utf-8'];
+    }
+
+    /**
+     * Deja en «Trabajo rápido» solo el trabajo aceptado en la web, o nada si no hay ninguno: lo demás no se cobraría. Mientras no se
+     * tenga el CAP quedan las ofertas del juego, porque una de ellas es el examen.
+     */
+    private function putJob(array $player, SiiDocument $doc, string $current): void
+    {
+        $offers = new JobOffers($doc);
+        if ($this->capStatus((int) $player['id']) !== 'owned' || !$offers->known()) {
+            return;
+        }
+        $offers->clear();
+        $board = new JobBoard($this->db, $this->ledger);
+        $job = $board->active((int) $player['id']);
+        if ($job === null || $current !== 'null') {
+            return;
+        }
+        $used = $offers->put(['id' => (int) $job['id'], 'cargo' => $job['cargo'], 'from_city' => $job['from_game'], 'from_company' => $job['from_company'],
+            'to_city' => $job['to_game'], 'to_company' => $job['to_company'], 'distance_km' => (int) $job['distance_km']]);
+        if ($used === null) {
+            throw new HttpError(422, "No se puede llevar a ETS2 el trabajo de {$job['from_name']} a {$job['to_name']}: tu partida no tiene empresas en esas ciudades. "
+                . 'Renuncia a él en la Bolsa de trabajo.', ['code' => 'job_not_possible']);
+        }
+        $board->setCompanies((int) $job['id'], $used['from'], $used['to']);
+        // Está guardado sin trabajo en curso: si constaba como empezado, se dejó a medias y hay que volver a cogerlo
+        $board->setStarted((int) $job['id'], false);
     }
 
     /**
@@ -331,6 +390,7 @@ final class Api
         );
         $trips = new Trips($this->db);
         $sample = null;
+        $board = new JobBoard($this->db, $this->ledger);
         // Evento y examen van juntos: si algo falla, el programa reenvía el lote y la entrega sigue contando
         $this->db->beginTransaction();
         try {
@@ -346,6 +406,14 @@ final class Api
                 }
                 $eventId = (int) $this->db->lastInsertId();
                 $trip = $trips->record((int) $player['id'], $eventId, $e['type'], $e['game_time'], $data);
+                $job = in_array($e['type'], ['job_started', 'job_delivered', 'job_cancelled'], true) ? $board->matching((int) $player['id'], $data) : null;
+                if ($job !== null && $e['type'] === 'job_delivered') {
+                    $paid = $board->deliver((new Players($this->db))->byUser((int) $player['user_id']), max(0, (int) ($data['delivery.time'] ?? 0)),
+                        max(0.0, min(1.0, (float) ($data['cargo.damage'] ?? 0))));
+                    $trips->markPaid($trip, (int) $job['id'], $paid['pay_cents']);
+                } elseif ($job !== null) {
+                    $board->setStarted((int) $job['id'], $e['type'] === 'job_started');
+                }
                 if ($e['type'] === 'job_delivered') {
                     $passed = (new Licenses($this->db, $this->ledger))->examDelivery((int) $player['id'], $data, $this->crashed((int) $player['id'], $eventId));
                     if ($passed !== null) {
@@ -362,7 +430,7 @@ final class Api
             $trips->sample((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));
             (new LiveMap($this->db))->record((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));
         }
-        return ['accepted' => count($events)];
+        return ['accepted' => count($events), 'sync' => $this->syncKey($player)];
     }
 
     /**

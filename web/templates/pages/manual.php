@@ -5,7 +5,7 @@ $this->meta = [
     'description' => $this->t('manual.meta_description'),
     'jsonld' => [$this->breadcrumbs([[$this->t('nav.home'), $this->url('home')], [$this->t('nav.manual'), $this->url('manual')]])],
 ];
-$steps = ['install' => 3, 'play' => 4];
+$steps = ['install' => 3, 'play' => 4, 'jobs' => 3];
 ?>
 <div class="wrap doc">
   <header class="page-head">
@@ -18,7 +18,7 @@ $steps = ['install' => 3, 'play' => 4];
     <nav class="toc" aria-label="<?= $this->te('guide.toc') ?>">
       <p class="toc__title"><?= $this->te('guide.toc') ?></p>
       <ol>
-        <?php foreach (['need', 'install', 'play', 'tracker', 'normal', 'limits', 'help'] as $id): ?><li><a href="#<?= $id ?>"><?= $this->te("manual.{$id}_t") ?></a></li><?php endforeach ?>
+        <?php foreach (['need', 'install', 'play', 'jobs', 'tracker', 'normal', 'limits', 'help'] as $id): ?><li><a href="#<?= $id ?>"><?= $this->te("manual.{$id}_t") ?></a></li><?php endforeach ?>
       </ol>
     </nav>
 
@@ -84,7 +84,7 @@ $steps = ['install' => 3, 'play' => 4];
           <table>
             <thead><tr><th><?= $this->te('manual.problem') ?></th><th><?= $this->te('manual.solution') ?></th></tr></thead>
             <tbody>
-            <?php foreach ([1, 2, 3, 4, 5, 6, 7] as $i): ?>
+            <?php foreach ([1, 2, 3, 4, 5, 6, 7, 8] as $i): ?>
               <tr><td><?= $this->te("manual.help{$i}_t") ?></td><td><?= $this->te("manual.help{$i}") ?></td></tr>
             <?php endforeach ?>
             </tbody>

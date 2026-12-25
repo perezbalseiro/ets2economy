@@ -11,3 +11,4 @@ web/config/config.php
 /client/**/bin/
 /client/**/obj/
 /out/
+tools/freight/cargo_types.sql

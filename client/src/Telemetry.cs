@@ -28,6 +28,8 @@ namespace Ets2Economy
         /// <summary>Última muestra leída, en JSON, para enseñarla en la ventana.</summary>
         public string? LastSample { get; private set; }
         public int EventsSent { get; private set; }
+        /// <summary>Trabajos entregados o cancelados que la web ya conoce.</summary>
+        public int JobsEnded { get; private set; }
         /// <summary>Lo último leído era de otro perfil y se descartó.</summary>
         public bool OtherProfile { get; private set; }
 
@@ -99,6 +101,7 @@ namespace Ets2Economy
                 {
                     send("{\"events\":[" + string.Join(",", events) + "]}");
                     EventsSent += count;
+                    JobsEnded += events.Count(e => e.Contains(",\"type\":\"job_delivered\"") || e.Contains(",\"type\":\"job_cancelled\""));
                 }
                 catch (ApiException e) when (e.Status == 400 || e.Status == 413 || e.Status == 422)
                 {

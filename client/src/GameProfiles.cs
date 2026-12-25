@@ -216,6 +216,29 @@ namespace Ets2Economy
             return target;
         }
 
+        /// <summary>Copia la partida preparada al hueco del guardado rápido, que es el que abre la carga rápida.</summary>
+        public static void WriteQuickSave(GameProfile profile, string source)
+        {
+            if (Owner(profile.Folder) == null) throw new InvalidOperationException("Ese perfil no lo creó ETS2 Economy");
+            string target = Path.Combine(profile.Folder, "save", "quicksave"), tmp = Path.Combine(profile.Folder, "ets2economy.tmp");
+            if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+            Copy(source, tmp);
+            File.Delete(Path.Combine(tmp, Marker)); // la marca es solo del hueco de la web
+            if (Directory.Exists(target)) Directory.Delete(target, true);
+            Directory.Move(tmp, target);
+        }
+
+        private const string SyncFile = "ets2economy.sync";
+
+        /// <summary>Huella de los valores de la web que lleva la última partida preparada (la da la web en "sync").</summary>
+        public static string Applied(GameProfile profile)
+        {
+            string f = Path.Combine(profile.Folder, SyncFile);
+            return File.Exists(f) ? File.ReadAllText(f) : "";
+        }
+
+        public static void SetApplied(GameProfile profile, string sync) => File.WriteAllText(Path.Combine(profile.Folder, SyncFile), sync);
+
         /// <summary>
         /// Carpeta para la partida de la web: la que escribimos la última vez si sigue intacta, o el siguiente número libre.
         /// Si el jugador guardó encima, el contenido ya no coincide con la marca y esa partida es suya.
@@ -244,8 +267,14 @@ namespace Ets2Economy
     /// <summary>Lleva la partida del juego a la web y trae de vuelta la misma partida con el estado de la web.</summary>
     public static class SaveSync
     {
-        public static string Run(WebApi api, GameProfile profile, string source)
+        public static string Run(WebApi api, GameProfile profile, string source) => Run(api, profile, source, false)!;
+
+        /// <param name="idle">Con el juego abierto: solo vale un guardado sin trabajo en curso; si lo tiene, devuelve null y no escribe nada.</param>
+        public static string? Run(WebApi api, GameProfile profile, string source, bool idle)
         {
+            // Antes de enviar la partida: si la web cambia entre medias, la huella no coincidirá y se repetirá
+            api.Me();
+            string sync = api.Sync;
             byte[] info = File.ReadAllBytes(Path.Combine(source, "info.sii"));
             byte[] game = File.ReadAllBytes(Path.Combine(source, "game.sii"));
             var reply = api.SendInfo(info);
@@ -254,8 +283,11 @@ namespace Ets2Economy
             string head = Encoding.ASCII.GetString(patched, 0, Math.Min(8, patched.Length));
             string tail = Encoding.ASCII.GetString(patched, Math.Max(0, patched.Length - 4), Math.Min(4, patched.Length)).Trim();
             if (head != "SiiNunit" || !tail.EndsWith("}")) throw new ApiException(0, "La web devolvió una partida incompleta");
+            if (idle && !Encoding.UTF8.GetString(patched).Contains(" current_job: null")) return null;
             byte[] newInfo = reply.TryGetValue("save_info", out var t) && t is string s ? new UTF8Encoding(false).GetBytes(s) : info;
-            return GameProfiles.WriteWebSave(profile, source, patched, newInfo);
+            string saved = GameProfiles.WriteWebSave(profile, source, patched, newInfo);
+            GameProfiles.SetApplied(profile, sync);
+            return saved;
         }
     }
 }

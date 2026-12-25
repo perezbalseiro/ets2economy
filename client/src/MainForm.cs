@@ -18,7 +18,11 @@ namespace Ets2Economy
         private readonly Settings _settings = Settings.Load();
         private TelemetryReader? _telemetry;
         private GameProfile? _profile;
-        private readonly Timer _timer = new Timer { Interval = 5000 };
+        private readonly Timer _timer = new Timer { Interval = 5000 }, _syncTimer = new Timer { Interval = 1000 };
+        private readonly LiveReader _liveReader = new LiveReader();
+        private GameSync? _sync;
+        private bool _syncing, _moneyChanged; // _moneyChanged: ETS2 ha pagado o cobrado un trabajo por su cuenta
+        private SyncState _shown = SyncState.Done;
         private readonly TextBox _token = new TextBox { UseSystemPasswordChar = true };
         private readonly Label _account = Status(), _dlc = Status(), _save = Status(), _plugin = Status(), _live = Status(), _version = Status(), _exam = Status();
         private readonly Tracker _tracker;
@@ -30,7 +34,9 @@ namespace Ets2Economy
         private string _owner = "";
         private int _career;
         private string _cap = ""; // owned, exam (tasa pagada) o none
+        private string _job = ""; // trabajo aceptado en la web y sin empezar
         private int _fee; // tasa del examen del CAP, en v€
+        private bool _passed; // acaba de aprobarlo
         private string _failure = ""; // por qué se suspendió el último examen
         private string _homeCity = "", _name = "", _userRoot = GameProfiles.UserRoot;
         private int _playerId;
@@ -90,6 +96,8 @@ namespace Ets2Economy
             Controls.Add(stack);
 
             _timer.Tick += async (_, _) => { RemovePlugin(); await Pump(); };
+            _syncTimer.Tick += async (_, _) => await SyncGame();
+            _syncTimer.Start();
             Shown += async (_, _) =>
             {
                 RefreshSave();
@@ -164,7 +172,7 @@ namespace Ets2Economy
         {
             string token = _token.Text.Trim();
             if (token == "") { Set(_account, T.L("Pega primero el token.", "Paste the token first."), Bad); return; }
-            _connect.Enabled = false;
+            _connect.Enabled = _passed = false;
             Set(_account, T.L("Conectando…", "Connecting…"), Muted);
             try
             {
@@ -198,6 +206,8 @@ namespace Ets2Economy
             // La web no envía estos hasta que se publica esta versión
             _cap = me.TryGetValue("cap", out var c) ? Convert.ToString(c) : "";
             _failure = me.TryGetValue("cap_failed", out var why) && why is Dictionary<string, object> w ? Failure(w) : "";
+            _job = me.TryGetValue("job", out var j) && j is Dictionary<string, object> job && !(job["started"] is true)
+                ? T.L($"{job["cargo"]}, {job["from"]} - {job["to"]}", $"{job["cargo_en"]}, {job["from_en"]} - {job["to_en"]}") : "";
             _fee = me.TryGetValue("cap_fee", out var f) ? Convert.ToInt32(f) : 0;
             Set(_account, T.L($"Conectado como {_name}. Saldo {_state["money"]:N0} v€, residencia en {_homeCity}.",
                 $"Connected as {_name}. Balance v€{_state["money"]:N0}, home in {_homeCity}."), Good);
@@ -233,6 +243,7 @@ namespace Ets2Economy
         {
             _profile = null;
             _telemetry = null;
+            _sync = null;
             _tracker.UseProfile(null, "");
             if (_api != null)
             {
@@ -249,6 +260,9 @@ namespace Ets2Economy
                     _profile = GameProfiles.Ensure(GameProfiles.Home, _userRoot, _owner, _name, out _);
                     _telemetry = new TelemetryReader(TelemetryReader.DefaultDir, _profile.Name);
                     _tracker.UseProfile(_profile.Name, _owner);
+                    var api = _api;
+                    var profile = _profile;
+                    _sync = new GameSync(GameProfiles.Home, profile, GameInstall.IsRunning(), GameSync.Press, save => SaveSync.Run(api, profile, save, true));
                     if (GameProfiles.LatestSave(_profile) == null && !_cityMissing) StartSave.Write(_profile, _state);
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ApiException)
@@ -324,8 +338,8 @@ namespace Ets2Economy
                 GameInstall.InstallPlugin(_settings.GameDir);
                 _launched = DateTime.UtcNow;
                 GameInstall.Launch(GameProfiles.Home);
-                Set(_save, T.L($"Abriendo ETS2. Dentro del juego:\n1. Acepta el aviso de funciones avanzadas del SDK.\n2. Arriba a la derecha tiene que poner «{profile.Name}». Si no, elígelo en «Cambiar trayectoria».\n3. Pulsa «Iniciar trayectoria» o, si ya has jugado, «Continuar trayectoria».{ExamNote()}",
-                    $"Opening ETS2. In the game:\n1. Accept the notice about advanced SDK features.\n2. The top right corner must say “{profile.Name}”. If not, choose it in “Change Career”.\n3. Press “Start Career” or, if you have already played, “Continue Career”.{ExamNote()}"), Accent);
+                Set(_save, T.L($"Abriendo ETS2. Dentro del juego:\n1. Acepta el aviso de funciones avanzadas del SDK.\n2. Arriba a la derecha tiene que poner «{profile.Name}». Si no, elígelo en «Cambiar trayectoria».\n3. Pulsa «Iniciar trayectoria» o, si ya has jugado, «Continuar trayectoria».{ExamNote()}{WorkNote()}",
+                    $"Opening ETS2. In the game:\n1. Accept the notice about advanced SDK features.\n2. The top right corner must say “{profile.Name}”. If not, choose it in “Change Career”.\n3. Press “Start Career” or, if you have already played, “Continue Career”.{ExamNote()}{WorkNote()}"), Accent);
             }
             catch (Exception e)
             {
@@ -336,7 +350,10 @@ namespace Ets2Economy
             _play.Enabled = _connect.Enabled = true;
         }
 
-        private string ExamNote() => _cap == "exam" ? T.L("\n4. Tu próxima entrega es el examen del CAP: suspendes con una multa por choque o con un 10 % de daños en la carga. No se cobra: el dinero que te dé ETS2 se quita la próxima vez que pulses «Jugar».", "\n4. Your next delivery is the CPC exam: a fine for a crash or 10% cargo damage fails it. It is not paid: any money ETS2 gives you is removed the next time you press “Play”.")
+        private string WorkNote() => _cap != "owned" ? "" : _job != "" ? T.L($"\n4. Ve a «Mercado de trabajo › Trabajo rápido»: ahí está tu trabajo ({_job}).", $"\n4. Go to “Job Market › Quick Job”: your job is there ({_job}).")
+            : T.L("\nNo tienes ningún trabajo aceptado. Acepta uno en la Bolsa de trabajo de la web y aparecerá en «Trabajo rápido».", "\nYou have no accepted job. Accept one on the website Job board and it will appear under “Quick Job”.");
+
+        private string ExamNote() => _cap == "exam" ? T.L("\n4. Tu próxima entrega es el examen del CAP: suspendes con una multa por choque o con un 10 % de daños en la carga. No se cobra: el dinero que te dé ETS2 se quita al terminar.", "\n4. Your next delivery is the CPC exam: a fine for a crash or 10% cargo damage fails it. It is not paid: any money ETS2 gives you is removed when it ends.")
             : _cap == "none" ? T.L("\nNo has pagado el examen del CAP: esta entrega no contará.", "\nYou have not paid for the CPC exam: this delivery will not count.") : "";
 
         // --- 3. Del juego a la web
@@ -381,8 +398,9 @@ namespace Ets2Economy
             _pumping = true;
             try
             {
-                int sent = reader.EventsSent;
+                int sent = reader.EventsSent, ended = reader.JobsEnded;
                 await Task.Run(() => reader.Pump(api.SendEvents));
+                if (reader.JobsEnded > ended) _moneyChanged = true;
                 if (_cap == "exam" && reader.EventsSent > sent) await CheckExam(api);
                 if (GameInstall.IsRunning() && !GameInstall.IsWebGame(GameProfiles.Home)) Set(_live, T.L("ETS2 está abierto con tus partidas normales: no se envía nada a la web. Para jugar con la web, ciérralo y pulsa «Jugar».",
                     "ETS2 is open with your normal games: nothing is sent to the website. To play with the website, close it and press “Play”."), Accent);
@@ -394,13 +412,57 @@ namespace Ets2Economy
             _pumping = false;
         }
 
+        /// <summary>
+        /// Deja el juego con los valores de la web en cuanto se separan: al acabar un trabajo o si la web cambia (un trabajo aceptado,
+        /// una compra…). Con ETS2 cerrado no hace falta: «Jugar» ya prepara la partida.
+        /// </summary>
+        private async Task SyncGame()
+        {
+            var (api, sync, profile) = (_api, _sync, _profile);
+            if (_syncing || api == null || sync == null || profile == null || !_connect.Enabled) return;
+            _syncing = true;
+            try
+            {
+                var frame = _liveReader.Read();
+                if (frame != null && frame.Profile != profile.Name) frame = null;
+                bool needed = frame != null && api.Sync != "" && (_moneyChanged || api.Sync != GameProfiles.Applied(profile));
+                if (await Task.Run(() => sync.Step(frame, needed)))
+                {
+                    _moneyChanged = false;
+                    Apply(await Task.Run(() => api.Me()));
+                }
+                if (frame != null && sync.State != _shown) ShowSync(sync.State);
+                _shown = sync.State;
+            }
+            catch (Exception e)
+            {
+                Set(_save, T.L("No se ha podido poner el juego al día con la web; se reintentará. ", "Could not bring the game up to date with the website; will retry. ") + Explain(e), Bad);
+                await Task.Delay(15000);
+            }
+            _syncing = false;
+        }
+
+        private void ShowSync(SyncState state)
+        {
+            string money = $"{_state["money"]:N0}", news = _passed ? T.L("Examen del CAP aprobado. ", "CPC exam passed. ") : "";
+            if (state == SyncState.Waiting) Set(_save, T.L("Hay cambios en la web. Pasarán a ETS2 cuando termines el trabajo y estés parado.", "There are changes on the website. They will reach ETS2 once you finish the job and stop."), Muted);
+            else if (state == SyncState.Working) Set(_save, news + T.L("Poniendo en ETS2 los valores de la web…", "Bringing the website values into ETS2…"), Accent);
+            else if (state == SyncState.LoadByHand) Set(_save, news + T.L($"La partida está lista con {money} v€{JobNote()}, pero ETS2 no la ha cargado solo. En el juego, ve a «Cargar partida» y elige «ETS2 Economy», la más reciente.",
+                $"The save is ready with v€{money}{JobNote()}, but ETS2 did not load it by itself. In the game, go to “Load Game” and choose “ETS2 Economy”, the most recent one."), Accent);
+            else Set(_save, news + T.L($"ETS2 está al día con la web: {money} v€{JobNote()}.", $"ETS2 is up to date with the website: v€{money}{JobNote()}."), Good);
+        }
+
+        /// <summary>Trabajo aceptado en la web que espera en el juego.</summary>
+        private string JobNote() => _job == "" ? "" : T.L($" y tu trabajo ({_job}) en «Mercado de trabajo › Trabajo rápido»", $" and your job ({_job}) under “Job Market › Quick Job”");
+
         /// <summary>Si lo que se acaba de enviar era la entrega del examen, enseña el resultado.</summary>
         private async Task CheckExam(WebApi api)
         {
             Apply(await Task.Run(() => api.Me()));
             if (_cap == "exam") return;
             RefreshSave();
-            if (_cap == "owned") Set(_save, T.L("Examen del CAP aprobado. Ya puedes aceptar trabajos en la web.", "CPC exam passed. You can now accept jobs on the website."), Good);
+            _passed = _cap == "owned";
+            if (_passed) Set(_save, T.L("Examen del CAP aprobado. Ya puedes aceptar trabajos en la web.", "CPC exam passed. You can now accept jobs on the website."), Good);
         }
 
         private static string Live(TelemetryReader reader)

@@ -4,6 +4,7 @@
 #include <cstring>
 #include <map>
 #include <string>
+#include "scssdk_input.h"
 #include "scssdk_telemetry.h"
 #include "eurotrucks2/scssdk_eut2.h"
 #include "eurotrucks2/scssdk_telemetry_eut2.h"
@@ -16,6 +17,18 @@ SCSAPI_RESULT regEvent(const scs_event_t e, const scs_telemetry_event_callback_t
 SCSAPI_RESULT unregEvent(const scs_event_t) { return SCS_RESULT_ok; }
 SCSAPI_RESULT regChannel(const scs_string_t n, const scs_u32_t, const scs_value_type_t, const scs_u32_t, const scs_telemetry_channel_callback_t c, const scs_context_t x) { channels[n] = {c, x}; return SCS_RESULT_ok; }
 SCSAPI_RESULT unregChannel(const scs_string_t, const scs_u32_t, const scs_value_type_t) { return SCS_RESULT_ok; }
+
+static scs_input_device_t device;
+SCSAPI_RESULT regDevice(const scs_input_device_t *const d) { device = *d; return d->input_count == 2 && strcmp(d->inputs[0].name, "quicksave") == 0 && strcmp(d->inputs[1].name, "quickload") == 0 ? SCS_RESULT_ok : SCS_RESULT_generic_error; }
+/** Un fotograma de los mandos: los eventos que da el plugin, como "1+" (pulsa carga) o "0-" (suelta guardado). */
+static std::string inputFrame()
+{
+    std::string r;
+    scs_input_event_t e{};
+    while (device.input_event_callback(&e, SCS_INPUT_EVENT_CALLBACK_FLAG_first_in_frame, nullptr) == SCS_RESULT_ok && r.size() < 20) r += std::to_string(e.input_index) + (e.value_bool.value ? "+" : "-");
+    return r;
+}
+static bool ask(const wchar_t *name) { HANDLE h = OpenEventW(EVENT_MODIFY_STATE, FALSE, name); const bool ok = h && SetEvent(h); if (h) CloseHandle(h); return ok; }
 
 static scs_named_value_t str(const char *n, const char *v) { scs_named_value_t r{}; r.name = n; r.index = SCS_U32_NIL; r.value.type = SCS_VALUE_TYPE_string; r.value.value_string.value = v; return r; }
 static scs_named_value_t num(const char *n, long long v) { scs_named_value_t r{}; r.name = n; r.index = SCS_U32_NIL; r.value.type = SCS_VALUE_TYPE_s64; r.value.value_s64.value = v; return r; }
@@ -75,6 +88,13 @@ int main(int argc, char **argv)
     p.common.game_id = SCS_GAME_ID_EUT2;
     if (init(SCS_TELEMETRY_VERSION_1_01, &p) != SCS_RESULT_ok) { printf("init falla\n"); return 1; }
 
+    auto inputInit = reinterpret_cast<scs_result_t (__stdcall *)(scs_u32_t, const scs_input_init_params_t *)>(reinterpret_cast<void *>(GetProcAddress(dll, "scs_input_init")));
+    auto inputShutdown = reinterpret_cast<void (__stdcall *)()>(reinterpret_cast<void *>(GetProcAddress(dll, "scs_input_shutdown")));
+    scs_input_init_params_v100_t in{};
+    in.common = p.common;
+    in.register_device = regDevice;
+    if (!inputInit || !inputShutdown || inputInit(SCS_INPUT_VERSION_1_00, &in) != SCS_RESULT_ok) { printf("no registra los mandos\n"); return 1; }
+
     const scs_named_value_t end{};
     scs_named_value_t truck[] = {str("brand", "Volvo"), str("name", "FH \"Globetrotter\""), str("id", "vehicle.volvo.fh_2024"), end};
     config("truck", truck);
@@ -90,6 +110,10 @@ int main(int argc, char **argv)
     v = {}; v.type = SCS_VALUE_TYPE_bool; v.value_bool.value = 1; channel("truck.engine.enabled", v);
     frame(); frame();
     if (!liveOk()) { printf("la memoria compartida no tiene lo esperado\n"); return 1; }
+    // Con un trabajo en marcha guarda, pero no carga
+    if (!inputFrame().empty() || !ask(L"Local\\ETS2EconomySave") || !ask(L"Local\\ETS2EconomyLoad")) { printf("mandos: sin peticiones no debe pulsar\n"); return 1; }
+    frame();
+    if (inputFrame() != "0+" || inputFrame() != "0-" || !inputFrame().empty()) { printf("mandos: guardado rapido\n"); return 1; }
     writeLog("00:09:00.000 : New profile selected: 'ETS2 Economy'\n");
     scs_named_value_t toll[] = {num("pay.amount", 12), end};
     gameplay("player.tollgate.paid", toll);
@@ -97,6 +121,14 @@ int main(int argc, char **argv)
     config("job", none);
     scs_named_value_t done[] = {num("revenue", 1150), flt("cargo.damage", 0.02f), flt("distance.km", 357), end};
     gameplay("job.delivered", done);
+    ask(L"Local\\ETS2EconomyLoad");
+    frame();
+    if (inputFrame() != "1+" || inputFrame() != "1-" || !inputFrame().empty()) { printf("mandos: carga rapida\n"); return 1; }
+    ask(L"Local\\ETS2EconomyLoad");
+    frame();
+    Sleep(2200);
+    if (!inputFrame().empty()) { printf("mandos: la peticion debe caducar\n"); return 1; }
+    inputShutdown();
     if (GetFileAttributesA(argv[1]) != INVALID_FILE_ATTRIBUTES) { printf("la DLL sigue en plugins\n"); return 1; }
     shutdown();
     FreeLibrary(dll);

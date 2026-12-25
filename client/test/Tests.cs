@@ -36,6 +36,7 @@ public static class Tests
             Update(Path.Combine(tmp, "upd"));
             Tacho(Path.Combine(tmp, "tacho"));
             Live();
+            Sync(Path.Combine(tmp, "sync"));
             Render(Environment.GetEnvironmentVariable("ETS2E_TEST_RENDER") ?? Path.Combine(tmp, "render"));
             if (Environment.OSVersion.Platform == PlatformID.Win32NT) Windows(Environment.GetEnvironmentVariable("ETS2E_TEST_RENDER"));
             string? url = Environment.GetEnvironmentVariable("ETS2E_TEST_URL");
@@ -436,6 +437,55 @@ public static class Tests
         File.WriteAllText(file, string.Concat(Enumerable.Repeat(E, 450)));
         r.Pump(sent.Add);
         Check(sent.Count == 5, "telemetría: lotes de 200");
+
+        File.WriteAllText(file, E + E.Replace("tollgate", "job_delivered") + E.Replace("tollgate", "job_cancelled"));
+        r.Pump(sent.Add);
+        Check(r.JobsEnded == 2, "telemetría: cuenta los trabajos terminados");
+    }
+
+    /// <summary>Puesta al día con el juego abierto: hace de juego y de web.</summary>
+    private static void Sync(string home)
+    {
+        var profile = GameProfiles.Ensure(home, home + "-no", "7", "X", out _);
+        string log = Path.Combine(home, "Euro Truck Simulator 2", "game.log.txt"), quick = Path.Combine(profile.Folder, "save", "quicksave", "game.sii");
+        File.WriteAllText(log, "00:00:01.000 : Loading save. Type: 5\n");
+        var now = DateTime.UtcNow;
+        var pressed = new List<string>();
+        int prepared = 0;
+        bool jobInSave = false;
+        var sync = new GameSync(home, profile, true, b => { pressed.Add(b); return true; }, save =>
+        {
+            prepared++;
+            return jobInSave ? null : GameProfiles.WriteWebSave(profile, save, Encoding.ASCII.GetBytes("web " + prepared), Encoding.ASCII.GetBytes("info"));
+        }, () => now);
+        var driving = new LiveFrame { Speed = 60, Job = new LiveJob() };
+        var parked = new LiveFrame();
+        bool Step(LiveFrame? f, bool needed, double seconds = 1) { now = now.AddSeconds(seconds); return sync.Step(f, needed); }
+
+        MakeSave(profile.Folder, "autosave", "antes de entregar", now.AddMinutes(-1));
+        Check(!Step(null, true) && sync.State == SyncState.Done && !Step(parked, false, 10) && pressed.Count == 0, "al día: sin juego o sin cambios no hace nada");
+        Check(!Step(driving, true) && sync.State == SyncState.Waiting && !Step(parked, true) && sync.State == SyncState.Waiting && pressed.Count == 0, "al día: espera a que acabe el trabajo");
+        Check(!Step(parked, true, 3) && pressed.SequenceEqual(new[] { "Save" }) && prepared == 0, "al día: un guardado anterior no vale y pide otro");
+        Step(parked, true);
+        Check(pressed.Count == 1, "al día: no repite la petición enseguida");
+        jobInSave = true;
+        MakeSave(profile.Folder, "autosave_job", "con trabajo", now.AddSeconds(-0.5));
+        Check(!Step(parked, true, 0.5) && prepared == 0, "al día: espera a que el guardado esté completo");
+        Check(!Step(parked, true, 3) && !Step(parked, true) && prepared == 1, "al día: descarta el que tiene un trabajo en curso y no lo reenvía");
+        jobInSave = false;
+        MakeSave(profile.Folder, "autosave", "después de entregar", now);
+        Check(Step(parked, true, 3) && File.ReadAllText(quick) == "web 2" && pressed.Last() == "Load" && sync.State == SyncState.Working, "al día: prepara la partida y pide cargarla");
+        File.AppendAllText(log, "00:10:00.000 : Loading save. Type: 2\n");
+        Check(!Step(parked, false) && sync.State == SyncState.Done, "al día: reconoce que el juego la ha cargado");
+        Check(Step(parked, true, 3) && prepared == 3 && pressed.Count(p => p == "Save") == 1, "al día: si no se ha movido, un cambio en la web usa la misma partida");
+        Step(parked, false, 13);
+        Check(sync.State == SyncState.LoadByHand && !Step(parked, false) && sync.State == SyncState.LoadByHand, "al día: si el juego no responde, avisa");
+        File.AppendAllText(log, "00:11:00.000 : Loading save. Type: 1\n");
+        Check(!Step(parked, false) && sync.State == SyncState.Done, "al día: quita el aviso cuando el jugador la carga");
+        Check(!File.Exists(Path.Combine(profile.Folder, "save", "quicksave", "ets2economy.txt")) && Directory.GetDirectories(Path.Combine(profile.Folder, "save")).Length == 4, "al día: un solo hueco de la web");
+        Check(GameProfiles.Applied(profile) == "", "al día: sin huella al principio");
+        GameProfiles.SetApplied(profile, "abc");
+        Check(GameProfiles.Applied(profile) == "abc", "al día: recuerda la huella");
     }
 
     private static void Install(string game)

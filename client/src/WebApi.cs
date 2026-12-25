@@ -47,14 +47,23 @@ namespace Ets2Economy
 
         public byte[] Download(string file) => Send("GET", "/downloads/" + file, null, null);
 
-        public Dictionary<string, object> Me() => Json(Send("GET", "/api/v1/me", null, null));
+        public Dictionary<string, object> Me() => Synced(Json(Send("GET", "/api/v1/me", null, null)));
+
+        /// <summary>Huella de lo que la web impone a la partida, según su última respuesta. Vacía si aún no la ha dado.</summary>
+        public string Sync { get; private set; } = "";
+
+        private Dictionary<string, object> Synced(Dictionary<string, object> r)
+        {
+            if (r.TryGetValue("sync", out var s)) Sync = Convert.ToString(s);
+            return r;
+        }
 
         /// <summary>Envía los DLC instalados. Devuelve cuántos reconoce la web: maps y other.</summary>
         public Dictionary<string, object> SendDlcs(IEnumerable<string> files) => Json(Send("POST", "/api/v1/profile/dlcs",
             Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(new Dictionary<string, object> { ["files"] = files })), "application/json"));
 
         /// <summary>Paga la tasa del examen del CAP con el saldo de la web y devuelve la cuenta actualizada.</summary>
-        public Dictionary<string, object> PayExam() => Json(Send("POST", "/api/v1/cap-exam", new byte[0], "application/json"));
+        public Dictionary<string, object> PayExam() => Synced(Json(Send("POST", "/api/v1/cap-exam", new byte[0], "application/json")));
 
         /// <summary>Envía info.sii y devuelve la ficha que acompañará a la partida preparada.</summary>
         public Dictionary<string, object> SendInfo(byte[] info) => Json(Send("POST", "/api/v1/profile/info", info, "application/octet-stream"));
@@ -62,7 +71,7 @@ namespace Ets2Economy
         /// <summary>Envía game.sii y devuelve la misma partida con el estado de la web aplicado.</summary>
         public byte[] SendSave(byte[] save) => Send("POST", "/api/v1/profile/save", save, "application/octet-stream");
 
-        public void SendEvents(string json) => Send("POST", "/api/v1/telemetry", Encoding.UTF8.GetBytes(json), "application/json");
+        public void SendEvents(string json) => Synced(Json(Send("POST", "/api/v1/telemetry", Encoding.UTF8.GetBytes(json), "application/json")));
 
         public static Dictionary<string, object> Json(byte[] body)
         {
