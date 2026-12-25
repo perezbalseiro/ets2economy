@@ -91,9 +91,9 @@ $owned = array_values(array_filter($licenses, static fn ($l) => $l['owned']));
     <section class="card">
       <h2><?= $this->te('panel.next_steps') ?></h2>
       <ol class="checklist">
+        <li class="<?= in_array('CAP', array_column($owned, 'code'), true) ? 'done' : '' ?>"><?= $this->te('panel.step_cap') ?></li>
         <li class="<?= $p['deliveries'] > 0 ? 'done' : '' ?>"><?= $this->te('panel.step_job') ?></li>
         <li class="<?= in_array('CE', array_column($owned, 'code'), true) ? 'done' : '' ?>"><?= $this->te('panel.step_ce') ?></li>
-        <li class="<?= in_array('CAP', array_column($owned, 'code'), true) ? 'done' : '' ?>"><?= $this->te('panel.step_cap') ?></li>
         <li class="<?= $p['stage'] !== 'employee' ? 'done' : '' ?>"><?= $this->te('panel.step_self') ?></li>
       </ol>
       <p class="muted small"><?= $dlcs ? $this->te('panel.dlcs_synced', ['n' => count($dlcs)]) : $this->te('panel.dlcs_pending') ?></p>
