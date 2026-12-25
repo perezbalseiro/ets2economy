@@ -1,7 +1,7 @@
 <?php
 /** @var \Ets2Economy\Web\View $this */
 /** @var array $dlcs */ /** @var bool $reported */ /** @var ?string $syncedAt */
-$this->meta = ['title' => $this->t('panel.dlc') . ' · ETS2 Economy'];
+$this->meta = ['title' => $this->t('panel.dlc') . ' · ' . $this->t('panel.settings') . ' · ETS2 Economy'];
 $groups = [];
 foreach ($syncedAt ? ['map', 'other', 'vehicle'] : ['map', 'other'] as $g) {
     $groups[$g] = array_filter($dlcs, fn ($d) => $d['group'] === $g);
@@ -9,12 +9,9 @@ foreach ($syncedAt ? ['map', 'other', 'vehicle'] : ['map', 'other'] as $g) {
 ?>
 <div class="wrap panel">
   <?= $this->include('partials/panel_nav') ?>
-  <div class="panel__main">
-    <?= $this->include('partials/player_bar') ?>
-    <header class="row-head">
-      <h1><?= $this->te('panel.dlc') ?></h1>
-      <p class="muted"><?= $this->te('dlc.lead') ?></p>
-    </header>
+  <div class="panel__main settings">
+    <?= $this->include('partials/settings_tabs') ?>
+    <p class="muted"><?= $this->te('dlc.lead') ?></p>
     <?php if ($syncedAt): ?><p class="notice"><?= $this->te('dlc.auto', ['when' => $syncedAt]) ?></p>
     <?php elseif (!$reported): ?><p class="notice"><?= $this->te('dlc.none') ?></p><?php endif ?>
     <form method="post" class="dlc-form"><?= $this->csrf() ?>
