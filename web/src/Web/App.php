@@ -17,6 +17,7 @@ use Ets2Economy\Domain\MapProjection;
 use Ets2Economy\Domain\Players;
 use Ets2Economy\Domain\Restart;
 use Ets2Economy\Domain\Travel;
+use Ets2Economy\Domain\Trips;
 use Ets2Economy\Domain\VehicleCatalog;
 use Ets2Economy\Domain\VehicleMarket;
 use Ets2Economy\Security\Auth;
@@ -431,6 +432,35 @@ final class App
             'simulate' => !empty($this->cfg['alpha_simulation']),
             'eta' => $job ? (int) ceil($job['distance_km'] / JobBoard::AVG_KMH * 60) : 0,
         ]);
+    }
+
+    /** Historial de viajes hechos en ETS2: totales de la carrera y lista por páginas. */
+    private function pagePanelTrips(View $v): string
+    {
+        $id = (int) $this->player['id'];
+        $trips = new Trips($this->db());
+        $show = $_GET['show'] ?? null;
+        $filter = in_array($show, ['incidents', 'cancelled'], true) ? $show : null;
+        $page = max(1, min(10000, (int) (is_string($_GET['page'] ?? null) ? $_GET['page'] : 1)));
+        $history = $trips->history($id, $filter, $page);
+        return $v->render('panel/trips', $history + [
+            'filter' => $filter, 'page' => $page, 'pages' => (int) ceil($history['total'] / Trips::PAGE),
+            'career' => $trips->career($id), 'series' => $trips->progress($id),
+        ]);
+    }
+
+    /** Ficha de un viaje: datos, recorrido y registro. Solo la ve su conductor. */
+    private function pagePanelTrip(View $v): string
+    {
+        $trips = new Trips($this->db());
+        $slug = $this->params['slug'];
+        $trip = (ctype_digit($slug) && strlen($slug) < 19 ? $trips->find((int) $this->player['id'], (int) $slug) : null) ?? throw new NotFound();
+        $cities = [];
+        foreach ($this->db()->query('SELECT code, name, name_en, lat, lon FROM cities WHERE lat IS NOT NULL')->fetchAll() as $c) {
+            [$c['x'], $c['y']] = MapProjection::point((float) $c['lat'], (float) $c['lon']);
+            $cities[] = $c;
+        }
+        return $v->render('panel/trip', ['trip' => $trip, 'log' => $trips->log((int) $trip['id']), 'track' => $trips->track((int) $trip['id']), 'cities' => $cities]);
     }
 
     private function pagePanelTravel(View $v): string

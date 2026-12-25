@@ -10,6 +10,7 @@ use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Licenses;
 use Ets2Economy\Domain\LiveMap;
 use Ets2Economy\Domain\Players;
+use Ets2Economy\Domain\Trips;
 use Ets2Economy\Game\SaveState;
 use Ets2Economy\Security\Auth;
 use Ets2Economy\Sii\SiiDocument;
@@ -306,7 +307,7 @@ final class Api
         }
     }
 
-    private const EVENT_TYPES = ['sample', 'job_started', 'job_delivered', 'job_cancelled', 'refuel', 'fine', 'tollgate', 'ferry', 'train'];
+    private const EVENT_TYPES = ['sample', 'job_started', 'job_delivered', 'job_cancelled', 'refuel', 'fine', 'tollgate', 'ferry', 'train', 'tacho_infringement', 'tacho_summary'];
 
     private function telemetry(array $player, array $in): array
     {
@@ -328,6 +329,7 @@ final class Api
             'INSERT INTO telemetry_events (player_id, event_type, game_time_min, payload, client_uid) VALUES (?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE client_uid = VALUES(client_uid)'
         );
+        $trips = new Trips($this->db);
         $sample = null;
         // Evento y examen van juntos: si algo falla, el programa reenvía el lote y la entrega sigue contando
         $this->db->beginTransaction();
@@ -339,9 +341,16 @@ final class Api
                 }
                 $data = (array) ($e['data'] ?? []);
                 $ins->execute([$player['id'], $e['type'], $e['game_time'], json_encode((object) $data), $e['uid'] ?? null]);
-                if ($e['type'] === 'job_delivered' && $ins->rowCount() === 1) {
-                    $crashed = $this->crashed((int) $player['id'], (int) $this->db->lastInsertId());
-                    (new Licenses($this->db, $this->ledger))->examDelivery((int) $player['id'], $data, $crashed);
+                if ($ins->rowCount() !== 1) {
+                    continue; // ya estaba guardado
+                }
+                $eventId = (int) $this->db->lastInsertId();
+                $trip = $trips->record((int) $player['id'], $eventId, $e['type'], $e['game_time'], $data);
+                if ($e['type'] === 'job_delivered') {
+                    $passed = (new Licenses($this->db, $this->ledger))->examDelivery((int) $player['id'], $data, $this->crashed((int) $player['id'], $eventId));
+                    if ($passed !== null) {
+                        $trips->markExam($trip, $passed);
+                    }
                 }
             }
             $this->db->commit();
@@ -350,6 +359,7 @@ final class Api
             throw $x;
         }
         if ($sample !== null) {
+            $trips->sample((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));
             (new LiveMap($this->db))->record((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));
         }
         return ['accepted' => count($events)];
