@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -20,6 +21,7 @@ namespace Ets2Economy
         private readonly Timer _timer = new Timer { Interval = 5000 };
         private readonly TextBox _token = new TextBox { UseSystemPasswordChar = true };
         private readonly Label _account = Status(), _dlc = Status(), _save = Status(), _plugin = Status(), _live = Status(), _version = Status(), _exam = Status();
+        private readonly Tracker _tracker;
         private readonly Button _connect, _play, _install, _download, _pay;
         private readonly Control _examCard, _tripCard;
         private WebApi? _api;
@@ -44,10 +46,11 @@ namespace Ets2Economy
             AutoScaleDimensions = new SizeF(96, 96);
             BackColor = Back;
             ForeColor = Ink;
-            ClientSize = new Size(600, 690);
+            ClientSize = new Size(600, 735);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
+            _tracker = new Tracker(_settings, Icon);
 
             _connect = MakeButton(T.L("Conectar", "Connect"), async () => await Connect());
             _install = MakeButton(T.L("Elegir la carpeta de ETS2…", "Choose the ETS2 folder…"), async () => await ChooseGame());
@@ -59,6 +62,9 @@ namespace Ets2Economy
             stack.Controls.Add(new Label { Text = T.L("Versión ", "Version ") + Updater.Version, AutoSize = true, ForeColor = Accent, Font = new Font("Segoe UI Semibold", 15f), Margin = new Padding(3, 0, 3, 0) });
             stack.Controls.Add(_version);
             stack.Controls.Add(_download);
+            stack.Controls.Add(Row(MakeButton(T.L("Tracker", "Tracker"), _tracker.ShowTracker),
+                MakeButton(T.L("Tacógrafo sobre el juego", "Tachograph over the game"), _tracker.ToggleOverlay),
+                new Label { Text = T.L("Ctrl+F9 lo pone y lo quita", "Ctrl+F9 toggles it"), AutoSize = true, ForeColor = Muted, Margin = new Padding(6, 9, 3, 3) }));
             stack.Controls.Add(Card(T.L("1. Tu cuenta", "1. Your account"),
                 T.L("Crea un token en la web, en Configuración › API - Tracker, y pégalo aquí.", "Create a token on the website, under Settings › API - Tracker, and paste it here."), Row(_token, 380, _connect), _account, _dlc));
             _examCard = Card(T.L("Antes de jugar: el examen del CAP", "Before you play: the CPC exam"),
@@ -93,6 +99,30 @@ namespace Ets2Economy
                 if (_token.Text != "") await Connect();
                 await Pump();
             };
+        }
+
+        // --- Tecla del tacógrafo. RegisterHotKey no vigila el teclado: Windows solo avisa de esa combinación.
+
+        private const int HotkeyMessage = 0x0312, ModControl = 2, KeyF9 = 0x78;
+
+        [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr window, int id, int modifiers, int key);
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            RegisterHotKey(Handle, 1, ModControl, KeyF9); // si la usa otro programa, queda el botón
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == HotkeyMessage) _tracker.ToggleOverlay();
+            base.WndProc(ref m);
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            _tracker.Dispose();
+            base.OnFormClosed(e);
         }
 
         // --- Versión
@@ -194,6 +224,7 @@ namespace Ets2Economy
         {
             _profile = null;
             _telemetry = null;
+            _tracker.UseProfile(null, "");
             if (_api != null)
             {
                 if (GameInstall.IsRunning() && !GameProfiles.Exists(GameProfiles.Home, _owner))
@@ -208,6 +239,7 @@ namespace Ets2Economy
                     if (GameProfiles.Retire(GameProfiles.Home, _playerId, _career)) TelemetryReader.Discard(TelemetryReader.DefaultDir);
                     _profile = GameProfiles.Ensure(GameProfiles.Home, _userRoot, _owner, _name, out _);
                     _telemetry = new TelemetryReader(TelemetryReader.DefaultDir, _profile.Name);
+                    _tracker.UseProfile(_profile.Name, _owner);
                     if (GameProfiles.LatestSave(_profile) == null && !_cityMissing) StartSave.Write(_profile, _state);
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ApiException)

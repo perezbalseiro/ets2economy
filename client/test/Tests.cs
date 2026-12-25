@@ -23,6 +23,7 @@ public static class Tests
 
     private static string Hex(string s) => BitConverter.ToString(Encoding.UTF8.GetBytes(s)).Replace("-", "");
 
+    [STAThread]
     public static int Main()
     {
         string tmp = Path.Combine(Path.GetTempPath(), "ets2e-" + Guid.NewGuid().ToString("N"));
@@ -33,6 +34,10 @@ public static class Tests
             Telemetry(Path.Combine(tmp, "tel"));
             Install(Path.Combine(tmp, "game"));
             Update(Path.Combine(tmp, "upd"));
+            Tacho(Path.Combine(tmp, "tacho"));
+            Live();
+            Render(Environment.GetEnvironmentVariable("ETS2E_TEST_RENDER") ?? Path.Combine(tmp, "render"));
+            if (Environment.OSVersion.Platform == PlatformID.Win32NT) Windows(Environment.GetEnvironmentVariable("ETS2E_TEST_RENDER"));
             string? url = Environment.GetEnvironmentVariable("ETS2E_TEST_URL");
             if (!string.IsNullOrEmpty(url)) EndToEnd(tmp, new WebApi(url, Environment.GetEnvironmentVariable("ETS2E_TEST_TOKEN") ?? ""));
         }
@@ -125,6 +130,265 @@ public static class Tests
         try { GameProfiles.WriteWebSave(new GameProfile(mine, "Camión Ñ"), auto, game, info); } catch (InvalidOperationException) { threw = true; }
         Check(threw, "partida web: se niega a escribir en un perfil que no es nuestro");
         Check(before == Snapshot(mine) + Snapshot(cloud) + Snapshot(same) + Snapshot(root), "perfiles del jugador: idénticos byte a byte");
+    }
+
+    private const int H = 60;
+
+    /// <summary>Tacógrafo con una lista de actividades seguidas a partir de un instante.</summary>
+    private static Tachograph Shift(int start, params (Activity a, int min)[] parts)
+    {
+        var t = new Tachograph();
+        Append(t, start, parts);
+        return t;
+    }
+
+    private static int Append(Tachograph t, int at, params (Activity a, int min)[] parts)
+    {
+        foreach (var (a, min) in parts) { t.Add(at, at + min, a); at += min; }
+        return at;
+    }
+
+    private static void Tacho(string dir)
+    {
+        const Activity D = Activity.Drive, R = Activity.Rest, W = Activity.Work;
+        const int Mon = 8 * H; // lunes a las 08:00
+
+        // Artículo 7: 4 h 30 y pausa de 45, o de 15 y 30 en ese orden
+        var s = Shift(Mon, (D, 270)).Status();
+        Check(s.Continuous == 270 && s.DriveLeft == 0 && s.Stop == StopKind.Break && s.Faults.Count == 0, "4 h 30 justas no son infracción");
+        s = Shift(Mon, (D, 271)).Status();
+        Check(s.Faults.Count == 1 && s.Faults[0].At == Mon + 270, "un minuto más de 4 h 30 es infracción");
+        Check(Shift(Mon, (D, 200), (R, 45), (D, 100)).Status().Continuous == 100, "45 minutos de pausa ponen a cero");
+        Check(Shift(Mon, (D, 200), (R, 44), (D, 70)).Status().Continuous == 270, "44 minutos no bastan");
+        Check(Shift(Mon, (D, 100), (R, 15), (D, 100), (R, 30), (D, 10)).Status().Continuous == 10, "pausa partida 15 + 30");
+        s = Shift(Mon, (D, 100), (R, 30), (D, 100), (R, 15), (D, 10)).Status();
+        Check(s.Continuous == 210 && s.BreakNeed == 30, "30 + 15 no vale: siguen faltando 30");
+        Check(Shift(Mon, (D, 100), (R, 14), (D, 100), (R, 30), (D, 10)).Status().Continuous == 210, "14 minutos no son la primera parte");
+        Check(Shift(Mon, (D, 100), (W, 60), (D, 10)).Status().Continuous == 110, "otros trabajos no son pausa");
+        Check(Shift(Mon, (D, 100), (R, 20)).Status().BreakNeed == 45, "durante una pausa de 45 no pasa a pedir 30");
+        Check(Shift(Mon, (D, 100), (R, 15), (D, 50), (R, 5)).Status().BreakNeed == 30, "durante la segunda parte faltan 30");
+
+        // Artículo 6.1: 9 h al día, 10 h dos veces por semana
+        (Activity, int)[] nine = { (D, 270), (R, 45), (D, 270) };
+        s = Shift(Mon, nine).Status();
+        Check(s.Day == 540 && s.Stop == StopKind.DailyRest && s.DriveLeft == 0 && s.DayLimit == 540 && s.ExtensionsLeft == 2, "9 h: toca descanso diario");
+        var t = new Tachograph();
+        int at = Mon;
+        (Activity, int)[] ten = { (D, 270), (R, 45), (D, 270), (R, 45), (D, 60), (R, 11 * H) };
+        at = Append(t, at, ten);
+        at = Append(t, at, ten);
+        s = t.Status();
+        Check(s.ExtensionsLeft == 0 && s.Faults.Count == 0 && s.Day == 0, "dos días de 10 h están permitidos");
+        Append(t, at, ten);
+        Check(t.Status().Faults.Count == 1, "el tercero no");
+        Check(Shift(Mon, (D, 270), (R, 45), (D, 270), (R, 45), (D, 61)).Status().Faults.Count == 1, "más de 10 h es infracción");
+
+        // Artículo 8: descanso diario dentro de las 24 h, de 11 h o tres veces de 9
+        s = Shift(Mon, (D, 60)).Status();
+        Check(s.DailyRestBy == Mon + 15 * H && s.DailyRestNeed == 9 * H && s.WeeklyRestBy == Mon + 6 * 24 * H, "límites de los descansos diario y semanal");
+        Check(Shift(Mon, (W, 15 * H)).Status().Faults.Count == 0 && Shift(Mon, (W, 15 * H + 1)).Status().Faults.Count == 1, "descanso diario fuera de plazo");
+        t = new Tachograph();
+        at = Mon;
+        for (int i = 0; i < 3; i++) at = Append(t, at, (D, 60), (W, 60), (R, 9 * H));
+        at = Append(t, at, (D, 60));
+        s = t.Status();
+        Check(s.ReducedLeft == 0 && s.DailyRestNeed == 11 * H && s.Faults.Count == 0, "tres descansos de 9 h agotan los reducidos");
+        at = Append(t, at, (R, 3 * H), (D, 60));
+        Check(t.Status().DailyRestNeed == 9 * H, "con 3 h ya hechas bastan 9 (descanso partido)");
+        at = Append(t, at, (R, 9 * H), (D, 60));
+        Check(t.Status().Faults.Count == 0 && t.Status().ReducedLeft == 0, "3 + 9 no gasta un reducido");
+        at = Append(t, at, (R, 9 * H), (D, 60));
+        Check(t.Status().Faults.Count == 1, "el cuarto reducido es infracción");
+        at = Append(t, at, (R, 45 * H), (D, 60));
+        Check(t.Status().ReducedLeft == 3, "el descanso semanal los renueva");
+        Append(t, at, (R, 24 * H), (D, 60), (R, 24 * H), (D, 60));
+        Check(t.Status().Faults.Count == 2, "dos descansos semanales reducidos seguidos");
+
+        // Artículo 6.2 y 6.3: la semana empieza el lunes a las 00:00
+        t = new Tachograph();
+        for (int day = 0; day < 12; day++) if (day % 7 < 6) Append(t, day * 24 * H + 6 * H, (D, 270), (R, 45), (D, 270), (R, 24 * H - 585));
+        s = t.Status();
+        Check(s.Week == 5 * 540 && s.Fortnight == 11 * 540, "horas por semana natural");
+        Check(s.Faults.Any(f => f.Text == T.L("Más de 90 h de conducción en dos semanas", "More than 90 h driving in two weeks")), "más de 90 h en dos semanas");
+        Check(Shift(7 * 24 * H - 60, (D, 120)).Status().Week == 60, "una conducción que cruza el lunes se reparte");
+
+        // Lectura del juego: el reloj avanza a la escala del mapa
+        t = new Tachograph();
+        var now = new DateTime(2026, 1, 1);
+        var f0 = new LiveFrame { GameTime = Mon, Speed = 80, Engine = true, Scale = 19, TruckId = "a", Odometer = 100 };
+        void Play(double minutes, Action<LiveFrame> set)
+        {
+            set(f0);
+            double from = f0.GameTime;
+            for (double m = 0; m <= minutes; m += 0.25 * f0.Scale / 60)
+            {
+                now = now.AddSeconds(0.25);
+                f0.GameTime = (int)(from + m);
+                f0.Odometer += f0.Speed * 0.25 * f0.Scale / 3600;
+                t.Record(f0, now);
+            }
+        }
+        Play(120.5, f => { });
+        s = t.Status();
+        Check(s.Activity == Activity.Drive && s.Continuous == 120, "dos horas del juego conduciendo: " + s.Continuous);
+        Play(10.5, f => { f.Speed = 0; });
+        Check(t.Status().Activity == Activity.Work, "parado sin freno de mano es otro trabajo");
+        Play(46.5, f => { f.Parking = true; });
+        s = t.Status();
+        Check(s.Activity == Activity.Rest && s.Continuous == 0, "con el freno de mano, pausa");
+        int before = t.Status().Now;
+        f0.Paused = true; f0.GameTime = 1; t.Record(f0, now = now.AddSeconds(1));
+        Check(t.Status().Now == before, "en los menús no se apunta nada");
+        f0.Paused = false; f0.GameTime = before + 9 * H; t.Record(f0, now = now.AddSeconds(0.25));
+        Check(t.Status().ActivityMin >= 9 * H && t.Status().Day == 0, "al dormir en el juego, el salto es descanso");
+        f0.GameTime += 180; f0.Odometer += 70; t.Record(f0, now = now.AddHours(1));
+        s = t.Status();
+        Check(s.Activity == Activity.Drive && s.Continuous == 60, "con el programa cerrado se cuentan los kilómetros: " + s.Continuous);
+        f0.GameTime += 60; f0.TruckId = "b"; f0.Odometer = 90000; t.Record(f0, now = now.AddHours(1));
+        Check(t.Status().Activity == Activity.Rest, "otro camión no son kilómetros conducidos");
+        f0.GameTime = Mon + 60;
+        for (int i = 0; i < 3; i++) t.Record(f0, now = now.AddSeconds(0.25));
+        s = t.Status();
+        Check(s.Now == Mon + 60 && s.Continuous == 60, "cargar una partida anterior deshace lo posterior");
+
+        string file = Path.Combine(dir, "t.json");
+        t.Save(file);
+        t.Save(file);
+        s = Tachograph.Load(file).Status();
+        Check(s.Continuous == 60 && s.Now == Mon + 60 && s.Activity == Activity.Drive, "se guarda y se recupera");
+        File.WriteAllText(file, "{roto");
+        Check(Tachograph.Load(file).Spans.Count == 0, "un fichero dañado empieza de cero");
+    }
+
+    private const string LiveJson = "{\"session\":\"1-2\",\"profile\":\"ETS2 Economy\",\"game_time\":4835,\"paused\":false,\"scale\":19.000,\"speed_kmh\":86.400,\"limit_kmh\":80.000,\"cruise_kmh\":85.000,"
+        + "\"rpm\":1180.000,\"rpm_limit\":2500.000,\"gear\":12,\"parking\":false,\"engine\":true,\"odometer_km\":48210.500,\"fuel_l\":412.000,\"fuel_capacity_l\":900.000,\"fuel_range_km\":1240.000,\"fuel_warning\":false,"
+        + "\"nav_km\":318.400,\"nav_min\":262.000,\"rest_stop_min\":300,\"truck_damage\":0.018,\"cargo_damage\":0.000,\"truck\":\"Volvo FH\",\"truck_id\":\"vehicle.volvo.fh_2024\","
+        + "\"job\":{\"cargo\":\"Manzanas de A Coruña\",\"cargo.mass\":18400.000,\"source.city\":\"Valencia\",\"source.company\":\"Tradeaux\",\"destination.city\":\"Clermont-Ferrand\",\"destination.company\":\"Eurogoodies\","
+        + "\"income\":21450,\"delivery.time\":5420,\"planned_distance.km\":982}}";
+
+    private static void Live()
+    {
+        var f = LiveFrame.Parse(Encoding.UTF8.GetBytes(LiveJson));
+        Check(f.GameTime == 4835 && f.Speed == 86.4 && f.Engine && !f.Parking && f.Job != null && f.Job.To == "Clermont-Ferrand" && f.Job.Due == 5420, "datos del juego");
+        Check(LiveFrame.Parse(Encoding.UTF8.GetBytes(LiveJson.Substring(0, LiveJson.IndexOf("\"job\"")) + "\"job\":null}")).Job == null, "sin trabajo");
+        if (Environment.OSVersion.Platform != PlatformID.Win32NT) return; // la memoria compartida con nombre es de Windows
+        var reader = new LiveReader();
+        Check(reader.Read() == null, "sin el juego no hay datos");
+        using (var map = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew(LiveReader.MapName, 8192))
+        using (var view = map.CreateViewAccessor())
+        {
+            var json = Encoding.UTF8.GetBytes(LiveJson);
+            view.Write(4, json.Length);
+            view.WriteArray(8, json, 0, json.Length);
+            view.Write(0, 1);
+            Check(reader.Read() == null, "a medio escribir no se lee");
+            view.Write(0, 2);
+            Check(reader.Read()?.Truck == "Volvo FH", "memoria compartida del plugin");
+        }
+        Check(reader.Read() == null, "al cerrar el juego se acaban los datos");
+    }
+
+    /// <summary>Dibuja las dos ventanas en PNG. Sirve para verlas sin el juego.</summary>
+    private static void Render(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        const Activity D = Activity.Drive, R = Activity.Rest;
+        var f = LiveFrame.Parse(Encoding.UTF8.GetBytes(LiveJson));
+        // Lunes a miércoles a las 08:35 + lo conducido hoy; el reloj de la muestra es jueves 08:35
+        var days = new[] { (D, 270), (R, 45), (D, 250), (R, 875) };
+        var t = new Tachograph();
+        int at = Append(t, 6 * H, days);
+        at = Append(t, at, days);
+        at = Append(t, at, days);
+        t.Add(at, f.GameTime, D);
+        Shot(dir, "tracker", Dashboard.TrackerSize, 1, g => Dashboard.DrawTracker(g, f, t.Status(), true, false));
+        Shot(dir, "overlay", Dashboard.OverlaySize, 2, g => Dashboard.DrawOverlay(g, f, t.Status(), true, false));
+        t.Add(f.GameTime, f.GameTime + 110, D);
+        f.GameTime += 110;
+        Shot(dir, "overlay-limite", Dashboard.OverlaySize, 2, g => Dashboard.DrawOverlay(g, f, t.Status(), true, false));
+        t.Add(f.GameTime, f.GameTime + 15, D);
+        t.Add(f.GameTime + 15, f.GameTime + 45, R);
+        f.GameTime += 45; f.Speed = 0; f.Parking = true; f.Limit = 0;
+        Shot(dir, "overlay-pausa", Dashboard.OverlaySize, 2, g => Dashboard.DrawOverlay(g, f, t.Status(), true, false));
+        // El aviso más largo
+        var late = Shift(8 * H, (D, 270), (R, 45), (D, 230));
+        Shot(dir, "tracker-descanso", Dashboard.TrackerSize, 1, g => Dashboard.DrawTracker(g, f, late.Status(), true, false));
+        Shot(dir, "overlay-descanso", Dashboard.OverlaySize, 2, g => Dashboard.DrawOverlay(g, f, late.Status(), true, false));
+        Shot(dir, "tracker-sin-juego", Dashboard.TrackerSize, 1, g => Dashboard.DrawTracker(g, null, new Tachograph().Status(), true, false));
+        Shot(dir, "overlay-sin-juego", Dashboard.OverlaySize, 2, g => Dashboard.DrawOverlay(g, null, new Tachograph().Status(), true, false));
+        Check(Directory.GetFiles(dir, "*.png").Length >= 6, "se dibujan las ventanas");
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr window, int index);
+
+    private static void Wait(int ms)
+    {
+        for (var end = DateTime.UtcNow.AddMilliseconds(ms); DateTime.UtcNow < end; System.Threading.Thread.Sleep(20)) System.Windows.Forms.Application.DoEvents();
+    }
+
+    /// <summary>Las ventanas de verdad, con otra a pantalla completa que hace de ETS2.</summary>
+    private static void Windows(string? shots)
+    {
+        using var icon = new System.Drawing.Icon(new MemoryStream(GameInstall.Resource("icon.ico")));
+        using var game = new System.Windows.Forms.Form { FormBorderStyle = System.Windows.Forms.FormBorderStyle.None, WindowState = System.Windows.Forms.FormWindowState.Maximized, BackColor = System.Drawing.Color.SteelBlue };
+        using var map = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew(LiveReader.MapName, 8192);
+        using var view = map.CreateViewAccessor();
+        var json = Encoding.UTF8.GetBytes(LiveJson);
+        view.Write(4, json.Length);
+        view.WriteArray(8, json, 0, json.Length);
+        view.Write(0, 2);
+        using var tracker = new Tracker(new Settings(), icon, save: false);
+        tracker.ShowTracker();
+        Wait(600);
+        Check(tracker.Frame?.Truck == "Volvo FH", "el tracker recibe los datos");
+        Capture(shots, "win-tracker");
+        game.Show();
+        game.Activate();
+        Wait(300);
+        var front = GetForegroundWindow();
+        Check(front == game.Handle, "el juego tiene el foco");
+        tracker.ShowOverlay();
+        Wait(1500);
+        var overlay = System.Windows.Forms.Application.OpenForms.OfType<OverlayForm>().Single();
+        Check(overlay.Visible && (GetWindowLong(overlay.Handle, -20) & 8) != 0, "el tacógrafo se ve");
+        Check(GetForegroundWindow() == front, "y no le quita el foco al juego");
+        Check(!System.Windows.Forms.Application.OpenForms.OfType<TrackerForm>().Any(w => w.Visible), "el tracker se convierte en tacógrafo");
+        Capture(shots, "win-overlay");
+        tracker.ToggleOverlay();
+        Check(!overlay.Visible, "Ctrl+F9 lo quita");
+        tracker.ShowTracker();
+        Wait(200);
+        Check(System.Windows.Forms.Application.OpenForms.OfType<TrackerForm>().Single().Visible, "y se vuelve al tracker");
+        if (shots == null) return; // usa los ajustes del usuario: solo en el servidor de pruebas
+        new Settings { Url = "http://127.0.0.1:9" }.Save();
+        System.Windows.Forms.Application.OpenForms.OfType<TrackerForm>().Single().Hide();
+        using var main = new MainForm(true);
+        main.Show();
+        Wait(4000);
+        Capture(shots, "win-programa");
+        main.Close();
+    }
+
+    private static void Capture(string? dir, string name)
+    {
+        if (dir == null) return;
+        var b = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+        using var image = new System.Drawing.Bitmap(b.Width, b.Height);
+        using (var g = System.Drawing.Graphics.FromImage(image)) g.CopyFromScreen(b.Location, System.Drawing.Point.Empty, b.Size);
+        image.Save(Path.Combine(dir, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+    }
+
+    private static void Shot(string dir, string name, System.Drawing.Size size, int scale, Action<System.Drawing.Graphics> draw)
+    {
+        using var b = new System.Drawing.Bitmap(size.Width * scale, size.Height * scale);
+        using (var g = System.Drawing.Graphics.FromImage(b))
+        {
+            g.Clear(Dashboard.Back);
+            g.ScaleTransform(scale, scale);
+            draw(g);
+        }
+        b.Save(Path.Combine(dir, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
     }
 
     private static void Telemetry(string dir)

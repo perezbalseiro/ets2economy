@@ -3,6 +3,7 @@
 // El juego lo carga desde bin\win_x64\plugins. Solo lee datos del SDK oficial de SCS y los apunta como líneas JSON en
 // %LOCALAPPDATA%\ETS2Economy\telemetry\<fecha>-<pid>.jsonl. No usa la red: el cliente de escritorio las envía a la web.
 // Al ir a fichero no se pierde ninguna entrega aunque el cliente esté cerrado o no haya conexión.
+// Para el tracker y el tacógrafo, además, deja el estado actual en memoria compartida diez veces por segundo.
 #ifndef WINVER
 #define WINVER 0x0601
 #define _WIN32_WINNT 0x0601
@@ -21,7 +22,7 @@
 
 namespace {
 
-const ULONGLONG SAMPLE_MS = 5000;
+const ULONGLONG SAMPLE_MS = 5000, LIVE_MS = 100;
 
 struct State {
     scs_u32_t gameTime = 0;
@@ -29,11 +30,20 @@ struct State {
     double x = 0, z = 0;
     bool paused = true;
     std::string truck, truckId, jobKey, cargo, from, to;
+    // Solo para el tracker
+    float scale = 0, limit = 0, cruise = 0, rpm = 0, range = 0, navDistance = 0, navTime = 0, fuelCapacity = 0, rpmLimit = 0;
+    float wear[5] = {};
+    scs_s32_t gear = 0, restStop = 0;
+    bool parking = false, engine = false, fuelWarning = false;
+    std::string job;
 };
 
 State st;
 FILE *out = nullptr;
-ULONGLONG lastSample = 0;
+ULONGLONG lastSample = 0, lastLive = 0;
+HANDLE liveMap = nullptr;
+struct Live { volatile LONG seq; LONG size; char json[8184]; } *live = nullptr;
+std::string session;
 scs_log_t gameLog = nullptr;
 
 void log(const char *msg)
@@ -104,6 +114,12 @@ std::string text(const scs_named_value_t *a, const char *name)
     return v && v->value.type == SCS_VALUE_TYPE_string && v->value.value_string.value ? v->value.value_string.value : "";
 }
 
+float real(const scs_named_value_t *a, const char *name)
+{
+    const scs_named_value_t *v = find(a, name);
+    return v && v->value.type == SCS_VALUE_TYPE_float ? v->value.value_float.value : 0;
+}
+
 std::wstring gameLogPath; // vacía si no se juega con la carpeta de la web
 long long gameLogPos = 0;
 std::string gameLogRest, profile;
@@ -145,6 +161,47 @@ void emit(const char *type, const std::string &data)
     fflush(out);
 }
 
+/** Abre la memoria compartida. Si falla, solo se queda sin datos el tracker. */
+void openLive()
+{
+    session = std::to_string(GetCurrentProcessId()) + "-" + std::to_string(GetTickCount64());
+    lastLive = 0;
+    liveMap = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(Live), L"Local\\ETS2EconomyLive");
+    if (liveMap) live = static_cast<Live *>(MapViewOfFile(liveMap, FILE_MAP_WRITE, 0, 0, sizeof(Live)));
+}
+
+void closeLive()
+{
+    if (live) UnmapViewOfFile(live);
+    if (liveMap) CloseHandle(liveMap);
+    live = nullptr;
+    liveMap = nullptr;
+}
+
+void writeLive()
+{
+    if (!live) return;
+    float wear = 0;
+    for (const float w : st.wear) if (w > wear) wear = w;
+    std::string d = "{\"session\":" + quote(session.c_str()) + ",\"profile\":" + quote(profile.c_str())
+        + ",\"game_time\":" + std::to_string(st.gameTime) + ",\"paused\":" + (st.paused ? "true" : "false")
+        + ",\"scale\":" + number(st.scale) + ",\"speed_kmh\":" + number(std::fabs(st.speed) * 3.6) + ",\"limit_kmh\":" + number(st.limit * 3.6)
+        + ",\"cruise_kmh\":" + number(st.cruise * 3.6) + ",\"rpm\":" + number(st.rpm) + ",\"rpm_limit\":" + number(st.rpmLimit)
+        + ",\"gear\":" + std::to_string(st.gear) + ",\"parking\":" + (st.parking ? "true" : "false") + ",\"engine\":" + (st.engine ? "true" : "false")
+        + ",\"odometer_km\":" + number(st.odometer) + ",\"fuel_l\":" + number(st.fuel) + ",\"fuel_capacity_l\":" + number(st.fuelCapacity)
+        + ",\"fuel_range_km\":" + number(st.range) + ",\"fuel_warning\":" + (st.fuelWarning ? "true" : "false")
+        + ",\"nav_km\":" + number(st.navDistance / 1000) + ",\"nav_min\":" + number(st.navTime / 60) + ",\"rest_stop_min\":" + std::to_string(st.restStop)
+        + ",\"truck_damage\":" + number(wear) + ",\"cargo_damage\":" + number(st.cargoDamage)
+        + ",\"truck\":" + quote(st.truck.c_str()) + ",\"truck_id\":" + quote(st.truckId.c_str())
+        + ",\"job\":" + (st.job.empty() ? "null" : st.job) + "}";
+    if (d.size() > sizeof live->json) return;
+    // Impar mientras se escribe: el cliente descarta lo que lea a medias
+    InterlockedIncrement(&live->seq);
+    live->size = static_cast<LONG>(d.size());
+    memcpy(live->json, d.data(), d.size());
+    InterlockedIncrement(&live->seq);
+}
+
 SCSAPI_VOID onGameplay(const scs_event_t, const void *const info, const scs_context_t)
 {
     const auto *e = static_cast<const scs_telemetry_gameplay_event_t *>(info);
@@ -176,6 +233,8 @@ SCSAPI_VOID onConfiguration(const scs_event_t, const void *const info, const scs
     if (strcmp(c->id, SCS_TELEMETRY_CONFIG_truck) == 0) {
         st.truckId = text(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_id);
         st.truck = text(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_brand) + " " + text(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_name);
+        st.fuelCapacity = real(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_fuel_capacity);
+        st.rpmLimit = real(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_rpm_limit);
         return;
     }
     if (strcmp(c->id, SCS_TELEMETRY_CONFIG_job) != 0) return;
@@ -183,8 +242,10 @@ SCSAPI_VOID onConfiguration(const scs_event_t, const void *const info, const scs
     if (cargo.empty()) {
         // Sin trabajo. No se borran carga ni ciudades: el evento de entrega puede llegar después de este.
         st.jobKey.clear();
+        st.job.clear();
         return;
     }
+    st.job = object(c->attributes);
     st.cargo = cargo;
     st.from = text(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_source_city_id);
     st.to = text(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_destination_city_id);
@@ -205,6 +266,10 @@ SCSAPI_VOID onPause(const scs_event_t event, const void *const, const scs_contex
 SCSAPI_VOID onFrameEnd(const scs_event_t, const void *const, const scs_context_t)
 {
     const ULONGLONG now = GetTickCount64();
+    if (now - lastLive >= LIVE_MS) {
+        lastLive = now;
+        writeLive();
+    }
     if (st.gameTime == 0 || (lastSample && now - lastSample < SAMPLE_MS)) return;
     lastSample = now;
     std::string d = "{\"speed_kmh\":" + number(std::fabs(st.speed) * 3.6) + ",\"odometer_km\":" + number(st.odometer)
@@ -220,6 +285,16 @@ SCSAPI_VOID onFrameEnd(const scs_event_t, const void *const, const scs_context_t
 SCSAPI_VOID storeFloat(const scs_string_t, const scs_u32_t, const scs_value_t *const v, const scs_context_t ctx)
 {
     if (v && v->type == SCS_VALUE_TYPE_float) *static_cast<float *>(ctx) = v->value_float.value;
+}
+
+SCSAPI_VOID storeInt(const scs_string_t, const scs_u32_t, const scs_value_t *const v, const scs_context_t ctx)
+{
+    if (v && v->type == SCS_VALUE_TYPE_s32) *static_cast<scs_s32_t *>(ctx) = v->value_s32.value;
+}
+
+SCSAPI_VOID storeBool(const scs_string_t, const scs_u32_t, const scs_value_t *const v, const scs_context_t ctx)
+{
+    if (v && v->type == SCS_VALUE_TYPE_bool) *static_cast<bool *>(ctx) = v->value_bool.value != 0;
 }
 
 SCSAPI_VOID storeTime(const scs_string_t, const scs_u32_t, const scs_value_t *const v, const scs_context_t)
@@ -313,12 +388,34 @@ SCSAPI_RESULT scs_telemetry_init(const scs_u32_t version, const scs_telemetry_in
     p->register_for_channel(SCS_TELEMETRY_TRUCK_CHANNEL_odometer, SCS_U32_NIL, SCS_VALUE_TYPE_float, none, storeFloat, &st.odometer);
     p->register_for_channel(SCS_TELEMETRY_TRUCK_CHANNEL_fuel, SCS_U32_NIL, SCS_VALUE_TYPE_float, none, storeFloat, &st.fuel);
     p->register_for_channel(SCS_TELEMETRY_JOB_CHANNEL_cargo_damage, SCS_U32_NIL, SCS_VALUE_TYPE_float, none, storeFloat, &st.cargoDamage);
+    const struct { const char *name; float *to; } floats[] = {
+        {SCS_TELEMETRY_CHANNEL_local_scale, &st.scale},
+        {SCS_TELEMETRY_TRUCK_CHANNEL_navigation_speed_limit, &st.limit},
+        {SCS_TELEMETRY_TRUCK_CHANNEL_cruise_control, &st.cruise},
+        {SCS_TELEMETRY_TRUCK_CHANNEL_engine_rpm, &st.rpm},
+        {SCS_TELEMETRY_TRUCK_CHANNEL_fuel_range, &st.range},
+        {SCS_TELEMETRY_TRUCK_CHANNEL_navigation_distance, &st.navDistance},
+        {SCS_TELEMETRY_TRUCK_CHANNEL_navigation_time, &st.navTime},
+        {SCS_TELEMETRY_TRUCK_CHANNEL_wear_engine, &st.wear[0]},
+        {SCS_TELEMETRY_TRUCK_CHANNEL_wear_transmission, &st.wear[1]},
+        {SCS_TELEMETRY_TRUCK_CHANNEL_wear_cabin, &st.wear[2]},
+        {SCS_TELEMETRY_TRUCK_CHANNEL_wear_chassis, &st.wear[3]},
+        {SCS_TELEMETRY_TRUCK_CHANNEL_wear_wheels, &st.wear[4]},
+    };
+    for (const auto &c : floats) p->register_for_channel(c.name, SCS_U32_NIL, SCS_VALUE_TYPE_float, none, storeFloat, c.to);
+    p->register_for_channel(SCS_TELEMETRY_TRUCK_CHANNEL_displayed_gear, SCS_U32_NIL, SCS_VALUE_TYPE_s32, none, storeInt, &st.gear);
+    p->register_for_channel(SCS_TELEMETRY_CHANNEL_next_rest_stop, SCS_U32_NIL, SCS_VALUE_TYPE_s32, none, storeInt, &st.restStop);
+    p->register_for_channel(SCS_TELEMETRY_TRUCK_CHANNEL_parking_brake, SCS_U32_NIL, SCS_VALUE_TYPE_bool, none, storeBool, &st.parking);
+    p->register_for_channel(SCS_TELEMETRY_TRUCK_CHANNEL_engine_enabled, SCS_U32_NIL, SCS_VALUE_TYPE_bool, none, storeBool, &st.engine);
+    p->register_for_channel(SCS_TELEMETRY_TRUCK_CHANNEL_fuel_warning, SCS_U32_NIL, SCS_VALUE_TYPE_bool, none, storeBool, &st.fuelWarning);
+    openLive();
     log("[ETS2 Economy] telemetria activa");
     return SCS_RESULT_ok;
 }
 
 SCSAPI_VOID scs_telemetry_shutdown(void)
 {
+    closeLive();
     if (out) fclose(out);
     out = nullptr;
     gameLog = nullptr;

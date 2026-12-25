@@ -37,6 +37,23 @@ static bool fakeLog(const char *home)
 }
 static void writeLog(const char *s) { FILE *f = _wfopen(logFile.c_str(), L"ab"); if (f) { fputs(s, f); fclose(f); } }
 
+/** Lo que lee el tracker del cliente. */
+static bool liveOk()
+{
+    HANDLE m = OpenFileMappingW(FILE_MAP_READ, FALSE, L"Local\\ETS2EconomyLive");
+    const char *p = m ? static_cast<const char *>(MapViewOfFile(m, FILE_MAP_READ, 0, 0, 0)) : nullptr;
+    if (!p) return false;
+    const LONG *head = reinterpret_cast<const LONG *>(p);
+    const std::string json(p + 8, static_cast<size_t>(head[1]));
+    printf("tracker: %s\n", json.c_str());
+    const bool ok = head[0] == 2;
+    UnmapViewOfFile(p);
+    CloseHandle(m);
+    for (const char *s : {"\"game_time\":5000", "\"paused\":false", "\"speed_kmh\":81.000", "\"nav_km\":357.000", "\"engine\":true", "\"destination.city.id\":\"madrid\""})
+        if (json.find(s) == std::string::npos) return false;
+    return ok;
+}
+
 int main(int argc, char **argv)
 {
     HMODULE dll = argc > 1 ? LoadLibraryA(argv[1]) : nullptr;
@@ -69,7 +86,10 @@ int main(int argc, char **argv)
     scs_named_value_t job[] = {str("cargo.id", "apples"), str("cargo", "Manzanas de A Coru\xc3\xb1" "a"), str("source.city.id", "valencia"), str("destination.city.id", "madrid"), num("income", 1200), flt("cargo.mass", 18000), end};
     config("job", job);
     config("job", job); // el juego la repite: no debe duplicarse
+    v = {}; v.type = SCS_VALUE_TYPE_float; v.value_float.value = 357000; channel("truck.navigation.distance", v);
+    v = {}; v.type = SCS_VALUE_TYPE_bool; v.value_bool.value = 1; channel("truck.engine.enabled", v);
     frame(); frame();
+    if (!liveOk()) { printf("la memoria compartida no tiene lo esperado\n"); return 1; }
     writeLog("00:09:00.000 : New profile selected: 'ETS2 Economy'\n");
     scs_named_value_t toll[] = {num("pay.amount", 12), end};
     gameplay("player.tollgate.paid", toll);

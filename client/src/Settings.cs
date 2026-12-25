@@ -13,6 +13,14 @@ namespace Ets2Economy
         public string Url { get; set; } = WebApi.DefaultUrl;
         public string ProtectedToken { get; set; } = "";
         public string GameDir { get; set; } = "";
+        /// <summary>Ventana del tracker: "x,y,ancho,alto" y si estaba maximizada.</summary>
+        public string TrackerBounds { get; set; } = "";
+        public bool TrackerMaximized { get; set; }
+        /// <summary>Tacógrafo sobre el juego: "x,y", tamaño y opacidad.</summary>
+        public string OverlayPosition { get; set; } = "";
+        public double OverlayScale { get; set; } = 1;
+        public double OverlayOpacity { get; set; } = 0.9;
+        public bool TachoSound { get; set; } = true;
 
         private static string FilePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ETS2Economy", "settings.json");
 
