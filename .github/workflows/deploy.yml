@@ -19,7 +19,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: deploy
+  # Los despliegues van de uno en uno. Las comprobaciones de cada PR van aparte: GitHub solo guarda un trabajo en espera por
+  # grupo, y las de una PR nueva cancelaban el despliegue pendiente de main.
+  group: ${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
   cancel-in-progress: false
 
 jobs:
