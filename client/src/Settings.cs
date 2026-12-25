@@ -13,9 +13,7 @@ namespace Ets2Economy
         public string Url { get; set; } = WebApi.DefaultUrl;
         public string ProtectedToken { get; set; } = "";
         public string Root { get; set; } = "";
-        public string Profile { get; set; } = "";
         public string GameDir { get; set; } = "";
-        public bool SendTelemetry { get; set; } = true;
 
         private static string FilePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ETS2Economy", "settings.json");
 

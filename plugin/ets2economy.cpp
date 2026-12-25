@@ -8,6 +8,7 @@
 #define _WIN32_WINNT 0x0601
 #endif
 #include <windows.h>
+#include <shlobj.h>
 #include <share.h>
 #include <cstdio>
 #include <cmath>
@@ -103,10 +104,43 @@ std::string text(const scs_named_value_t *a, const char *name)
     return v && v->value.type == SCS_VALUE_TYPE_string && v->value.value_string.value ? v->value.value_string.value : "";
 }
 
+std::wstring gameLogPath;
+long long gameLogPos = 0;
+std::string gameLogRest, profile;
+
+/**
+ * El SDK no dice con qué perfil se juega, pero el juego lo apunta en game.log.txt: "New profile selected: 'Nombre'".
+ * Lee lo añadido desde la última vez. Con el perfil en cada línea, el cliente envía solo los viajes del perfil de la web.
+ */
+void readProfile()
+{
+    FILE *f = gameLogPath.empty() ? nullptr : _wfsopen(gameLogPath.c_str(), L"rb", _SH_DENYNO);
+    if (!f) return;
+    _fseeki64(f, 0, SEEK_END);
+    if (_ftelli64(f) < gameLogPos) { gameLogPos = 0; gameLogRest.clear(); }
+    _fseeki64(f, gameLogPos, SEEK_SET);
+    char buf[16384];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof buf, f)) > 0) {
+        gameLogPos += static_cast<long long>(n);
+        gameLogRest.append(buf, n);
+        size_t end;
+        while ((end = gameLogRest.find('\n')) != std::string::npos) {
+            static const std::string KEY = " : New profile selected: '";
+            const std::string line = gameLogRest.substr(0, end);
+            gameLogRest.erase(0, end + 1);
+            const size_t a = line.find(KEY), b = line.rfind('\'');
+            if (a != std::string::npos && b >= a + KEY.size()) profile = line.substr(a + KEY.size(), b - a - KEY.size());
+        }
+    }
+    fclose(f);
+}
+
 void emit(const char *type, const std::string &data)
 {
     if (!out) return;
-    fprintf(out, "{\"type\":\"%s\",\"game_time\":%u,\"data\":%s}\n", type, st.gameTime, data.c_str());
+    readProfile();
+    fprintf(out, "{\"type\":\"%s\",\"game_time\":%u,\"profile\":%s,\"data\":%s}\n", type, st.gameTime, quote(profile.c_str()).c_str(), data.c_str());
     fflush(out);
 }
 
@@ -224,6 +258,11 @@ SCSAPI_RESULT scs_telemetry_init(const scs_u32_t version, const scs_telemetry_in
     gameLog = p->common.log;
     st = State();
     lastSample = 0;
+    wchar_t docs[MAX_PATH];
+    gameLogPath = SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, docs) == S_OK ? std::wstring(docs) + L"\\Euro Truck Simulator 2\\game.log.txt" : L"";
+    gameLogPos = 0;
+    gameLogRest.clear();
+    profile.clear();
     if (!openOutput()) {
         log("[ETS2 Economy] no se pudo crear el fichero de telemetria");
         gameLog = nullptr;

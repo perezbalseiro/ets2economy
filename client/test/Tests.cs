@@ -50,18 +50,34 @@ public static class Tests
         return d;
     }
 
+    /// <summary>Contenido de toda una carpeta, para comprobar que nadie la ha tocado.</summary>
+    private static string Snapshot(string dir) => string.Join("\n", Directory.GetFiles(dir, "*", SearchOption.AllDirectories).OrderBy(f => f, StringComparer.Ordinal)
+        .Select(f => f + "|" + File.GetLastWriteTimeUtc(f).Ticks + "|" + Convert.ToBase64String(File.ReadAllBytes(f))));
+
     private static void Profiles(string root)
     {
-        string p = Path.Combine(root, "profiles", Hex("Camión Ñ"));
-        Directory.CreateDirectory(p);
-        Directory.CreateDirectory(Path.Combine(root, "steam_profiles", Hex("Nube")));
-        Directory.CreateDirectory(Path.Combine(root, "profiles", "copia.bak"));
-        Directory.CreateDirectory(Path.Combine(root, "steam_profiles(1.62).bak", Hex("Vieja")));
-        var list = GameProfiles.List(root);
-        Check(list.Count == 2 && list[0].Name == "Camión Ñ" && !list[0].Cloud && list[1].Cloud, "perfiles: locales primero, sin copias .bak");
+        bool threw = false;
+        try { GameProfiles.Ensure(root, 7, "X", out _); } catch (DirectoryNotFoundException) { threw = true; }
+        Check(threw && !Directory.Exists(root), "perfil: sin carpeta del juego no crea nada");
+
+        string mine = Path.Combine(root, "profiles", Hex("Camión Ñ")), cloud = Path.Combine(root, "steam_profiles", Hex("Nube"));
+        string same = Path.Combine(root, "profiles", Hex("ETS2 Economy"));
+        foreach (string d in new[] { mine, cloud, same })
+        {
+            MakeSave(d, "autosave", "del jugador", DateTime.UtcNow);
+            File.WriteAllText(Path.Combine(d, "profile.sii"), "perfil del jugador");
+        }
+        string before = Snapshot(mine) + Snapshot(cloud) + Snapshot(same);
+
+        var profile = GameProfiles.Ensure(root, 7, "José \"T\"", out bool created);
+        Check(created && profile.Name == "ETS2 Economy 2" && Path.GetFileName(profile.Folder) == Hex("ETS2 Economy 2"), "perfil: crea uno propio aunque el nombre esté ocupado");
+        string sii = File.ReadAllText(Path.Combine(profile.Folder, "profile.sii"));
+        Check(sii.Contains(" profile_name: \"ETS2 Economy 2\"\n") && sii.Contains(" company_name: \"Jos\\xc3\\xa9 \\\"T\\\"\"\n"), "perfil: contenido y escapes");
+        Check(GameProfiles.Ensure(root, 7, "X", out created).Folder == profile.Folder && !created, "perfil: la segunda vez usa el mismo");
+        Check(GameProfiles.Ensure(root, 8, "Y", out created).Folder != profile.Folder && created, "perfil: otra cuenta, otro perfil");
         Check(GameProfiles.NormalizeRoot(Path.Combine(root, "profiles") + Path.DirectorySeparatorChar) == root, "perfiles: acepta la carpeta profiles");
-        var profile = list[0];
         Check(GameProfiles.LatestSave(profile) == null, "partida: perfil sin partidas");
+        string p = profile.Folder;
 
         var t = DateTime.UtcNow.AddHours(-2);
         string one = MakeSave(p, "1", "manual", t);
@@ -77,17 +93,18 @@ public static class Tests
         string b = GameProfiles.WriteWebSave(profile, auto, game, info);
         Check(b != a && File.ReadAllText(Path.Combine(a, "game.sii")).StartsWith("el jugador"), "partida web: no pisa lo que guardó el jugador");
         Check(File.ReadAllText(Path.Combine(one, "game.sii")) == "manual" && File.ReadAllText(Path.Combine(auto, "game.sii")) == "auto", "partida web: las demás intactas");
-        bool threw = false;
-        try { GameProfiles.WriteWebSave(list[1], auto, game, info); } catch (InvalidOperationException) { threw = true; }
-        Check(threw, "partida web: no escribe en perfiles de la nube");
+        threw = false;
+        try { GameProfiles.WriteWebSave(new GameProfile(mine, "Camión Ñ"), auto, game, info); } catch (InvalidOperationException) { threw = true; }
+        Check(threw, "partida web: se niega a escribir en un perfil que no es nuestro");
+        Check(before == Snapshot(mine) + Snapshot(cloud) + Snapshot(same), "perfiles del jugador: idénticos byte a byte");
     }
 
     private static void Telemetry(string dir)
     {
         Directory.CreateDirectory(dir);
         string file = Path.Combine(dir, "100-1.jsonl");
-        const string S = "{\"type\":\"sample\",\"game_time\":5,\"data\":{\"speed_kmh\":1}}\n", E = "{\"type\":\"tollgate\",\"game_time\":5,\"data\":{\"pay.amount\":3}}\n";
-        var r = new TelemetryReader(dir);
+        const string S = "{\"type\":\"sample\",\"game_time\":5,\"profile\":\"ETS2 Economy\",\"data\":{\"speed_kmh\":1}}\n", E = "{\"type\":\"tollgate\",\"game_time\":5,\"profile\":\"ETS2 Economy\",\"data\":{\"pay.amount\":3}}\n";
+        var r = new TelemetryReader(dir, "ETS2 Economy");
         var sent = new List<string>();
         using (var w = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.Read))
         {
@@ -112,8 +129,11 @@ public static class Tests
         Check(!File.Exists(file) && File.ReadAllText(Path.Combine(dir, "rechazados.log")).Contains("tollgate"), "telemetría: aparta lo que la web rechaza");
 
         File.WriteAllText(file, E);
-        r.Pump(null);
-        Check(!File.Exists(file) && sent.Count == 2, "telemetría: desactivada no envía");
+        r.Pump(sent.Add);
+        sent.RemoveAt(2);
+        File.WriteAllText(file, (S + E).Replace("ETS2 Economy", "Pérez Balseiro") + E.Replace("ETS2 Economy", ""));
+        r.Pump(sent.Add);
+        Check(!File.Exists(file) && sent.Count == 2 && r.OtherProfile, "telemetría: no envía lo de otros perfiles");
 
         File.WriteAllText(file, string.Concat(Enumerable.Repeat(E, 450)));
         r.Pump(sent.Add);
@@ -137,10 +157,11 @@ public static class Tests
     private static void EndToEnd(string tmp, WebApi api)
     {
         var state = (Dictionary<string, object>)api.Me()["state"];
-        string p = Path.Combine(tmp, "e2e", "profiles", Hex("ETS2 Economy"));
+        string e2e = Path.Combine(tmp, "e2e");
+        Directory.CreateDirectory(e2e);
+        var profile = GameProfiles.Ensure(e2e, 1, "Prueba", out _);
         string game = File.ReadAllText(Environment.GetEnvironmentVariable("ETS2E_TEST_SAVE"));
-        MakeSave(p, "autosave", game, DateTime.UtcNow);
-        var profile = GameProfiles.List(Path.Combine(tmp, "e2e"))[0];
+        MakeSave(profile.Folder, "autosave", game, DateTime.UtcNow);
         string dir = SaveSync.Run(api, profile, GameProfiles.LatestSave(profile)!);
         string result = File.ReadAllText(Path.Combine(dir, "game.sii")), info = File.ReadAllText(Path.Combine(dir, "info.sii"));
         Check(result.Contains("money_account: " + state["money"]) && !game.Contains("money_account: " + state["money"]), "completo: el dinero de la web llega a la partida");
@@ -151,7 +172,7 @@ public static class Tests
         Directory.CreateDirectory(tel);
         File.Copy(Environment.GetEnvironmentVariable("ETS2E_TEST_TELEMETRY"), Path.Combine(tel, "200-2.jsonl"));
         string? body = null;
-        new TelemetryReader(tel).Pump(b => { body = b; api.SendEvents(b); });
+        new TelemetryReader(tel, "ETS2 Economy").Pump(b => { body = b; api.SendEvents(b); });
         api.SendEvents(body!); // reintento: el servidor no debe duplicarlo
         Check(!File.Exists(Path.Combine(tel, "rechazados.log")) && body != null, "completo: la web acepta la telemetría del plugin");
         int status = 0;

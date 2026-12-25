@@ -218,7 +218,7 @@ final class Api
     {
         if ($hq !== $residence && $doc->byId('garage.' . $residence) !== null) {
             throw new HttpError(422, "La sede de este perfil es {$hq}, pero tu residencia en la web es {$residence}. "
-                . 'Crea en el juego un perfil nuevo con la sede en esa ciudad.', ['code' => 'hq_mismatch']);
+                . 'Borra ese perfil en el juego, vuelve a conectar el programa y elige esa ciudad como sede.', ['code' => 'hq_mismatch']);
         }
     }
 

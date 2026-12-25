@@ -3,15 +3,14 @@
 Un único `ETS2Economy.exe` (.NET Framework 4.8, que ya viene con Windows) con el plugin dentro. La lógica económica está en el servidor.
 
 1. **Cuenta**: el jugador pega un token creado en Configuración > API - Tracker. Se guarda cifrado con su cuenta de Windows (DPAPI).
-2. **De la web al juego**: sube `info.sii` y `game.sii` de la partida más reciente del perfil elegido y escribe la respuesta como partida nueva, «ETS2 Economy». Nunca modifica otras partidas ni perfiles de la nube de Steam; si el jugador guarda encima de la nuestra, la siguiente va a otra carpeta.
-3. **Del juego a la web**: instala el [plugin](../plugin) y envía cada 5 s lo que este apunta en `%LOCALAPPDATA%\ETS2Economy\telemetry`. Sin conexión, lo pendiente se envía después.
+2. **De la web al juego**: la primera vez que conecta crea en `profiles` un perfil «ETS2 Economy», marcado con `ets2economy.txt`, y solo escribe en ese. Sube `info.sii` y `game.sii` de su partida más reciente y escribe la respuesta como partida nueva. Si el jugador guarda encima de la nuestra, la siguiente va a otra carpeta.
+3. **Del juego a la web**: instala el [plugin](../plugin) y envía cada 5 s lo jugado con ese perfil, que el plugin apunta en `%LOCALAPPDATA%\ETS2Economy\telemetry`. Sin conexión, lo pendiente se envía después.
 
 ## Límites de esta versión
 
 - Los eventos se guardan y se muestran, pero no liquidan trabajos ni mueven dinero.
 - Las ofertas de la bolsa de trabajo aún no se escriben en la partida.
-- El jugador crea el perfil a mano, con la sede en su ciudad de residencia de la web.
-- El SDK no dice qué perfil se está jugando: si se juega con otro, hay que desactivar el envío.
+- La sede se elige en el juego y tiene que ser la ciudad de residencia de la web.
 
 ## Compilar y probar (Linux)
 

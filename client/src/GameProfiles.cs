@@ -12,18 +12,17 @@ namespace Ets2Economy
     {
         public string Folder { get; }
         public string Name { get; }
-        /// <summary>Perfil en la nube de Steam: no se usa, porque Steam podría pisar o mezclar las partidas.</summary>
-        public bool Cloud { get; }
-        public GameProfile(string folder, string name, bool cloud) { Folder = folder; Name = name; Cloud = cloud; }
-        public override string ToString() => Name;
+        public GameProfile(string folder, string name) { Folder = folder; Name = name; }
     }
 
     /// <summary>
-    /// Perfiles y partidas del juego en Documentos\Euro Truck Simulator 2.
-    /// Regla: nunca se modifica ni se borra una partida del jugador; la de la web se escribe en una carpeta aparte.
+    /// Perfil propio de la web en Documentos\Euro Truck Simulator 2\profiles.
+    /// Regla: el cliente solo escribe en el perfil que creó él (lleva nuestra marca). Los demás perfiles no se abren ni se
+    /// modifican, y steam_profiles ni se mira. Dentro del nuestro tampoco se pisan las partidas que guarde el jugador.
     /// </summary>
     public static class GameProfiles
     {
+        public const string BaseName = "ETS2 Economy";
         private const string Marker = "ets2economy.txt";
 
         public static string DefaultRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Euro Truck Simulator 2");
@@ -36,23 +35,66 @@ namespace Ets2Economy
             return last == "profiles" || last == "steam_profiles" ? Path.GetDirectoryName(path) : path;
         }
 
-        public static List<GameProfile> List(string root)
+        /// <summary>Devuelve el perfil de este jugador y, si no existe, lo crea. No toca ningún otro.</summary>
+        public static GameProfile Ensure(string root, int playerId, string company, out bool created)
         {
-            var found = new List<GameProfile>();
-            foreach (string kind in new[] { "profiles", "steam_profiles" })
+            if (!Directory.Exists(root)) throw new DirectoryNotFoundException(root);
+            string dir = Path.Combine(root, "profiles"), owner = playerId.ToString();
+            Directory.CreateDirectory(dir);
+            created = false;
+            foreach (string d in Directory.GetDirectories(dir))
             {
-                string dir = Path.Combine(root, kind);
-                if (!Directory.Exists(dir)) continue;
-                foreach (string p in Directory.GetDirectories(dir))
-                {
-                    string? name = DecodeName(Path.GetFileName(p));
-                    if (name != null) found.Add(new GameProfile(p, name, kind == "steam_profiles"));
-                }
+                string? name = DecodeName(Path.GetFileName(d));
+                if (name == null || Owner(d) != owner) continue;
+                if (!File.Exists(Path.Combine(d, "profile.sii"))) { WriteProfile(d, name, company); created = true; }
+                return new GameProfile(d, name);
             }
-            return found.OrderBy(p => p.Cloud).ThenBy(p => p.Name).ToList();
+            // Si ya hay un perfil con ese nombre que no es nuestro, se usa otro nombre
+            string free = BaseName;
+            for (int n = 2; Directory.Exists(Path.Combine(dir, EncodeName(free))); n++) free = BaseName + " " + n;
+            string folder = Path.Combine(dir, EncodeName(free));
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, Marker), owner);
+            WriteProfile(folder, free, company);
+            created = true;
+            return new GameProfile(folder, free);
+        }
+
+        private static string? Owner(string folder)
+        {
+            string f = Path.Combine(folder, Marker);
+            return File.Exists(f) ? File.ReadAllText(f).Trim() : null;
+        }
+
+        /// <summary>
+        /// Lo mínimo que guarda el juego al crear un perfil, en texto. Sin partidas: el juego empieza una nueva al entrar.
+        /// No se copia nada de los perfiles del jugador, que llevan su sesión de World of Trucks.
+        /// </summary>
+        private static void WriteProfile(string folder, string name, string company)
+        {
+            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            string text = "SiiNunit\n{\nuser_profile : _nameless.1.0 {\n face: 1\n brand: volvo_fh16_2012\n map_path: \"/map/europe.mbd\"\n logo: logo_4\n"
+                + $" company_name: {Quote(company)}\n male: true\n cached_experience: 0\n cached_distance: 0\n user_data: 0\n active_mods: 0\n version: 6\n"
+                + $" online_user_name: \"\"\n online_password: \"\"\n profile_name: {Quote(name)}\n creation_time: {now}\n save_time: {now}\n}}\n\n}}\n";
+            File.WriteAllText(Path.Combine(folder, "profile.sii"), text, new UTF8Encoding(false));
+        }
+
+        /// <summary>Texto entre comillas como lo escribe el juego: lo que no es ASCII va byte a byte como \xNN.</summary>
+        public static string Quote(string s)
+        {
+            var r = new StringBuilder("\"");
+            foreach (byte b in Encoding.UTF8.GetBytes(s))
+            {
+                if (b == '"' || b == '\\') r.Append('\\').Append((char)b);
+                else if (b >= 0x20 && b < 0x7f) r.Append((char)b);
+                else r.Append("\\x").Append(b.ToString("x2"));
+            }
+            return r.Append('"').ToString();
         }
 
         /// <summary>El juego nombra cada carpeta con el nombre del perfil en UTF-8 y hexadecimal.</summary>
+        public static string EncodeName(string name) => BitConverter.ToString(Encoding.UTF8.GetBytes(name)).Replace("-", "");
+
         public static string? DecodeName(string hex)
         {
             if (hex.Length == 0 || hex.Length % 2 != 0 || !Regex.IsMatch(hex, "^[0-9A-Fa-f]+$")) return null;
@@ -75,7 +117,7 @@ namespace Ets2Economy
         /// <summary>Escribe la partida preparada y devuelve su carpeta.</summary>
         public static string WriteWebSave(GameProfile profile, string source, byte[] game, byte[] info)
         {
-            if (profile.Cloud) throw new InvalidOperationException("Perfil en la nube de Steam");
+            if (Owner(profile.Folder) == null) throw new InvalidOperationException("Ese perfil no lo creó ETS2 Economy");
             string target = WebSlot(profile);
             // Primero en una carpeta temporal: si algo falla a medias, el juego no ve una partida incompleta
             string tmp = Path.Combine(profile.Folder, "ets2economy.tmp");

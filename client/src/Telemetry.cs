@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Web.Script.Serialization;
 
 namespace Ets2Economy
 {
@@ -15,17 +16,23 @@ namespace Ets2Economy
         private const int MaxEvents = 200;
         private const int MaxBytes = 256 * 1024;
         private readonly string _dir;
+        private readonly string _own;
 
-        public TelemetryReader(string dir) { _dir = dir; }
+        /// <param name="profile">Perfil creado para la web: lo que se juegue con cualquier otro no se envía.</param>
+        public TelemetryReader(string dir, string profile) { _dir = dir; _own = ProfileMark + new JavaScriptSerializer().Serialize(profile) + ",\"data\":"; }
+
+        private const string ProfileMark = ",\"profile\":";
 
         public static string DefaultDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ETS2Economy", "telemetry");
 
         /// <summary>Última muestra leída, en JSON, para enseñarla en la ventana.</summary>
         public string? LastSample { get; private set; }
         public int EventsSent { get; private set; }
+        /// <summary>Lo último leído era de otro perfil y se descartó.</summary>
+        public bool OtherProfile { get; private set; }
 
-        /// <summary>Envía lo pendiente. Con send = null solo lo da por leído (envío desactivado por el jugador).</summary>
-        public void Pump(Action<string>? send)
+        /// <summary>Envía lo pendiente.</summary>
+        public void Pump(Action<string> send)
         {
             if (!Directory.Exists(_dir)) return;
             foreach (string file in Directory.GetFiles(_dir, "*.jsonl").OrderBy(f => f, StringComparer.Ordinal))
@@ -36,7 +43,7 @@ namespace Ets2Economy
         }
 
         /// <returns>true si queda más por leer en el fichero</returns>
-        private bool PumpFile(string file, Action<string>? send)
+        private bool PumpFile(string file, Action<string> send)
         {
             long pos = ReadPos(file);
             byte[] chunk;
@@ -60,6 +67,11 @@ namespace Ets2Economy
                 string line = Encoding.UTF8.GetString(chunk, start, end - start).Trim();
                 if (line.StartsWith("{\"type\":\"") && line.EndsWith("}"))
                 {
+                    OtherProfile = !line.Contains(_own);
+                }
+                else line = "";
+                if (line != "" && !OtherProfile)
+                {
                     // De las muestras solo interesa la última; los eventos van todos, con un identificador para no repetirlos
                     if (line.StartsWith("{\"type\":\"sample\"")) sample = line;
                     else events.Add("{\"uid\":\"" + name + ":" + (pos + start) + "\"," + line.Substring(1));
@@ -68,7 +80,7 @@ namespace Ets2Economy
             }
             // Una línea que no cabe en un bloque entero está corrupta: se salta
             if (start == 0) { if (chunk.Length < MaxBytes) return false; start = chunk.Length; }
-            if (send != null && (events.Count > 0 || sample != null))
+            if (events.Count > 0 || sample != null)
             {
                 int count = events.Count;
                 if (sample != null) { events.Add(sample); LastSample = sample; }

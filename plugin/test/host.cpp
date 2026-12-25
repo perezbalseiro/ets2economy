@@ -1,5 +1,6 @@
 // Hace de juego: carga el plugin, registra sus funciones y simula un porte corto. Uso: host.exe <plugin.dll>
 #include <windows.h>
+#include <shlobj.h>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -25,6 +26,19 @@ static void config(const char *id, const scs_named_value_t *a) { scs_telemetry_c
 static void gameplay(const char *id, const scs_named_value_t *a) { scs_telemetry_gameplay_event_t e{id, a}; events[SCS_TELEMETRY_EVENT_gameplay](SCS_TELEMETRY_EVENT_gameplay, &e, nullptr); }
 static void frame() { events[SCS_TELEMETRY_EVENT_frame_end](SCS_TELEMETRY_EVENT_frame_end, nullptr, nullptr); }
 
+// Registro del juego de mentira. Si la carpeta del juego ya existe no se toca: podría ser un PC con ETS2.
+static std::wstring logFile;
+static bool fakeLog()
+{
+    wchar_t docs[MAX_PATH];
+    if (SHGetFolderPathW(nullptr, CSIDL_PERSONAL | CSIDL_FLAG_CREATE, nullptr, 0, docs) != S_OK) return false;
+    const std::wstring dir = std::wstring(docs) + L"\\Euro Truck Simulator 2";
+    if (!CreateDirectoryW(dir.c_str(), nullptr)) return false;
+    logFile = dir + L"\\game.log.txt";
+    return true;
+}
+static void writeLog(const char *s) { FILE *f = _wfopen(logFile.c_str(), L"ab"); if (f) { fputs(s, f); fclose(f); } }
+
 int main(int argc, char **argv)
 {
     HMODULE dll = argc > 1 ? LoadLibraryA(argv[1]) : nullptr;
@@ -32,6 +46,9 @@ int main(int argc, char **argv)
     auto init = reinterpret_cast<scs_result_t (__stdcall *)(scs_u32_t, const scs_telemetry_init_params_t *)>(reinterpret_cast<void *>(GetProcAddress(dll, "scs_telemetry_init")));
     auto shutdown = reinterpret_cast<void (__stdcall *)()>(reinterpret_cast<void *>(GetProcAddress(dll, "scs_telemetry_shutdown")));
     if (!init || !shutdown) { printf("faltan funciones exportadas\n"); return 1; }
+
+    if (!fakeLog()) { printf("ya existe la carpeta Euro Truck Simulator 2 en Documentos\n"); return 1; }
+    writeLog("00:00:10.424 : Set profile finished: 'Mi perfil'\n00:00:10.459 : New profile selected: 'Mi perfil'\n");
 
     scs_telemetry_init_params_v101_t p{};
     p.common.game_name = "Euro Truck Simulator 2";
@@ -55,6 +72,7 @@ int main(int argc, char **argv)
     config("job", job);
     config("job", job); // el juego la repite: no debe duplicarse
     frame(); frame();
+    writeLog("00:09:00.000 : New profile selected: 'ETS2 Economy'\n");
     scs_named_value_t toll[] = {num("pay.amount", 12), end};
     gameplay("player.tollgate.paid", toll);
     scs_named_value_t none[] = {end};
@@ -63,6 +81,8 @@ int main(int argc, char **argv)
     gameplay("job.delivered", done);
     shutdown();
     FreeLibrary(dll);
+    DeleteFileW(logFile.c_str());
+    RemoveDirectoryW(logFile.substr(0, logFile.rfind(L'\\')).c_str());
     printf("ok\n");
     return 0;
 }
