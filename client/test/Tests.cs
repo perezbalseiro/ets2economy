@@ -86,6 +86,10 @@ public static class Tests
         string oldBefore = Snapshot(old);
         var moved = GameProfiles.Ensure(home + "3", root + "-old", 7, "X", out created);
         Check(!created && File.ReadAllText(Path.Combine(moved.Folder, "save", "1", "game.sii")) == "de la 0.1" && Snapshot(old) == oldBefore, "perfil: copia el que la versión 0.1 creó en Documentos");
+        StartSave.Write(moved, new Dictionary<string, object> { ["hq_city"] = "valencia", ["money"] = 4000, ["skills"] = new Dictionary<string, object> { ["adr"] = 3 } });
+        string start = File.ReadAllText(Path.Combine(GameProfiles.LatestSave(moved)!, "game.sii"));
+        Check(Path.GetFileName(GameProfiles.LatestSave(moved)) == "2" && start.Contains(" hq_city: valencia\n") && start.Contains(" money_account: 4000\n") && start.Contains(" adr: 3\n")
+            && start.Contains(" new_game: false\n") && !start.Contains("{hq}") && !System.Text.RegularExpressions.Regex.IsMatch(start, "\\{[a-z_]+\\}"), "partida inicial: ciudad, dinero y carnets de la web");
         Check(GameInstall.LaunchArguments(@"C:\x") == "-applaunch 227300 -homedir \"C:\\x\"", "juego: argumentos de Steam");
         Check(GameProfiles.NormalizeRoot(Path.Combine(root, "profiles") + Path.DirectorySeparatorChar) == root, "perfiles: acepta la carpeta profiles");
         Check(GameProfiles.LatestSave(profile) == null, "partida: perfil sin partidas");
@@ -157,13 +161,16 @@ public static class Tests
         Directory.CreateDirectory(Path.Combine(game, "bin", "win_x64"));
         Check(!GameInstall.IsGame(game), "juego: carpeta sin ejecutable");
         File.WriteAllText(Path.Combine(game, "bin", "win_x64", "eurotrucks2.exe"), "");
-        Check(GameInstall.IsGame(game) && GameInstall.PluginState(game) == null, "juego: detectado, sin plugin");
+        Check(GameInstall.IsGame(game) && !GameInstall.HasPlugin(game), "juego: detectado, sin plugin");
         foreach (string f in new[] { "dlc_iberia.scs", "dlc_balkan_e.scs", "base.scs" }) File.WriteAllText(Path.Combine(game, f), "");
         Check(string.Join(",", GameInstall.DlcFiles(game)) == "dlc_balkan_e.scs,dlc_iberia.scs", "juego: DLC instalados");
-        GameInstall.InstallPlugin(game);
-        Check(GameInstall.PluginState(game) == true, "plugin: instalado");
         GameInstall.RemovePlugin(game);
-        Check(GameInstall.PluginState(game) == null, "plugin: quitado");
+        GameInstall.InstallPlugin(game);
+        string dll = Path.Combine(game, "bin", "win_x64", "plugins", "ets2economy.dll");
+        Check(GameInstall.HasPlugin(game) && File.Exists(dll), "plugin: puesto");
+        File.WriteAllText(dll + ".off", "");
+        GameInstall.RemovePlugin(game);
+        Check(!GameInstall.HasPlugin(game) && !File.Exists(dll + ".off"), "plugin: quitado, también la copia apartada");
         var libs = GameInstall.ParseLibraries("\"libraryfolders\"\n{\n \"0\"\n {\n  \"path\"\t\t\"E:\\\\Steam\"\n }\n}").ToList();
         Check(libs.Count == 1 && libs[0] == @"E:\Steam", "steam: lee libraryfolders.vdf");
     }
@@ -176,6 +183,9 @@ public static class Tests
         var profile = GameProfiles.Ensure(e2e, tmp, 1, "Prueba", out _);
         var dlcs = api.SendDlcs(new[] { "dlc_balkan_e.scs", "dlc_balkan_w.scs", "dlc_iberia.scs", "dlc_polar.scs", "dlc_krone.scs", "dlc_flags_es.scs" });
         Check(Convert.ToInt32(dlcs["maps"]) == 4 && Convert.ToInt32(dlcs["other"]) == 1, "completo: DLC reconocidos por la web");
+        StartSave.Write(profile, state);
+        string first = SaveSync.Run(api, profile, GameProfiles.LatestSave(profile)!);
+        Check(File.ReadAllText(Path.Combine(first, "game.sii")).Contains("hq_city: " + state["hq_city"]) && Directory.GetDirectories(Path.Combine(profile.Folder, "save")).Length == 1, "completo: la web acepta la partida inicial");
         string game = File.ReadAllText(Environment.GetEnvironmentVariable("ETS2E_TEST_SAVE"));
         MakeSave(profile.Folder, "autosave", game, DateTime.UtcNow);
         string dir = SaveSync.Run(api, profile, GameProfiles.LatestSave(profile)!);

@@ -45,6 +45,15 @@ namespace Ets2Economy
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
         private static extern uint GetShortPathName(string path, StringBuilder result, uint size);
 
+        /// <summary>true: la partida abierta usa la carpeta de la web. El juego mantiene abierto su game.log.txt mientras funciona.</summary>
+        public static bool IsWebGame(string home)
+        {
+            string log = Path.Combine(home, "Euro Truck Simulator 2", "game.log.txt");
+            if (!File.Exists(log)) return false;
+            try { using var f = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.None); return false; }
+            catch (IOException) { return true; }
+        }
+
         /// <summary>Carpeta del juego según las bibliotecas de Steam, o null.</summary>
         public static string? Find()
         {
@@ -66,12 +75,7 @@ namespace Ets2Economy
 
         private static string PluginPath(string game) => Path.Combine(game, "bin", "win_x64", "plugins", PluginName);
 
-        /// <summary>null: no está; false: hay otra versión; true: es la de este programa.</summary>
-        public static bool? PluginState(string game)
-        {
-            string f = PluginPath(game);
-            return File.Exists(f) ? File.ReadAllBytes(f).SequenceEqual(Resource("plugin.dll")) : null;
-        }
+        public static bool HasPlugin(string game) => File.Exists(PluginPath(game));
 
         public static void InstallPlugin(string game)
         {
@@ -79,7 +83,13 @@ namespace Ets2Economy
             File.WriteAllBytes(PluginPath(game), Resource("plugin.dll"));
         }
 
-        public static void RemovePlugin(string game) => File.Delete(PluginPath(game));
+        /// <summary>También borra la copia que el plugin aparta al cargarse (.off).</summary>
+        public static void RemovePlugin(string game)
+        {
+            if (!Directory.Exists(Path.GetDirectoryName(PluginPath(game)))) return;
+            File.Delete(PluginPath(game));
+            File.Delete(PluginPath(game) + ".off");
+        }
 
         public static byte[] Resource(string name)
         {

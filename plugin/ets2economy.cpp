@@ -246,6 +246,19 @@ std::wstring webHome()
     return !home.empty() && GetFileAttributesW((home + L"\\ets2economy.txt").c_str()) != INVALID_FILE_ATTRIBUTES ? home : L"";
 }
 
+/**
+ * Aparta la DLL de la carpeta plugins en cuanto está cargada. Con el acceso controlado a carpetas de Windows activo, un juego que
+ * lleve dentro una DLL desconocida no puede guardar en Documentos, así que no debe quedar ahí para las partidas normales.
+ */
+void moveAside()
+{
+    HMODULE self = nullptr;
+    wchar_t path[MAX_PATH];
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&moveAside), &self)) return;
+    const DWORD n = GetModuleFileNameW(self, path, MAX_PATH);
+    if (n > 0 && n < MAX_PATH) MoveFileExW(path, (std::wstring(path) + L".off").c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+
 bool openOutput()
 {
     wchar_t base[MAX_PATH];
@@ -267,6 +280,7 @@ SCSAPI_RESULT scs_telemetry_init(const scs_u32_t version, const scs_telemetry_in
     if (version != SCS_TELEMETRY_VERSION_1_01) return SCS_RESULT_unsupported;
     const auto *p = static_cast<const scs_telemetry_init_params_v101_t *>(params);
     if (strcmp(p->common.game_id, SCS_GAME_ID_EUT2) != 0) return SCS_RESULT_unsupported;
+    moveAside();
     gameLog = p->common.log;
     st = State();
     lastSample = 0;

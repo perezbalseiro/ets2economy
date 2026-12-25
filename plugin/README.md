@@ -1,6 +1,6 @@
 # Plugin de telemetría (C++)
 
-`ets2economy.dll` va en `Euro Truck Simulator 2\bin\win_x64\plugins`; lo copia el cliente. Usa el SDK oficial de SCS (cabeceras en `sdk/`, licencia MIT), que es de solo lectura, y no accede a la red.
+`ets2economy.dll` va en `Euro Truck Simulator 2\bin\win_x64\plugins`; el cliente la copia al pulsar «Jugar» y ella misma se renombra a `.off` al cargarse (motivo en `client/README.md`). Usa el SDK oficial de SCS (cabeceras en `sdk/`, licencia MIT), que es de solo lectura, y no accede a la red.
 
 Escribe un fichero por sesión en `%LOCALAPPDATA%\ETS2Economy\telemetry`, con una línea JSON por evento y el perfil con el que se juega (el SDK no lo da; se lee de `game.log.txt`). El perfil va vacío, y el cliente no envía nada, si el juego no se abrió con la carpeta de la web (`-homedir`):
 

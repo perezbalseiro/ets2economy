@@ -155,7 +155,7 @@ namespace Ets2Economy
         }
 
         /// <summary>Escribe la partida preparada y devuelve su carpeta.</summary>
-        public static string WriteWebSave(GameProfile profile, string source, byte[] game, byte[] info)
+        public static string WriteWebSave(GameProfile profile, string? source, byte[] game, byte[] info)
         {
             if (Owner(profile.Folder) == null) throw new InvalidOperationException("Ese perfil no lo creó ETS2 Economy");
             string target = WebSlot(profile);
@@ -165,9 +165,9 @@ namespace Ets2Economy
             Directory.CreateDirectory(tmp);
             File.WriteAllBytes(Path.Combine(tmp, "game.sii"), game);
             File.WriteAllBytes(Path.Combine(tmp, "info.sii"), info);
-            foreach (string extra in new[] { "preview.tga", "preview.mat" })
+            foreach (string extra in source == null ? new string[0] : new[] { "preview.tga", "preview.mat" })
             {
-                string f = Path.Combine(source, extra);
+                string f = Path.Combine(source!, extra);
                 if (File.Exists(f)) File.Copy(f, Path.Combine(tmp, extra));
             }
             File.WriteAllText(Path.Combine(tmp, Marker), Hash(game));
@@ -183,6 +183,7 @@ namespace Ets2Economy
         private static string WebSlot(GameProfile profile)
         {
             string dir = Path.Combine(profile.Folder, "save");
+            Directory.CreateDirectory(dir);
             foreach (string d in Directory.GetDirectories(dir))
             {
                 string marker = Path.Combine(d, Marker), game = Path.Combine(d, "game.sii");

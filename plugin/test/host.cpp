@@ -77,6 +77,7 @@ int main(int argc, char **argv)
     config("job", none);
     scs_named_value_t done[] = {num("revenue", 1150), flt("cargo.damage", 0.02f), flt("distance.km", 357), end};
     gameplay("job.delivered", done);
+    if (GetFileAttributesA(argv[1]) != INVALID_FILE_ATTRIBUTES) { printf("la DLL sigue en plugins\n"); return 1; }
     shutdown();
     FreeLibrary(dll);
     printf("ok\n");

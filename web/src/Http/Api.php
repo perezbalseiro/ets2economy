@@ -161,7 +161,11 @@ final class Api
         if (!is_array($files) || count($files) > 1000) {
             throw new HttpError(422, 'Se espera {"files": ["dlc_....scs"]}');
         }
-        return (new Dlcs($this->db))->sync((int) $player['id'], array_values($files));
+        $count = (new Dlcs($this->db))->sync((int) $player['id'], array_values($files));
+        // Sin el DLC de su ciudad de residencia, el juego no puede tener ahí la sede
+        $city = $this->db->prepare('SELECT dlc FROM cities WHERE code = ?');
+        $city->execute([$player['residence_city']]);
+        return $count + ['residence_ok' => (new Players($this->db))->canUseDlc((int) $player['id'], $city->fetchColumn() ?: null)];
     }
 
     /**
@@ -230,7 +234,7 @@ final class Api
     {
         if ($hq !== $residence && $doc->byId('garage.' . $residence) !== null) {
             throw new HttpError(422, "La sede de este perfil es {$hq}, pero tu residencia en la web es {$residence}. "
-                . 'Borra ese perfil en el juego, vuelve a conectar el programa y elige esa ciudad como sede.', ['code' => 'hq_mismatch']);
+                . 'Borra ese perfil en el juego y vuelve a conectar el programa: creará uno nuevo en esa ciudad.', ['code' => 'hq_mismatch']);
         }
     }
 

@@ -150,6 +150,7 @@ $toc = ['pillars', 'stages', 'licenses', 'world', 'jobs', 'money', 'time', 'mult
         <ol class="flow">
           <?php foreach ([1, 2, 3, 4] as $i): ?><li><?= $this->te("guide.tech{$i}") ?></li><?php endforeach ?>
         </ol>
+        <p><a href="<?= $this->url('manual') ?>"><?= $this->te('nav.manual') ?> →</a></p>
       </section>
 
       <section id="roadmap">

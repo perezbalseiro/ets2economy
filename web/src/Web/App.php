@@ -197,6 +197,11 @@ final class App
         ]);
     }
 
+    private function pageManual(View $v): string
+    {
+        return $v->render('manual');
+    }
+
     private function pageCities(View $v): string
     {
         $rows = $this->db()->query(

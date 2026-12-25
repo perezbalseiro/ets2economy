@@ -16,7 +16,7 @@ $this->meta = ['title' => $this->t('panel.client') . ' · ' . $this->t('panel.se
         <li><?= $this->te('client.step3', ['city' => $this->name($home)]) ?></li>
         <li><?= $this->te('client.step4') ?></li>
       </ol>
-      <p><a class="btn btn--small" href="<?= $this->e($download['url']) ?>" download><?= $this->te('client.download_btn') ?></a> <span class="muted small"><?= $this->num($download['kb']) ?> KB · Windows 10/11</span></p>
+      <p><a class="btn btn--small" href="<?= $this->e($download['url']) ?>" download><?= $this->te('client.download_btn') ?></a> <a href="<?= $this->url('manual') ?>"><?= $this->te('nav.manual') ?></a> <span class="muted small"><?= $this->num($download['kb']) ?> KB · Windows 10/11</span></p>
       <p class="muted small"><?= $this->te('client.smartscreen') ?></p>
       <?php else: ?>
       <p class="muted"><?= $this->te('client.download') ?></p>
