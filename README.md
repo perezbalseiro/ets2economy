@@ -63,7 +63,8 @@ php web/bin/sii2txt.php ruta/a/game.sii salida.txt
 | `GET /api/v1/client` | — | Versión publicada del programa: `version`, `file` (en `/downloads/`) y `sha256`. El resto de rutas con Bearer exige esa versión o una posterior en `X-Client-Version`; si no, 426 |
 | `POST /api/v1/profile/info` | Bearer | Cuerpo: `info.sii` tal cual. Devuelve en `save_info` la ficha para la partida preparada |
 | `POST /api/v1/profile/save` | Bearer | Cuerpo: `game.sii` tal cual. Devuelve el guardado en texto con el dinero y los carnets de la web. 422 si la sede del perfil no es la residencia del jugador. Si la residencia no tiene garaje en ETS2, pasa a serlo la sede elegida en el juego |
-| `POST /api/v1/telemetry` | Bearer | JSON `{"events":[{"type","game_time","data","uid"?}]}`, hasta 500 por lote. `uid` evita duplicados al reintentar. De las muestras (`sample`) solo se guarda la última. Con un examen del CAP en curso, la siguiente `job_delivered` lo aprueba o lo suspende (multa `crash` o daños del 10 % o más) |
+| `GET /api/v1/live/es`, `/live/en` | ninguna | Camiones del mapa en directo: posición, recorrido, ruta que queda y carga. Lo piden la portada y el mapa cada 10 s. Un camión sin muestras desde hace 60 s sale apagado, y a las 24 h desaparece |
+| `POST /api/v1/telemetry` | Bearer | JSON `{"events":[{"type","game_time","data","uid"?}]}`, hasta 500 por lote. `uid` evita duplicados al reintentar. De las muestras (`sample`) solo se guardan la última y el recorrido del porte en curso. Con un examen del CAP en curso, la siguiente `job_delivered` lo aprueba o lo suspende (multa `crash` o daños del 10 % o más) |
 
 `/profile/info`, `/profile/save` y `/telemetry` admiten la cabecera `X-Career` con la carrera de la partida. Si no es la actual, responden 409 con `"code": "career_changed"` y no guardan nada.
 

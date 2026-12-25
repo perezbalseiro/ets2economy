@@ -36,6 +36,7 @@ $this->meta = ['title' => $this->t('panel.client') . ' · ' . $this->t('panel.se
         <div class="tile"><span><?= $this->te('link.job') ?></span><strong><?= $l['from'] ? $this->e($l['from'] . ' → ' . $l['to']) : '—' ?></strong></div>
         <div class="tile"><span><?= $this->te('link.clock') ?></span><strong><?= $this->e($this->i18n->gameTime($l['game_time'])) ?></strong></div>
       </div>
+      <p><a class="btn btn--small btn--ghost" href="<?= $this->url('map') ?>"><?= $this->te('home.cta_map') ?></a></p>
       <?php endif ?>
       <?php if ($link['sync']): $s = $link['sync']; ?>
       <p><?= $this->te('link.last_sync', ['when' => $s['when'], 'money' => $this->num($s['money']), 'xp' => $this->num($s['experience'])]) ?></p>
