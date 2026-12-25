@@ -307,7 +307,14 @@ legend { font-weight: 600; margin-bottom: .4rem; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
 
 /* Portada: banda con el mapa de fondo */
-.hero-band { position: relative; border-bottom: 1px solid var(--line); background: linear-gradient(90deg, var(--bg) 20%, rgba(10,20,24,.6) 55%, rgba(10,20,24,.15)), url(/assets/europe.svg) 62% 78% / cover no-repeat; }
+.hero-band { position: relative; border-bottom: 1px solid var(--line); background: var(--bg); overflow: hidden; }
+.hero-band > .hero { position: relative; pointer-events: none; }
+.hero-band > .hero a { pointer-events: auto; }
+.hero-map { position: absolute; inset: 0; width: 100%; height: 100%; --k: 1; mask-image: linear-gradient(90deg, transparent 18%, #000 62%); }
+@media (min-width: 701px) { .hero-band h1, .hero-band .lead { max-width: 48%; } }
+.hero__live { display: flex; align-items: center; gap: .45rem; margin: 1rem 0 0; font-size: .9rem; }
+.hero__live[hidden] { display: none; }
+.dot--live { background: var(--ok); }
 .hero-band .hero { padding-bottom: clamp(3rem, 7vw, 5.5rem); }
 .stats { margin-top: -2.2rem; position: relative; box-shadow: var(--shadow); }
 
@@ -328,6 +335,15 @@ legend { font-weight: 600; margin-bottom: .4rem; }
 .city:hover circle { fill: var(--accent); }
 .truck { cursor: pointer; }
 .truck path, .truck circle:not(.truck__halo) { fill: var(--accent); }
+.truck--live { transition: transform 10s linear; }
+.truck--off { opacity: .45; }
+.live-trail, .live-route { fill: none; stroke: var(--accent); stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.live-trail { stroke-width: 3; }
+.live-route { stroke-width: 2; stroke-dasharray: 2 6; opacity: .85; }
+.live-end { fill: #0c171c; stroke: var(--accent); stroke-width: 2; r: calc(4px * var(--k)); vector-effect: non-scaling-stroke; }
+.live-trip.off { opacity: .4; }
+.live-trip.on .live-trail { stroke-width: 4; }
+.truck__name { fill: var(--text); font-size: calc(12px * var(--k)); font-weight: 700; paint-order: stroke; stroke: #0c171c; stroke-width: calc(3px * var(--k)); text-anchor: middle; }
 .truck__halo { fill: rgba(245,165,36,.18); stroke: var(--accent); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .truck:hover .truck__halo, .truck.on .truck__halo { fill: rgba(245,165,36,.4); }
 .truck:focus { outline: none; }
@@ -357,6 +373,7 @@ legend { font-weight: 600; margin-bottom: .4rem; }
 .dot--drivers { background: var(--blue); }
 .dot--owned { background: var(--bad); }
 .dash { width: 18px; border-top: 2px dashed var(--accent); }
+.done { width: 18px; border-top: 3px solid var(--accent); }
 .road { width: 18px; border-top: 2px solid #3b6272; }
 .map-tip { position: absolute; z-index: 25; pointer-events: none; display: grid; gap: .1rem; padding: .45rem .7rem; background: rgba(13,29,36,.96); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); font-size: .8rem; white-space: nowrap; }
 .map-tip span { color: var(--muted); font-size: .75rem; }
@@ -365,6 +382,8 @@ legend { font-weight: 600; margin-bottom: .4rem; }
 .map-zoom button { width: 38px; height: 38px; background: var(--surface); color: var(--text); border: 0; font-size: 1.2rem; cursor: pointer; }
 .map-zoom button:hover { background: var(--surface-2); color: var(--accent); }
 @media (max-width: 700px) {
+    .hero-map { inset: auto 0 0; height: 260px; mask-image: linear-gradient(transparent, #000 30%); }
+    .hero-band .hero { padding-bottom: 270px; }
     .map-panel { top: auto; bottom: 0; right: 0; left: 0; width: auto; max-height: 70%; border-radius: var(--radius) var(--radius) 0 0; }
     .map-legend { display: none; }
     .map-card { width: calc(100% - 2rem); }

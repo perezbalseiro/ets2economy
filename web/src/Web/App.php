@@ -12,6 +12,7 @@ use Ets2Economy\Domain\Geo;
 use Ets2Economy\Domain\JobBoard;
 use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Licenses;
+use Ets2Economy\Domain\LiveMap;
 use Ets2Economy\Domain\MapProjection;
 use Ets2Economy\Domain\Players;
 use Ets2Economy\Domain\Restart;
@@ -181,7 +182,11 @@ final class App
             $cities[] = $c;
         }
         $jobs = [];
+        $live = (new LiveMap($this->db()))->onlinePlayers();
         foreach ($activity->activeJobs() as $j) {
+            if (in_array((int) $j['player_id'], $live, true)) {
+                continue; // su camión ya sale donde está de verdad
+            }
             [$j['x1'], $j['y1']] = MapProjection::point((float) $j['from_lat'], (float) $j['from_lon']);
             [$j['x2'], $j['y2']] = MapProjection::point((float) $j['to_lat'], (float) $j['to_lon']);
             $jobs[] = $j;

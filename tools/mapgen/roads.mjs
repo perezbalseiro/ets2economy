@@ -19,8 +19,24 @@ for (const a of pts) {
     const mid = geoInterpolate(a.p, b.p)(0.5);
     if (pts.some(c => c !== a && c !== b && geoDistance(mid, c.p) * R < d / 2 * 0.92)) continue;
     if (!onLand(a.p, b.p)) continue;
-    edges.set([a.code, b.code].sort().join('-'), [a.p, b.p]); n++;
+    edges.set([a.code, b.code].sort().join('-'), [a, b]); n++;
   }
 }
-export default [...edges.values()];
+export default [...edges.values()].map(([a, b]) => [a.p, b.p]);
+
+/** Los mismos tramos por código de ciudad, más el enlace más corto entre las zonas que quedan sueltas (ferris y puentes). */
+export function graph() {
+  const links = [...edges.values()].map(([a, b]) => [a.code, b.code]);
+  const group = new Map(pts.map((p) => [p.code, p.code]));
+  const root = (c) => { while (group.get(c) !== c) c = group.get(c); return c; };
+  for (const [a, b] of links) group.set(root(a), root(b));
+  const pairs = [];
+  pts.forEach((a, i) => pts.slice(i + 1).forEach((b) => pairs.push([geoDistance(a.p, b.p), a.code, b.code])));
+  for (const [, a, b] of pairs.sort((x, y) => x[0] - y[0])) {
+    if (root(a) === root(b)) continue;
+    group.set(root(a), root(b));
+    links.push([a, b]);
+  }
+  return links;
+}
 console.error('tramos', edges.size);
