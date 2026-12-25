@@ -11,3 +11,6 @@ web/config/config.php
 /client/**/bin/
 /client/**/obj/
 /out/
+/mod/build/
+!/mod/**/*.sii
+!/mod/**/*.sui

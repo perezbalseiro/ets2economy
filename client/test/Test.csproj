@@ -12,6 +12,7 @@
   <ItemGroup>
     <Compile Include="Tests.cs" />
     <Compile Include="../src/*.cs" Exclude="../src/Program.cs" />
+    <EmbeddedResource Include="../../mod/build/ets2economy.scs" LogicalName="mod.scs" />
     <EmbeddedResource Include="../../plugin/build/ets2economy.dll" LogicalName="plugin.dll" />
     <EmbeddedResource Include="../icon.ico" LogicalName="icon.ico" />
     <EmbeddedResource Include="../src/start_game.sii.txt" LogicalName="start_game.sii" />

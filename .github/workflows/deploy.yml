@@ -45,6 +45,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Compilar el plugin
         run: sudo apt-get update -q && sudo apt-get install -yq g++-mingw-w64-x86-64 && plugin/build.sh
+      - name: Empaquetar el mod
+        run: python3 mod/build.py
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x

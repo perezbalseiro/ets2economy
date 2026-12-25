@@ -1,0 +1,42 @@
+SiiNunit
+{
+localization_db : .localization
+{
+	key[]: "quick_job_desc"
+	val[]: "Aquí aparece el trabajo que has aceptado en la bolsa de la web, o los de tu examen del CAP. El pago lo decide la web."
+
+	key[]: "desktop_tut_job"
+	val[]: "Aquí tienes el trabajo que has aceptado en la web."
+
+	key[]: "desktop_tut_company"
+	val[]: "Tu empresa se gestiona en la web. Aquí solo ves los camiones y remolques que tienes en el juego."
+
+	key[]: "job_income"
+	val[]: "Paga la web"
+
+	key[]: "base_reward"
+	val[]: "Se paga en la web, no en el juego"
+
+	key[]: "parking"
+	val[]: "Pausas de 15, 30 o 45 min: apaga el motor o pon el freno de mano y el tacógrafo las cuenta.<br>Para dormir (por horas), pulsa el siguiente botón:"
+
+	key[]: "park_nf"
+	val[]: "No necesitas dormir ahora.<br>Para una pausa de 15, 30 o 45 min, deja el motor apagado o el freno de mano puesto: el tacógrafo la cuenta."
+
+	key[]: "bank_help"
+	val[]: "Tu dinero lo lleva la web. En el juego no hay préstamos."
+
+	key[]: "bank_loan_unlock_requirement"
+	val[]: "Tu dinero lo lleva la web: en el juego no hay préstamos."
+
+	key[]: "buy_garage_conf"
+	val[]: "Los garajes se gestionan en la web, no en el juego."
+
+	key[]: "not_enough_money"
+	val[]: "No tienes suficiente dinero. Los garajes, los vehículos y el personal se gestionan en la web."
+
+	key[]: "real_estate_desc"
+	val[]: "Los garajes se gestionan en la web."
+
+}
+}

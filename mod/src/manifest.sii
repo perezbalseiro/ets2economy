@@ -1,0 +1,17 @@
+SiiNunit
+{
+mod_package : .package_name
+{
+	package_version: "1.0.0"
+	display_name: "ETS2 Economy"
+	author: "Jorge Pérez Balseiro"
+
+	category[]: "ui"
+	category[]: "other"
+
+	icon: "mod_icon.jpg"
+	description_file: "description.txt"
+
+	compatible_versions[]: "1.62.*"
+}
+}
