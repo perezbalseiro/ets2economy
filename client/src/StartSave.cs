@@ -7,7 +7,8 @@ namespace Ets2Economy
 {
     /// <summary>
     /// Partida con la que nace el perfil: sede en la residencia de la web, su dinero y sus carnets. Parte de la partida inicial del
-    /// juego (def/initial_save/normal) pero con new_game: false, para que no pida la ciudad ni obligue a hacer el tutorial.
+    /// juego (def/initial_save/normal) pero con new_game: false, para que no pida la ciudad. ETS2 obliga igualmente a hacer la
+    /// primera entrega, con un camión de empresa: visto en la 1.62 con esta partida.
     /// Empresas, garajes y ofertas no van: el juego los crea al cargarla, según los DLC que haya.
     /// </summary>
     public static class StartSave

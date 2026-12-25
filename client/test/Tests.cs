@@ -91,7 +91,7 @@ public static class Tests
         string start = File.ReadAllText(Path.Combine(GameProfiles.LatestSave(moved)!, "game.sii"));
         Check(Path.GetFileName(GameProfiles.LatestSave(moved)) == "2" && start.Contains(" hq_city: valencia\n") && start.Contains(" money_account: 4000\n") && start.Contains(" adr: 3\n")
             && start.Contains(" new_game: false\n") && !start.Contains("{hq}") && !System.Text.RegularExpressions.Regex.IsMatch(start, "\\{[a-z_]+\\}"), "partida inicial: ciudad, dinero y carnets de la web");
-        Check(GameInstall.LaunchArguments(@"C:\x") == "-applaunch 227300 -homedir \"C:\\x\"", "juego: argumentos de Steam");
+        Check(GameInstall.LaunchArguments(@"C:\x") == "-applaunch 227300 -nointro -homedir \"C:\\x\"", "juego: argumentos de Steam");
         Check(GameProfiles.NormalizeRoot(Path.Combine(root, "profiles") + Path.DirectorySeparatorChar) == root, "perfiles: acepta la carpeta profiles");
         Check(GameProfiles.LatestSave(profile) == null, "partida: perfil sin partidas");
         string p = profile.Folder;

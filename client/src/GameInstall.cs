@@ -31,7 +31,7 @@ namespace Ets2Economy
             Process.Start(new ProcessStartInfo(steam, LaunchArguments(ShortPath(home))) { UseShellExecute = false })?.Dispose();
         }
 
-        public static string LaunchArguments(string home) => $"-applaunch 227300 -homedir \"{home}\"";
+        public static string LaunchArguments(string home) => $"-applaunch 227300 -nointro -homedir \"{home}\"";
 
         /// <summary>La ruta pasa por Steam antes de llegar al juego: si el usuario de Windows lleva espacios o tildes, va en formato corto.</summary>
         private static string ShortPath(string path)

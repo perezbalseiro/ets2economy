@@ -224,8 +224,8 @@ namespace Ets2Economy
                 GameInstall.InstallPlugin(_settings.GameDir);
                 _launched = DateTime.UtcNow;
                 GameInstall.Launch(GameProfiles.Home);
-                Set(_save, T.L($"Abriendo ETS2. Dentro del juego:\n1. Elige el perfil «{profile.Name}», no uno de los tuyos.\n2. Acepta el aviso de funciones avanzadas del SDK.\n3. Pulsa Continuar. Si no sale tu partida, usa Cargar y elige «ETS2 Economy».",
-                    $"Opening ETS2. In the game:\n1. Choose the “{profile.Name}” profile, not one of yours.\n2. Accept the notice about advanced SDK features.\n3. Press Continue. If your save does not show, use Load and choose “ETS2 Economy”."), Accent);
+                Set(_save, T.L($"Abriendo ETS2. Dentro del juego:\n1. Acepta el aviso de funciones avanzadas del SDK.\n2. Arriba a la derecha tiene que poner «{profile.Name}». Si no, elígelo en «Cambiar trayectoria».\n3. Pulsa «Iniciar trayectoria» o, si ya has jugado, «Continuar trayectoria».",
+                    $"Opening ETS2. In the game:\n1. Accept the notice about advanced SDK features.\n2. The top right corner must say “{profile.Name}”. If not, choose it in “Change Career”.\n3. Press “Start Career” or, if you have already played, “Continue Career”."), Accent);
             }
             catch (Exception e)
             {
