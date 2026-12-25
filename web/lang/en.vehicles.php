@@ -69,7 +69,6 @@ return [
     'fleet.list' => 'List for players',
     'fleet.price' => 'Price (v€)',
     'fleet.description' => 'Description (optional)',
-    'fleet.listed' => 'Listed for {price}',
     'fleet.withdraw' => 'Withdraw listing',
     'fleet.workshop' => 'Workshop and details',
     'fleet.paid' => 'You paid',

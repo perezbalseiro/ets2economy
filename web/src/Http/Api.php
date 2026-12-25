@@ -11,6 +11,7 @@ use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Licenses;
 use Ets2Economy\Domain\LiveMap;
 use Ets2Economy\Domain\Players;
+use Ets2Economy\Domain\Rentals;
 use Ets2Economy\Domain\Trips;
 use Ets2Economy\Game\JobOffers;
 use Ets2Economy\Game\SaveState;
@@ -418,6 +419,7 @@ final class Api
             $trips->sample((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));
             (new LiveMap($this->db))->record((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));
         }
+        (new Rentals($this->db, $this->ledger))->settle((int) $player['id']);
         return ['accepted' => count($events), 'sync' => $this->syncKey($player)];
     }
 

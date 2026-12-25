@@ -23,6 +23,8 @@ final class Restart
             foreach ($this->column('SELECT id FROM companies WHERE owner_player_id = ? FOR UPDATE', $playerId) as $company) {
                 $this->deleteCompany((int) $company);
             }
+            (new Rentals($this->db, $this->ledger))->endAllOf($playerId);
+            (new Garages($this->db, $this->ledger))->surrender($playerId);
             $this->deleteVehicles('player', $playerId);
             $this->closeAccounts('player', $playerId);
             // El historial contable se conserva cuadrado en las cuentas antiguas; la nueva carrera abre las suyas
@@ -59,10 +61,15 @@ final class Restart
         $this->exec('DELETE FROM companies WHERE id = ?', $id);
     }
 
-    /** Los que ya vendió son de su comprador y no se tocan. */
+    /** Los que ya vendió son de su comprador y no se tocan. Los que tiene alquilados otro jugador pasan al concesionario. */
     private function deleteVehicles(string $ownerType, int $ownerId): void
     {
         foreach ($this->column('SELECT id FROM vehicles WHERE owner_type = ? AND owner_id = ? FOR UPDATE', $ownerType, $ownerId) as $id) {
+            $this->exec("UPDATE vehicles SET owner_type = 'dealer', owner_id = NULL WHERE id = ? AND renter_player_id IS NOT NULL", $id);
+            if ((new Rentals($this->db, $this->ledger))->repossessed((int) $id)) {
+                continue;
+            }
+            $this->exec("DELETE FROM rentals WHERE asset = 'vehicle' AND asset_id = ?", $id);
             foreach (['vehicle_listings', 'vehicle_transfers', 'vehicle_installed_parts'] as $table) {
                 $this->exec("DELETE FROM {$table} WHERE vehicle_id = ?", $id);
             }

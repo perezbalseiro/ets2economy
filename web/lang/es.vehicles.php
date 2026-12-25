@@ -69,7 +69,6 @@ return [
     'fleet.list' => 'Anunciar a jugadores',
     'fleet.price' => 'Precio (v€)',
     'fleet.description' => 'Descripción (opcional)',
-    'fleet.listed' => 'Anunciado por {price}',
     'fleet.withdraw' => 'Retirar anuncio',
     'fleet.workshop' => 'Taller y detalles',
     'fleet.paid' => 'Pagaste',
