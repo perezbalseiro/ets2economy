@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Ets2Economy\Http;
 
+use Ets2Economy\Domain\Dlcs;
 use Ets2Economy\Domain\GameError;
 use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Players;
@@ -31,6 +32,7 @@ final class Api
                 ['POST', '/api/v1/register'] => [201, $this->register($this->json($body))],
                 ['POST', '/api/v1/client-tokens'] => [201, $this->createClientToken($this->json($body))],
                 ['GET', '/api/v1/me'] => [200, $this->me($this->auth($headers))],
+                ['POST', '/api/v1/profile/dlcs'] => [200, $this->syncDlcs($this->auth($headers), $this->json($body))],
                 ['POST', '/api/v1/profile/info'] => [200, $this->syncInfo($this->auth($headers), $this->inflate($headers, $body))],
                 ['POST', '/api/v1/profile/save'] => $this->syncSave($this->auth($headers), $this->inflate($headers, $body)),
                 ['POST', '/api/v1/admin/migrate'] => [200, $this->migrate($headers)],
@@ -152,8 +154,18 @@ final class Api
             'game_profile_path' => $path->fetchColumn() ?: null, 'state' => $this->serverState($player)];
     }
 
+    /** Ficheros dlc_*.scs de la instalación del jugador: deciden sus zonas, vehículos y piezas. */
+    private function syncDlcs(array $player, array $in): array
+    {
+        $files = $in['files'] ?? null;
+        if (!is_array($files) || count($files) > 1000) {
+            throw new HttpError(422, 'Se espera {"files": ["dlc_....scs"]}');
+        }
+        return (new Dlcs($this->db))->sync((int) $player['id'], array_values($files));
+    }
+
     /**
-     * info.sii: registra los DLC del jugador para limitar zonas. Devuelve además la ficha para la partida que
+     * info.sii: si el cliente aún no ha leído los DLC instalados, toma los que usa la partida. Devuelve además la ficha para la partida que
      * escribirá el cliente ("save_info"), con nombre propio y la fecha actual para que salga la primera en la lista.
      */
     private function syncInfo(array $player, string $body): array
@@ -169,7 +181,7 @@ final class Api
             }
         }
         $ins = $this->db->prepare('INSERT IGNORE INTO player_dlcs (player_id, dlc) VALUES (?, ?)');
-        foreach ($dlcs as $d) {
+        foreach ((new Dlcs($this->db))->syncedAt((int) $player['id']) === null ? $dlcs : [] as $d) {
             $ins->execute([$player['id'], $d]);
         }
         $state = $this->serverState($player);

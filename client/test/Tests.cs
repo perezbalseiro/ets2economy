@@ -146,6 +146,8 @@ public static class Tests
         Check(!GameInstall.IsGame(game), "juego: carpeta sin ejecutable");
         File.WriteAllText(Path.Combine(game, "bin", "win_x64", "eurotrucks2.exe"), "");
         Check(GameInstall.IsGame(game) && GameInstall.PluginState(game) == null, "juego: detectado, sin plugin");
+        foreach (string f in new[] { "dlc_iberia.scs", "dlc_balkan_e.scs", "base.scs" }) File.WriteAllText(Path.Combine(game, f), "");
+        Check(string.Join(",", GameInstall.DlcFiles(game)) == "dlc_balkan_e.scs,dlc_iberia.scs", "juego: DLC instalados");
         GameInstall.InstallPlugin(game);
         Check(GameInstall.PluginState(game) == true, "plugin: instalado");
         GameInstall.RemovePlugin(game);
@@ -160,6 +162,8 @@ public static class Tests
         string e2e = Path.Combine(tmp, "e2e");
         Directory.CreateDirectory(e2e);
         var profile = GameProfiles.Ensure(e2e, 1, "Prueba", out _);
+        var dlcs = api.SendDlcs(new[] { "dlc_balkan_e.scs", "dlc_balkan_w.scs", "dlc_iberia.scs", "dlc_polar.scs", "dlc_krone.scs", "dlc_flags_es.scs" });
+        Check(Convert.ToInt32(dlcs["maps"]) == 4 && Convert.ToInt32(dlcs["other"]) == 1, "completo: DLC reconocidos por la web");
         string game = File.ReadAllText(Environment.GetEnvironmentVariable("ETS2E_TEST_SAVE"));
         MakeSave(profile.Folder, "autosave", game, DateTime.UtcNow);
         string dir = SaveSync.Run(api, profile, GameProfiles.LatestSave(profile)!);

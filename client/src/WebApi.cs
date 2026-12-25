@@ -33,7 +33,11 @@ namespace Ets2Economy
 
         public Dictionary<string, object> Me() => Json(Send("GET", "/api/v1/me", null, null));
 
-        /// <summary>Envía info.sii (DLC) y devuelve la ficha que acompañará a la partida preparada.</summary>
+        /// <summary>Envía los DLC instalados. Devuelve cuántos reconoce la web: maps y other.</summary>
+        public Dictionary<string, object> SendDlcs(IEnumerable<string> files) => Json(Send("POST", "/api/v1/profile/dlcs",
+            Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(new Dictionary<string, object> { ["files"] = files })), "application/json"));
+
+        /// <summary>Envía info.sii y devuelve la ficha que acompañará a la partida preparada.</summary>
         public Dictionary<string, object> SendInfo(byte[] info) => Json(Send("POST", "/api/v1/profile/info", info, "application/octet-stream"));
 
         /// <summary>Envía game.sii y devuelve la misma partida con el estado de la web aplicado.</summary>

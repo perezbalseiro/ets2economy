@@ -71,11 +71,14 @@ final class Players
     }
 
     /**
-     * Guarda a mano los DLC de mapas que tiene el jugador (alpha: hasta que el tracker los lea de la partida).
+     * Guarda a mano los DLC de mapas del jugador. Solo mientras el tracker no los haya leído de su instalación.
      * @param list<string> $codes
      */
     public function setDlcs(int $playerId, array $codes): void
     {
+        if ((new Dlcs($this->db))->syncedAt($playerId) !== null) {
+            return;
+        }
         $valid = $this->db->query('SELECT code FROM dlcs')->fetchAll(\PDO::FETCH_COLUMN);
         $codes = array_values(array_intersect($valid, $codes));
         $this->db->beginTransaction();
@@ -101,7 +104,7 @@ final class Players
     }
 
     /**
-     * Mapa base siempre. Mientras el cliente no haya enviado la lista de DLC (alpha sin cliente), no se limita nada.
+     * Mapa base siempre. Mientras no se sepa qué DLC tiene (ni leídos por el cliente ni marcados a mano), no se limita nada.
      */
     public function canUseDlc(int $playerId, ?string $dlc): bool
     {
@@ -109,7 +112,7 @@ final class Players
             return true;
         }
         $owned = $this->dlcs($playerId);
-        return $owned === [] || in_array($dlc, $owned, true);
+        return in_array($dlc, $owned, true) || ($owned === [] && (new Dlcs($this->db))->syncedAt($playerId) === null);
     }
 
     /** @return list<string> */
