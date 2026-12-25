@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Text;
@@ -19,7 +20,7 @@ namespace Ets2Economy
         private readonly Timer _timer = new Timer { Interval = 5000 };
         private readonly TextBox _token = new TextBox { UseSystemPasswordChar = true };
         private readonly Label _account = Status(), _dlc = Status(), _save = Status(), _plugin = Status(), _live = Status();
-        private readonly Button _connect, _sync, _install;
+        private readonly Button _connect, _sync, _install, _security;
         private WebApi? _api;
         private string _homeCity = "", _name = "";
         private int _playerId;
@@ -33,7 +34,7 @@ namespace Ets2Economy
             AutoScaleDimensions = new SizeF(96, 96);
             BackColor = Back;
             ForeColor = Ink;
-            ClientSize = new Size(600, 630);
+            ClientSize = new Size(600, 690);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -41,6 +42,8 @@ namespace Ets2Economy
             _connect = MakeButton(T.L("Conectar", "Connect"), async () => await Connect());
             _sync = MakeButton(T.L("Traer mi estado de la web", "Get my web status"), async () => await Sync());
             _install = MakeButton(T.L("Instalar el plugin", "Install the plugin"), async () => await InstallPlugin());
+            _security = MakeButton(T.L("Abrir Seguridad de Windows", "Open Windows Security"), () => Process.Start("windowsdefender:"));
+            _security.Visible = false;
             var folder = MakeButton(T.L("Carpeta…", "Folder…"), ChooseRoot);
             var stack = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14, 12, 14, 8), AutoScroll = true };
             stack.Controls.Add(Card(T.L("1. Tu cuenta", "1. Your account"),
@@ -48,7 +51,7 @@ namespace Ets2Economy
             stack.Controls.Add(Card(T.L("2. De la web al juego", "2. From the website to the game"),
                 T.L("Al conectar se crea un perfil de ETS2 solo para la web. Ahí se prepara la partida con tu dinero y tus carnets. Tus otros perfiles no se tocan.",
                     "Connecting creates an ETS2 profile just for the website. Your money and licences go into a save there. Your other profiles are not touched."),
-                Row(_sync, folder), _save));
+                Row(_sync, folder), _save, _security));
             var licenses = new LinkLabel { Text = T.L("Licencias", "Licences"), AutoSize = true, LinkColor = Muted, Margin = new Padding(6, 0, 0, 0) };
             licenses.LinkClicked += (_, _) => MessageBox.Show(this, Encoding.UTF8.GetString(GameInstall.Resource("sdk_license.txt")), "SCS SDK");
             stack.Controls.Add(Card(T.L("3. Del juego a la web", "3. From the game to the website"),
@@ -130,6 +133,7 @@ namespace Ets2Economy
         {
             _profile = null;
             _telemetry = null;
+            _security.Visible = false;
             if (_api != null)
             {
                 try
@@ -144,9 +148,18 @@ namespace Ets2Economy
                         "The “Euro Truck Simulator 2” folder in Documents was not found. Open ETS2 once or pick it with “Folder…”."), Bad);
                     return;
                 }
-                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { _sync.Enabled = false; Set(_save, Explain(e), Bad); return; }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { _sync.Enabled = false; SaveFailed(e); return; }
             }
             RefreshSave();
+        }
+
+        private void SaveFailed(Exception e)
+        {
+            bool blocked = GameProfiles.IsWriteBlocked(Root, e);
+            _security.Visible = blocked;
+            Set(_save, !blocked ? Explain(e) : T.L(
+                "Windows no deja que este programa escriba en Documentos. En Protección antivirus y contra amenazas > Administrar la protección contra ransomware > Permitir que una aplicación acceda, añade ETS2Economy.exe y vuelve a pulsar Conectar. No hace falta desactivar el antivirus.",
+                "Windows is not letting this program write to Documents. Under Virus & threat protection > Manage ransomware protection > Allow an app through, add ETS2Economy.exe and press Connect again. There is no need to turn off the antivirus."), Bad);
         }
 
         private void RefreshSave()
@@ -181,7 +194,7 @@ namespace Ets2Economy
                 Set(_save, NoSave(), Bad);
                 return;
             }
-            _sync.Enabled = false;
+            _sync.Enabled = _security.Visible = false;
             Set(_save, T.L("Preparando la partida…", "Preparing the save…"), Muted);
             try
             {
@@ -190,7 +203,7 @@ namespace Ets2Economy
                 Set(_save, T.L($"Lista. En ETS2 entra con el perfil «{profile.Name}», pulsa Cargar y elige «ETS2 Economy» (carpeta {Path.GetFileName(dir)}).",
                     $"Ready. In ETS2 open the “{profile.Name}” profile, press Load and choose “ETS2 Economy” (folder {Path.GetFileName(dir)})."), Good);
             }
-            catch (Exception e) { Set(_save, Explain(e), Bad); }
+            catch (Exception e) { SaveFailed(e); }
             _sync.Enabled = true;
         }
 

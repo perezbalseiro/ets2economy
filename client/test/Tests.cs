@@ -74,7 +74,10 @@ public static class Tests
         string sii = File.ReadAllText(Path.Combine(profile.Folder, "profile.sii"));
         Check(sii.Contains(" profile_name: \"ETS2 Economy 2\"\n") && sii.Contains(" company_name: \"Jos\\xc3\\xa9 \\\"T\\\"\"\n"), "perfil: contenido y escapes");
         Check(GameProfiles.Ensure(root, 7, "X", out created).Folder == profile.Folder && !created, "perfil: la segunda vez usa el mismo");
+        Directory.CreateDirectory(Path.Combine(root, "profiles", Hex("ETS2 Economy 3")));
         Check(GameProfiles.Ensure(root, 8, "Y", out created).Folder != profile.Folder && created, "perfil: otra cuenta, otro perfil");
+        Check(GameProfiles.Ensure(root, 8, "Y", out _).Name == "ETS2 Economy 3", "perfil: aprovecha una carpeta vacía a medias");
+        Check(GameProfiles.IsWriteBlocked(root, new FileNotFoundException()) && !GameProfiles.IsWriteBlocked(root + "-no", new FileNotFoundException()), "perfil: reconoce el bloqueo de Windows");
         Check(GameProfiles.NormalizeRoot(Path.Combine(root, "profiles") + Path.DirectorySeparatorChar) == root, "perfiles: acepta la carpeta profiles");
         Check(GameProfiles.LatestSave(profile) == null, "partida: perfil sin partidas");
         string p = profile.Folder;
