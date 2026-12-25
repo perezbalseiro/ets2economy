@@ -57,7 +57,7 @@ $steps = ['install' => 3, 'play' => 4, 'jobs' => 3];
         <h3><?= $this->te('manual.tacho_t') ?></h3>
         <p><?= $this->te('manual.tacho') ?></p>
         <ul class="ticks">
-          <?php foreach ([1, 2, 3] as $i): ?><li><strong><?= $this->te("manual.tacho{$i}_t") ?></strong> <?= $this->te("manual.tacho{$i}") ?></li><?php endforeach ?>
+          <?php foreach ([4, 1, 2, 3, 5] as $i): ?><li><strong><?= $this->te("manual.tacho{$i}_t") ?></strong> <?= $this->te("manual.tacho{$i}") ?></li><?php endforeach ?>
         </ul>
       </section>
 
