@@ -42,7 +42,7 @@ $p = $this->player;
 <?php endif ?>
 <meta name="theme-color" content="#0a1418">
 <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=13">
+<link rel="stylesheet" href="/assets/app.css?v=14">
 <script src="/assets/app.js?v=9" defer></script>
 <?php foreach ($m['jsonld'] as $ld) {
     echo $this->jsonLd($ld), "\n";
@@ -64,7 +64,7 @@ $p = $this->player;
     </nav>
     <div class="top__right">
       <?php if ($p): ?>
-        <a class="cash" href="<?= $this->url('panel.ledger') ?>" title="<?= $this->te('panel.cash') ?>"><span class="cash__icon" aria-hidden="true">v€</span><?= $this->money($p['cash_cents'] ?? 0) ?></a>
+        <a class="cash" href="<?= $this->url('panel.ledger') ?>" title="<?= $this->te('panel.cash') ?>"><span class="cash__icon" aria-hidden="true">v<b>€</b></span><?= $this->money($p['cash_cents'] ?? 0) ?></a>
       <?php endif ?>
       <?php if ($p): ?>
         <details class="me">
