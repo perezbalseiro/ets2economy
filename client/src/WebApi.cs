@@ -31,6 +31,9 @@ namespace Ets2Economy
             _token = token.Trim();
         }
 
+        /// <summary>Reinicio de la cuenta al que pertenece la partida. Si ya no es el actual, la web responde 409 y no guarda nada.</summary>
+        public int? Career { get; set; }
+
         /// <summary>Versión publicada en la web, o null si la web no la da (todavía no hay ninguna publicada).</summary>
         public ClientRelease? Latest()
         {
@@ -74,6 +77,7 @@ namespace Ets2Economy
             req.AllowAutoRedirect = false;
             req.AutomaticDecompression = DecompressionMethods.GZip;
             req.Headers["X-Client-Version"] = Updater.Version;
+            if (Career != null) req.Headers["X-Career"] = Career.ToString();
             if (_token != "") req.Headers["Authorization"] = "Bearer " + _token;
             try
             {

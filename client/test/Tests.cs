@@ -71,21 +71,21 @@ public static class Tests
         File.WriteAllText(Path.Combine(root, "config.cfg"), "gráficos");
         before += Snapshot(root);
 
-        var profile = GameProfiles.Ensure(home, root, 7, "José \"T\"", out bool created);
+        var profile = GameProfiles.Ensure(home, root, "7", "José \"T\"", out bool created);
         Check(created && profile.Folder == Path.Combine(home, "Euro Truck Simulator 2", "profiles", Hex("ETS2 Economy")), "perfil: crea uno propio fuera de la carpeta del jugador");
         string sii = File.ReadAllText(Path.Combine(profile.Folder, "profile.sii"));
         Check(sii.Contains(" profile_name: \"ETS2 Economy\"\n") && sii.Contains(" company_name: \"Jos\\xc3\\xa9 \\\"T\\\"\"\n"), "perfil: contenido y escapes");
         Check(File.ReadAllText(Path.Combine(home, "Euro Truck Simulator 2", "config.cfg")) == "gráficos" && File.Exists(Path.Combine(home, "ets2economy.txt")), "perfil: copia los ajustes y deja la marca del plugin");
-        Check(GameProfiles.Ensure(home, root, 7, "X", out created).Folder == profile.Folder && !created, "perfil: la segunda vez usa el mismo");
-        Check(GameProfiles.Ensure(home, root, 8, "Y", out created).Name == "ETS2 Economy 2" && created, "perfil: otra cuenta, otro perfil");
-        Check(GameProfiles.Ensure(home + "2", root + "-no", 7, "X", out created).Name == "ETS2 Economy" && created, "perfil: funciona sin haber abierto nunca el juego");
+        Check(GameProfiles.Ensure(home, root, "7", "X", out created).Folder == profile.Folder && !created, "perfil: la segunda vez usa el mismo");
+        Check(GameProfiles.Ensure(home, root, "8", "Y", out created).Name == "ETS2 Economy 2" && created, "perfil: otra cuenta, otro perfil");
+        Check(GameProfiles.Ensure(home + "2", root + "-no", "7", "X", out created).Name == "ETS2 Economy" && created, "perfil: funciona sin haber abierto nunca el juego");
 
         string old = Path.Combine(root + "-old", "profiles", Hex("ETS2 Economy"));
         MakeSave(old, "1", "de la 0.1", DateTime.UtcNow);
         File.WriteAllText(Path.Combine(old, "ets2economy.txt"), "7");
         File.WriteAllText(Path.Combine(old, "profile.sii"), "antiguo");
         string oldBefore = Snapshot(old);
-        var moved = GameProfiles.Ensure(home + "3", root + "-old", 7, "X", out created);
+        var moved = GameProfiles.Ensure(home + "3", root + "-old", "7", "X", out created);
         Check(!created && File.ReadAllText(Path.Combine(moved.Folder, "save", "1", "game.sii")) == "de la 0.1" && Snapshot(old) == oldBefore, "perfil: copia el que la versión 0.1 creó en Documentos");
         StartSave.Write(moved, new Dictionary<string, object> { ["hq_city"] = "valencia", ["money"] = 4000, ["skills"] = new Dictionary<string, object> { ["adr"] = 3 } });
         string start = File.ReadAllText(Path.Combine(GameProfiles.LatestSave(moved)!, "game.sii"));
@@ -95,6 +95,17 @@ public static class Tests
         Check(GameProfiles.NormalizeRoot(Path.Combine(root, "profiles") + Path.DirectorySeparatorChar) == root, "perfiles: acepta la carpeta profiles");
         Check(GameProfiles.LatestSave(profile) == null, "partida: perfil sin partidas");
         string p = profile.Folder;
+
+        // Reinicio de la cuenta: el perfil anterior se aparta entero y el nuevo conserva el nombre
+        string reset = home + "4", owner = GameProfiles.OwnerId(7, 2);
+        var first = GameProfiles.Ensure(reset, root + "-no", GameProfiles.OwnerId(7, 0), "X", out _);
+        var other = GameProfiles.Ensure(reset, root + "-no", "77", "Z", out _);
+        MakeSave(first.Folder, "1", "antes del reinicio", DateTime.UtcNow);
+        Check(!GameProfiles.Retire(reset, 7, 0) && GameProfiles.Exists(reset, "7") && !GameProfiles.Exists(reset, owner), "reinicio: sin cambios si no lo hay");
+        Check(GameProfiles.Retire(reset, 7, 2) && !GameProfiles.Retire(reset, 7, 2) && Directory.Exists(other.Folder), "reinicio: aparta solo el de esta cuenta");
+        var again = GameProfiles.Ensure(reset, root + "-no", owner, "X", out created);
+        Check(created && again.Name == "ETS2 Economy" && GameProfiles.LatestSave(again) == null, "reinicio: perfil nuevo y vacío");
+        Check(File.ReadAllText(Path.Combine(reset, "Euro Truck Simulator 2", "ets2economy_old", "1", "save", "1", "game.sii")) == "antes del reinicio", "reinicio: la partida anterior no se borra");
 
         var t = DateTime.UtcNow.AddHours(-2);
         string one = MakeSave(p, "1", "manual", t);
@@ -119,6 +130,12 @@ public static class Tests
     private static void Telemetry(string dir)
     {
         Directory.CreateDirectory(dir);
+        string pending = Path.Combine(dir, "reinicio");
+        Directory.CreateDirectory(pending);
+        File.WriteAllText(Path.Combine(pending, "1-1.jsonl"), "{\"type\":\"tollgate\",\"game_time\":5,\"profile\":\"ETS2 Economy\",\"data\":{}}\n");
+        TelemetryReader.Discard(pending);
+        new TelemetryReader(pending, "ETS2 Economy").Pump(_ => Check(false, "reinicio: lo pendiente no se envía"));
+        Check(Directory.GetFiles(pending).Length == 0, "reinicio: descarta la telemetría pendiente");
         string file = Path.Combine(dir, "100-1.jsonl");
         const string S = "{\"type\":\"sample\",\"game_time\":5,\"profile\":\"ETS2 Economy\",\"data\":{\"speed_kmh\":1}}\n", E = "{\"type\":\"tollgate\",\"game_time\":5,\"profile\":\"ETS2 Economy\",\"data\":{\"pay.amount\":3}}\n";
         var r = new TelemetryReader(dir, "ETS2 Economy");
@@ -221,10 +238,10 @@ public static class Tests
         Send("job_started", Start); Send("fine", Crash); Send("job_started", Start); Send("job_delivered", Done("0.0"));
         Check(Cap() == "none", "examen: suspende con un accidente, aunque se reabra el juego");
         Pay();
-        Send("job_started", Start); Send("job_delivered", Done("0.05"));
+        Send("job_started", Start); Send("job_delivered", Done("0.10"));
         Check(Cap() == "none", "examen: suspende con la carga dañada");
         Pay();
-        Send("fine", Crash); Send("job_started", Start); Send("fine", "\"fine.offence\":\"speeding\""); Send("job_delivered", Done("0.01"));
+        Send("fine", Crash); Send("job_started", Start); Send("fine", "\"fine.offence\":\"speeding\""); Send("job_delivered", Done("0.09"));
         Check(Cap() == "owned" && (string)api.Me()["current_city"] == "madrid", "examen: aprobado, y el jugador queda en el destino");
     }
 
@@ -234,7 +251,7 @@ public static class Tests
         var state = (Dictionary<string, object>)api.Me()["state"];
         string e2e = Path.Combine(tmp, "e2e");
         Directory.CreateDirectory(e2e);
-        var profile = GameProfiles.Ensure(e2e, tmp, 1, "Prueba", out _);
+        var profile = GameProfiles.Ensure(e2e, tmp, "1", "Prueba", out _);
         var dlcs = api.SendDlcs(new[] { "dlc_balkan_e.scs", "dlc_balkan_w.scs", "dlc_iberia.scs", "dlc_polar.scs", "dlc_krone.scs", "dlc_flags_es.scs" });
         Check(Convert.ToInt32(dlcs["maps"]) == 4 && Convert.ToInt32(dlcs["other"]) == 1, "completo: DLC reconocidos por la web");
         StartSave.Write(profile, state);

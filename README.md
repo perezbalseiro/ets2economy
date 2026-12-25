@@ -62,7 +62,7 @@ php web/bin/sii2txt.php ruta/a/game.sii salida.txt
 | `GET /api/v1/client` | — | Versión publicada del programa: `version`, `file` (en `/downloads/`) y `sha256`. El resto de rutas con Bearer exige esa versión o una posterior en `X-Client-Version`; si no, 426 |
 | `POST /api/v1/profile/info` | Bearer | Cuerpo: `info.sii` tal cual. Devuelve en `save_info` la ficha para la partida preparada |
 | `POST /api/v1/profile/save` | Bearer | Cuerpo: `game.sii` tal cual. Devuelve el guardado en texto con el dinero y los carnets de la web. 422 si la sede del perfil no es la residencia del jugador |
-| `POST /api/v1/telemetry` | Bearer | JSON `{"events":[{"type","game_time","data","uid"?}]}`, hasta 500 por lote. `uid` evita duplicados al reintentar. De las muestras (`sample`) solo se guarda la última. Con un examen del CAP en curso, la siguiente `job_delivered` lo aprueba o lo suspende (multa `crash` o daños del 5 % o más) |
+| `POST /api/v1/telemetry` | Bearer | JSON `{"events":[{"type","game_time","data","uid"?}]}`, hasta 500 por lote. `uid` evita duplicados al reintentar. De las muestras (`sample`) solo se guarda la última. Con un examen del CAP en curso, la siguiente `job_delivered` lo aprueba o lo suspende (multa `crash` o daños del 10 % o más) |
 
 Los ficheros se envían con `Content-Type: application/octet-stream` y se admiten con `Content-Encoding: gzip`.
 

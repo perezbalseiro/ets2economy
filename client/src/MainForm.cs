@@ -24,6 +24,8 @@ namespace Ets2Economy
         private WebApi? _api;
         private Dictionary<string, object> _state = new Dictionary<string, object>();
         private bool _cityMissing;
+        private string _owner = "";
+        private int _career;
         private string _cap = ""; // owned, exam (tasa pagada) o none
         private string _homeCity = "", _name = "", _userRoot = GameProfiles.UserRoot;
         private int _playerId;
@@ -134,6 +136,9 @@ namespace Ets2Economy
                 _name = Convert.ToString(me["display_name"]);
                 _playerId = Convert.ToInt32(me["player_id"]);
                 _cap = Cap(me);
+                _career = me.TryGetValue("career", out var n) ? Convert.ToInt32(n) : 0; // reinicios de la cuenta
+                api.Career = _career;
+                _owner = GameProfiles.OwnerId(_playerId, _career);
                 _settings.SetToken(token);
                 _userRoot = me["game_profile_path"] is string p && Directory.Exists(GameProfiles.NormalizeRoot(p)) ? GameProfiles.NormalizeRoot(p) : GameProfiles.UserRoot;
                 _settings.Save();
@@ -175,16 +180,17 @@ namespace Ets2Economy
             _telemetry = null;
             if (_api != null)
             {
-                if (GameInstall.IsRunning() && !Directory.Exists(GameProfiles.Home))
+                if (GameInstall.IsRunning() && !GameProfiles.Exists(GameProfiles.Home, _owner))
                 {
-                    // El perfil de la versión 0.1 se copia de Documentos: no puede estar a medio guardar
+                    // Ni se copia el perfil de la 0.1 ni se aparta el de antes de un reinicio con el juego guardando en ellos
                     _play.Enabled = false;
                     Set(_save, T.L("Cierra ETS2 y vuelve a pulsar «Conectar».", "Close ETS2 and press “Connect” again."), Bad);
                     return;
                 }
                 try
                 {
-                    _profile = GameProfiles.Ensure(GameProfiles.Home, _userRoot, _playerId, _name, out _);
+                    if (GameProfiles.Retire(GameProfiles.Home, _playerId, _career)) TelemetryReader.Discard(TelemetryReader.DefaultDir);
+                    _profile = GameProfiles.Ensure(GameProfiles.Home, _userRoot, _owner, _name, out _);
                     _telemetry = new TelemetryReader(TelemetryReader.DefaultDir, _profile.Name);
                     if (GameProfiles.LatestSave(_profile) == null && !_cityMissing) StartSave.Write(_profile, _state);
                 }
@@ -205,10 +211,15 @@ namespace Ets2Economy
             if (_profile == null) Set(_save, T.L("Conecta primero tu cuenta.", "Connect your account first."), Muted);
             else if (_cityMissing) Set(_save, T.L($"Tu residencia es {_homeCity} y no tienes instalado el DLC de esa ciudad: ETS2 no puede empezar ahí.",
                 $"Your home is {_homeCity} and the DLC for that city is not installed: ETS2 cannot start there."), Bad);
-            else if (_cap == "none") Set(_save, T.L($"Todo listo. Empiezas en {_homeCity}. Antes de jugar, paga el examen del CAP en la autoescuela de la web: así tu primera entrega cuenta como examen.",
-                $"All set. You start in {_homeCity}. Before you play, pay for the CPC exam at the driving school on the website, so that your first delivery counts as the exam."), Accent);
-            else Set(_save, T.L($"Todo listo. Empiezas en {_homeCity}.", $"All set. You start in {_homeCity}.")
-                + (_cap == "exam" ? T.L(" Tu próxima entrega es el examen del CAP.", " Your next delivery is the CPC exam.") : ""), Good);
+            else
+            {
+                string text = T.L($"Todo listo. Empiezas en {_homeCity}.", $"All set. You start in {_homeCity}.");
+                if (_cap == "none" || _cap == "exam") text += T.L(" El garaje que tienes ahí es cedido, no tuyo: ETS2 obliga a tener uno.", " The garage you have there is on loan, not yours: ETS2 requires one.");
+                if (_cap == "exam") text += T.L(" Tu próxima entrega es el examen del CAP.", " Your next delivery is the CPC exam.");
+                if (_cap == "none") text += T.L(" Antes de jugar, paga el examen del CAP en la autoescuela de la web: así tu primera entrega cuenta como examen.",
+                    " Before you play, pay for the CPC exam at the driving school on the website, so that your first delivery counts as the exam.");
+                Set(_save, text, _cap == "none" ? Accent : Good);
+            }
         }
 
         /// <summary>La web no lo envía hasta que se publica esta versión.</summary>
@@ -216,20 +227,23 @@ namespace Ets2Economy
 
         private async Task Play()
         {
-            var api = _api;
-            var profile = _profile;
-            if (api == null || profile == null) return;
+            if (_api == null || _profile == null) return;
             if (GameInstall.IsRunning()) { Set(_save, T.L("ETS2 ya está abierto. Ciérralo y vuelve a pulsar «Jugar».", "ETS2 is already open. Close it and press “Play” again."), Bad); return; }
             if (_settings.GameDir == "") { Set(_plugin, NoGame(), Bad); return; }
             _play.Enabled = _connect.Enabled = false;
             // El programa puede llevar días abierto
             if (!await CheckVersion(true)) return;
+            // Desde que se conectó, el jugador puede haber pagado el examen o reiniciado la cuenta en la web
+            await Connect();
+            var api = _api;
+            var profile = _profile;
+            if (api == null || profile == null || _cityMissing) return;
+            _play.Enabled = _connect.Enabled = false;
             Set(_save, T.L("Preparando la partida…", "Preparing the save…"), Muted);
             try
             {
                 string source = GameProfiles.LatestSave(profile)!;
                 await Task.Run(() => SaveSync.Run(api, profile, source));
-                _cap = Cap(await Task.Run(() => api.Me())); // La tasa se puede haber pagado después de conectar
                 GameInstall.InstallPlugin(_settings.GameDir);
                 _launched = DateTime.UtcNow;
                 GameInstall.Launch(GameProfiles.Home);

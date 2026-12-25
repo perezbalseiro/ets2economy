@@ -41,11 +41,39 @@ namespace Ets2Economy
             return last == "profiles" || last == "steam_profiles" ? Path.GetDirectoryName(path) : path;
         }
 
-        /// <summary>Devuelve el perfil de este jugador y, si no existe, lo crea.</summary>
-        /// <param name="userRoot">Carpeta normal del juego, de la que se copian los ajustes gráficos.</param>
-        public static GameProfile Ensure(string home, string userRoot, int playerId, string company, out bool created)
+        /// <summary>Dueño que se apunta en la marca del perfil. Al reiniciar la cuenta en la web, "career" sube y el perfil pasa a ser otro.</summary>
+        public static string OwnerId(int playerId, int career) => career == 0 ? playerId.ToString() : playerId + "." + career;
+
+        public static bool Exists(string home, string owner) => Find(Path.Combine(home, GameFolder, "profiles"), owner) != null;
+
+        /// <summary>
+        /// Aparta los perfiles que este jugador tenía antes de reiniciar la cuenta. No se borran: quedan en "ets2economy_old", fuera de
+        /// donde mira el juego, y así el nuevo vuelve a ser el único que abre.
+        /// </summary>
+        public static bool Retire(string home, int playerId, int career)
         {
-            string root = Path.Combine(home, GameFolder), dir = Path.Combine(root, "profiles"), owner = playerId.ToString();
+            string root = Path.Combine(home, GameFolder), dir = Path.Combine(root, "profiles"), old = Path.Combine(root, "ets2economy_old");
+            if (!Directory.Exists(dir)) return false;
+            bool any = false;
+            foreach (string d in Directory.GetDirectories(dir))
+            {
+                string? owner = Owner(d);
+                if (owner == null || owner == OwnerId(playerId, career) || owner.Split('.')[0] != playerId.ToString()) continue;
+                Directory.CreateDirectory(old);
+                int n = 1;
+                while (Directory.Exists(Path.Combine(old, n.ToString()))) n++;
+                Directory.Move(d, Path.Combine(old, n.ToString()));
+                any = true;
+            }
+            return any;
+        }
+
+        /// <summary>Devuelve el perfil de este jugador y, si no existe, lo crea.</summary>
+        /// <param name="owner">El de <see cref="OwnerId"/>.</param>
+        /// <param name="userRoot">Carpeta normal del juego, de la que se copian los ajustes gráficos.</param>
+        public static GameProfile Ensure(string home, string userRoot, string owner, string company, out bool created)
+        {
+            string root = Path.Combine(home, GameFolder), dir = Path.Combine(root, "profiles");
             Directory.CreateDirectory(dir);
             File.WriteAllText(Path.Combine(home, Marker), "");
             foreach (string f in new[] { "config.cfg", "global_controls.sii" })

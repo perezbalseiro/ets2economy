@@ -19,7 +19,7 @@ final class Licenses
     public const EXAM_KM = [80, 250];
 
     /** Daño de la carga (0 a 1) a partir del cual cuenta como accidente: un roce al aparcar no suspende. */
-    public const EXAM_MAX_DAMAGE = 0.05;
+    public const EXAM_MAX_DAMAGE = 0.10;
 
     private array $examKm;
 
