@@ -110,6 +110,13 @@ final class View
         return $trip[$end . '_name'] ? $this->name($trip, $end . '_name') : ucfirst(str_replace('_', ' ', $trip[$end . '_city']));
     }
 
+    /** Lo que ha durado un viaje; null si sigue en curso o no se sabe cuándo empezó. */
+    public function tripDuration(array $trip): ?string
+    {
+        return $trip['finished_game_min'] === null || (int) $trip['started_game_min'] === 0 ? null
+            : $this->i18n->duration((int) $trip['finished_game_min'] - (int) $trip['started_game_min']);
+    }
+
     public function tripCargo(array $trip): string
     {
         return $trip['cargo_name'] ?: ucfirst(str_replace('_', ' ', $trip['cargo_id']));
@@ -127,6 +134,10 @@ final class View
             'ferry', 'train' => $text('source.name') . ' → ' . $text('target.name') . ' · ' . $this->num($num('pay.amount')) . ' €',
             'refuel' => $num('litres') > 0 ? $this->num($num('litres')) . ' l' : '',
             'cargo_damage' => $this->t('trips.damage_from_to', ['from' => $this->num($num('from') * 100, 1), 'to' => $this->num($num('to') * 100, 1)]),
+            'truck_damage', 'trailer_damage' => implode(', ', array_map(
+                fn (string $part, mixed $rise): string => $this->t('trips.part.' . $part) . ' +' . $this->num(is_numeric($rise) ? $rise * 100 : 0, 1) . ' %',
+                array_keys((array) ($d['parts'] ?? [])), array_values((array) ($d['parts'] ?? []))
+            )),
             'rest' => $this->i18n->duration((int) $num('minutes')),
             'tacho_infringement' => $text('text_' . $this->i18n->lang) ?: $text('code'),
             default => '',

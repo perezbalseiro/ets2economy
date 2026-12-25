@@ -373,6 +373,8 @@ check($tv->tripEvent('fine', ['fine.offence' => 'crash', 'fine.amount' => 80]) =
 check($tv->tripEvent('fine', ['fine.offence' => ['x']]) === 'Otra infracción · 0 €', 'viajes: multa desconocida');
 check($tv->tripEvent('cargo_damage', ['from' => 0, 'to' => 0.035]) === 'Del 0,0 % al 3,5 %', 'viajes: daños de la carga');
 check($tv->tripEvent('tacho_infringement', ['code' => 'x', 'text_es' => 'Sin pausa']) === 'Sin pausa', 'viajes: infracción del tacógrafo');
+check($tv->tripEvent('truck_damage', ['parts' => ['cabin' => 0.0125, 'chassis' => 0.008]]) === 'Cabina +1,3 %, Chasis +0,8 %', 'viajes: golpe en el camión');
+check($tv->tripDuration(['started_game_min' => 0, 'finished_game_min' => 665]) === null, 'viajes: sin hora de salida no se inventa la duración');
 check($tv->tripCity(['from_name' => null, 'from_city' => 'san_x'], 'from') === 'San x', 'viajes: ciudad que la web no conoce');
 
 echo ($tests - $failures) . "/{$tests} tests OK\n";

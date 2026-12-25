@@ -102,6 +102,8 @@ int main(int argc, char **argv)
     v = {}; v.type = SCS_VALUE_TYPE_float; v.value_float.value = 22.5f; channel("truck.speed", v);
     v = {}; v.type = SCS_VALUE_TYPE_float; v.value_float.value = 1234.5f; channel("truck.odometer", v);
     v = {}; v.type = SCS_VALUE_TYPE_dplacement; v.value_dplacement.position = {-45000.25, 10, 31000.5}; channel("truck.world.placement", v);
+    v = {}; v.type = SCS_VALUE_TYPE_float; v.value_float.value = 0.0125f; channel("truck.wear.cabin", v); channel("trailer.0.wear.body", v);
+    v = {}; v.type = SCS_VALUE_TYPE_bool; v.value_bool.value = 1; channel("trailer.0.connected", v);
     events[SCS_TELEMETRY_EVENT_started](SCS_TELEMETRY_EVENT_started, nullptr, nullptr);
     scs_named_value_t job[] = {str("cargo.id", "apples"), str("cargo", "Manzanas de A Coru\xc3\xb1" "a"), str("source.city.id", "valencia"), str("destination.city.id", "madrid"), num("income", 1200), flt("cargo.mass", 18000), end};
     config("job", job);

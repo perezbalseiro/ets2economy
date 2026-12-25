@@ -525,9 +525,10 @@ a.tile .price { margin-top: auto; }
 .trips td .tag, .trips td:first-child { white-space: nowrap; }
 .trips td:nth-child(2) { min-width: 11rem; }
 .grid--career { grid-template-columns: repeat(4, 1fr); }
+.grid--trip { grid-template-columns: repeat(3, 1fr); }
 .kpi, .kv--row div { align-content: start; justify-content: start; }
 .trip-map__box { overflow-x: auto; }
-@media (max-width: 860px) { .grid--career { grid-template-columns: 1fr 1fr; } .trip-map { min-width: 560px; } }
+@media (max-width: 860px) { .grid--career, .grid--trip { grid-template-columns: 1fr 1fr; } .trip-map { min-width: 560px; } }
 .trip-map { width: 100%; aspect-ratio: 2; border-radius: 10px; background: #0c171c; }
 .trip-map__city { fill: #5f7b86; }
 .trip-map__name { fill: #9fb4bd; font-weight: 600; paint-order: stroke; stroke: #0c171c; }

@@ -39,7 +39,7 @@ final class GameLink
             $sync = ['when' => $r['received_at'], 'money' => (int) ($d['money'] ?? 0), 'experience' => (int) ($d['experience'] ?? 0)];
         }
 
-        $q = $this->db->prepare("SELECT event_type, game_time_min, payload FROM telemetry_events WHERE player_id = ? AND event_type NOT IN ('save_sync', 'cargo_damage', 'rest', 'tacho_infringement', 'tacho_summary') ORDER BY id DESC LIMIT 10");
+        $q = $this->db->prepare("SELECT event_type, game_time_min, payload FROM telemetry_events WHERE player_id = ? AND event_type NOT IN ('save_sync', 'cargo_damage', 'truck_damage', 'trailer_damage', 'rest', 'tacho_infringement', 'tacho_summary') ORDER BY id DESC LIMIT 10");
         $q->execute([$playerId]);
         $events = [];
         foreach ($q->fetchAll() as $r) {

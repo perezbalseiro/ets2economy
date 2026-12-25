@@ -93,6 +93,8 @@ jobs:
           $lines
           $types = ($lines | ConvertFrom-Json).type -join ','
           if ($types -ne 'job_started,sample,tollgate,job_delivered') { throw "Eventos inesperados: $types" }
+          $sample = ($lines | ConvertFrom-Json | Where-Object type -eq 'sample').data
+          if ($sample.truck_wear[2] -ne 0.0125 -or $sample.trailer_wear[0] -ne 0.0125) { throw 'La muestra no lleva los daños' }
           $profiles = ($lines | ConvertFrom-Json).profile -join ','
           if ($profiles -ne 'Mi perfil,Mi perfil,ETS2 Economy,ETS2 Economy') { throw "Perfiles inesperados: $profiles" }
 
