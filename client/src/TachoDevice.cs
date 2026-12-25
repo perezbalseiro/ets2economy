@@ -83,6 +83,24 @@ namespace Ets2Economy
             return (Row(Wheel.ToString() + Until + Hm(Math.Max(0, s.DriveLeft)), speed), Row(Bed.ToString() + Until + Hm(need), now));
         }
 
+        /// <summary>Trabajo entregado: el anuncio y, alternando, destino, distancia y daños.</summary>
+        public static (string top, string bottom) DoneLines(LiveDelivery d, bool alternate) => alternate || d.To == "" ? (T.L("TRABAJO", "JOB"), T.L("TERMINADO", "FINISHED"))
+            : (Plain(d.To), Row(Math.Round(d.Km) + "km", Math.Round(d.Damage * 100) + T.L("% daños", "% dmg")));
+
+        /// <summary>Nombres de ciudad con las letras que tiene la pantalla.</summary>
+        private static string Plain(string text)
+        {
+            var r = new System.Text.StringBuilder();
+            foreach (char c in text)
+            {
+                if (Letters.IndexOf(c) >= 0) { r.Append(c); continue; }
+                int i = "ŁłØøÆæßĐđı".IndexOf(c);
+                char plain = i >= 0 ? "LlOoAasDdi"[i] : c.ToString().Normalize(System.Text.NormalizationForm.FormD)[0];
+                r.Append(Letters.IndexOf(plain) >= 0 ? plain : '?');
+            }
+            return r.Length > Columns ? r.ToString(0, Columns) : r.ToString();
+        }
+
         private static char Sign(Activity a) => a == Activity.Drive ? Wheel : a == Activity.Work ? Hammers : Bed;
 
         private static string Hm(int min) => Math.Min(99, min / 60).ToString("00") + "h" + (min % 60).ToString("00");
@@ -101,14 +119,15 @@ namespace Ets2Economy
         // --- Dibujo
 
         /// <param name="light">Pantalla amarilla verdosa con letra oscura, en vez de oscura con letra clara.</param>
-        public static void Draw(Graphics g, int screen, bool light, bool alternate, LiveFrame? f, TachoStatus s, bool hasProfile, bool otherProfile)
+        public static void Draw(Graphics g, int screen, bool light, bool alternate, LiveFrame? f, TachoStatus s, bool hasProfile, bool otherProfile, LiveDelivery? done = null)
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             Case(g);
-            var (top, bottom) = Lines(screen, alternate, f, s, hasProfile, otherProfile);
+            var (top, bottom) = done != null ? DoneLines(done, alternate) : Lines(screen, alternate, f, s, hasProfile, otherProfile);
             int level = f == null || !hasProfile || otherProfile ? 0 : Level(s);
             Color back = level == 2 ? Color.FromArgb(176, 28, 24) : level == 1 ? Color.FromArgb(255, 170, 40) : light ? Color.FromArgb(200, 210, 70) : Color.FromArgb(24, 27, 31);
             Color ink = level == 2 || level == 0 && !light ? Color.FromArgb(244, 248, 250) : Color.FromArgb(28, 32, 20);
+            if (done != null) (back, ink) = (Color.FromArgb(30, 120, 66), Color.FromArgb(244, 248, 250));
             Display(g, back, ink, top, bottom);
         }
 

@@ -34,7 +34,7 @@ return [
     'manual.tracker1_t' => 'Tracker on your second screen.',
     'manual.tracker1' => 'Press “Tracker” and drag the window to the other screen. It shows your speed and the limit, the job, the distance, the arrival time and the deadline. F11 makes it full screen.',
     'manual.tracker2_t' => 'Tachograph over the game.',
-    'manual.tracker2' => 'Press “Tachograph over the game” or Ctrl+F9. Drag it out of the way. The arrows switch screens, OK goes back to the main one and the back key opens the tracker. Right-click to change its size, opacity, display colour and warning sound. It is visible when ETS2 runs in borderless full screen or in a window, and the app already sets up the website profile that way.',
+    'manual.tracker2' => 'Press “Tachograph over the game” or Ctrl+F9. Drag it out of the way. The arrows switch screens, OK goes back to the main one and the back key opens the tracker. Right-click to change its size, opacity, display colour and warning sound. When you deliver, it shows “Job finished”, closes by itself and comes back with your next job; your hours keep counting. It is visible when ETS2 runs in borderless full screen or in a window, and the app already sets up the website profile that way.',
     'manual.tacho_t' => 'How the tachograph counts',
     'manual.tacho' => 'It applies Regulation (EC) 561/2006 and Directive 2002/15/EC using the game clock, which runs at the map scale: a 45-minute break is about 2 real minutes on the road and about 15 in a city.',
     'manual.tacho1_t' => 'Driving.',

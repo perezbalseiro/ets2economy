@@ -318,6 +318,13 @@ public static class Tests
                         var (c, d) = TachoDevice.Lines(screen, on, frame, s, true, false);
                         foreach (string line in new[] { a, b, c, d }) Check(TachoDevice.CanShow(line), "no cabe en la pantalla: " + line);
                     }
+        foreach (string city in new[] { "Łódź", "København", "Clermont-Ferrand", "Frankfurt am Main", "Plzeň", "Αθήνα", "" })
+            foreach (bool on in new[] { true, false })
+            {
+                var (a, b) = TachoDevice.DoneLines(new LiveDelivery { To = city, Km = 4321, Damage = 1 }, on);
+                Check(TachoDevice.CanShow(a) && TachoDevice.CanShow(b), "entrega en " + city + ": " + a + "/" + b);
+            }
+        Check(TachoDevice.DoneLines(new LiveDelivery { To = "Łódź", Km = 357.2 }, false).top == "Lódz", "ciudad sin letras raras");
         Check(Main(cases[3]) == ("\u0001\u000402h50  100km/h", "\u0002\u000400h45   \u000300h05"), "parado sin freno de mano se ve que no es pausa");
         Check(Main(cases[4]) == ("\u0002 00h20 / 00h45", "\u0002\u000400h25   ~1 min"), "durante la pausa, lo que falta");
         Check(Main(cases[7]).Item1 == "\u0002 01h40 / 09h00", "durante el descanso diario");
@@ -381,6 +388,8 @@ public static class Tests
         var late = Shift(8 * H, (D, 270), (R, 45), (D, 230));
         Shot(dir, "tracker-descanso", Dashboard.TrackerSize, 1, g => Dashboard.DrawTracker(g, f, late.Status(), true, false));
         Shot(dir, "overlay-descanso", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, true, f, late.Status(), true, false));
+        Shot(dir, "overlay-terminado", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, true, f, t.Status(), true, false, new LiveDelivery { To = "Clermont-Ferrand", Km = 982, Damage = 0.02 }));
+        Shot(dir, "overlay-terminado-2", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, false, f, t.Status(), true, false, new LiveDelivery { To = "Clermont-Ferrand", Km = 982, Damage = 0.02 }));
         var over = Shift(8 * H, (D, 285)).Status();
         t = Shift(6 * H, (W, 30), (D, 240), (R, 40 * H), (D, 270), (R, 45), (D, 100));
         Shot(dir, "tracker-compensar", Dashboard.TrackerSize, 1, g => Dashboard.DrawTracker(g, f, t.Status(), true, false));
@@ -429,6 +438,26 @@ public static class Tests
         overlay.Press(TachoDevice.Key.Down);
         Wait(100);
         Check(GetForegroundWindow() == front, "las teclas tampoco le quitan el foco");
+        // Entrega: el juego avisa y retira el trabajo
+        int seq = 2;
+        void Send(string text)
+        {
+            var j = Encoding.UTF8.GetBytes(text);
+            view.Write(0, seq + 1);
+            view.Write(4, j.Length);
+            view.WriteArray(8, j, 0, j.Length);
+            view.Write(0, seq += 2);
+        }
+        string noJob = LiveJson.Substring(0, LiveJson.IndexOf("\"job\"")) + "\"job\":null,\"deliveries\":1,\"delivery\":{\"distance.km\":982.000,\"cargo.damage\":0.020}}";
+        Send(noJob);
+        Wait(700);
+        Check(tracker.Finished != null && tracker.Finished.To == "Clermont-Ferrand" && tracker.Finished.Km == 982 && overlay.Visible, "al entregar anuncia el trabajo terminado");
+        Capture(shots, "win-terminado");
+        Wait(20500);
+        Check(tracker.Finished == null && !overlay.Visible, "y se cierra solo");
+        Send(LiveJson.Substring(0, LiveJson.Length - 1) + ",\"deliveries\":1,\"delivery\":null}");
+        Wait(700);
+        Check(overlay.Visible && GetForegroundWindow() == front, "vuelve con el siguiente trabajo, sin quitar el foco");
         tracker.ToggleOverlay();
         Check(!overlay.Visible, "Ctrl+F9 lo quita");
         tracker.ShowTracker();

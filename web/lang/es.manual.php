@@ -34,7 +34,7 @@ return [
     'manual.tracker1_t' => 'Tracker en la segunda pantalla.',
     'manual.tracker1' => 'Pulsa «Tracker» y arrastra la ventana a la otra pantalla. Verás la velocidad y el límite, el trabajo, la distancia, la hora de llegada y el plazo. F11 la pone a pantalla completa.',
     'manual.tracker2_t' => 'Tacógrafo sobre el juego.',
-    'manual.tracker2' => 'Pulsa «Tacógrafo sobre el juego» o Ctrl+F9. Arrástralo adonde no moleste. Las flechas pasan de pantalla, OK vuelve a la principal y la tecla de volver abre el tracker. Con el botón derecho cambias el tamaño, la opacidad, el color de la pantalla y el aviso sonoro. Se ve si ETS2 está en pantalla completa sin bordes o en ventana, y el programa ya prepara así el perfil de la web.',
+    'manual.tracker2' => 'Pulsa «Tacógrafo sobre el juego» o Ctrl+F9. Arrástralo adonde no moleste. Las flechas pasan de pantalla, OK vuelve a la principal y la tecla de volver abre el tracker. Con el botón derecho cambias el tamaño, la opacidad, el color de la pantalla y el aviso sonoro. Al entregar muestra «Trabajo terminado», se cierra solo y vuelve con el siguiente trabajo; las horas siguen contando. Se ve si ETS2 está en pantalla completa sin bordes o en ventana, y el programa ya prepara así el perfil de la web.',
     'manual.tacho_t' => 'Cómo cuenta el tacógrafo',
     'manual.tacho' => 'Aplica el Reglamento (CE) 561/2006 y la Directiva 2002/15/CE con el reloj del juego, que corre a la escala del mapa: 45 minutos de pausa son unos 2 minutos reales en carretera y unos 15 en ciudad.',
     'manual.tacho1_t' => 'Conducción.',

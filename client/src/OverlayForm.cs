@@ -98,7 +98,7 @@ namespace Ets2Economy
             base.OnPaint(e);
             e.Graphics.ScaleTransform(Factor, Factor);
             // Con un aviso activo, dos segundos de cifras y dos de texto
-            TachoDevice.Draw(e.Graphics, _screen, _settings.OverlayLight, _ticks / 8 % 2 == 0, _tracker.Frame, _tracker.Status, _tracker.HasProfile, _tracker.OtherProfile);
+            TachoDevice.Draw(e.Graphics, _screen, _settings.OverlayLight, _ticks / 8 % 2 == 0, _tracker.Frame, _tracker.Status, _tracker.HasProfile, _tracker.OtherProfile, _tracker.Finished);
         }
 
         private TachoDevice.Key KeyAt(Point client) => TachoDevice.KeyAt(new PointF(client.X / Factor, client.Y / Factor));
