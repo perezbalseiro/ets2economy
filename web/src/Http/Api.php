@@ -161,11 +161,13 @@ final class Api
         foreach ($q->fetchAll() as $r) {
             $skills[$r['game_skill']] = (int) $r['v'];
         }
+        $hq = $this->db->prepare('SELECT game_code FROM cities WHERE code = ?');
+        $hq->execute([$player['residence_city']]);
         return [
             // el juego solo maneja euros enteros
             'money' => intdiv($cash, 100),
             'skills' => $skills,
-            'hq_city' => $player['residence_city'],
+            'hq_city' => $hq->fetchColumn(),
         ];
     }
 
@@ -239,7 +241,7 @@ final class Api
         try {
             $before = $state->summary();
             $apply = $this->serverState($player);
-            $this->checkHeadquarters($doc, $before['hq_city'], $player['residence_city']);
+            $this->checkHeadquarters($player, $doc, $before['hq_city']);
             // La sede no se escribe: el perfil ya se creó en esa ciudad y moverla dejaría el garaje en otra.
             unset($apply['hq_city']);
             $state->applyServerState($apply);
@@ -261,10 +263,24 @@ final class Api
      * El perfil del juego tiene que tener su sede en la residencia del jugador. También evita aplicar por error la
      * economía de la web a otra partida. Si el guardado no conoce la ciudad (DLC sin instalar) no se comprueba.
      */
-    private function checkHeadquarters(SiiDocument $doc, string $hq, string $residence): void
+    private function checkHeadquarters(array $player, SiiDocument $doc, string $hq): void
     {
-        if ($hq !== $residence && $doc->byId('garage.' . $residence) !== null) {
-            throw new HttpError(422, "La sede de este perfil es {$hq}, pero tu residencia en la web es {$residence}. "
+        $q = $this->db->prepare('SELECT game_code, has_garage FROM cities WHERE code = ?');
+        $q->execute([$player['residence_city']]);
+        $home = $q->fetch();
+        if ($hq === $home['game_code']) {
+            return;
+        }
+        if (!$home['has_garage']) {
+            // ETS2 no deja empezar en una ciudad sin garaje y hace elegir otra: esa pasa a ser la residencia en la web
+            $this->db->prepare(
+                'UPDATE players p JOIN cities c ON c.game_code = ? AND c.has_garage = 1
+                 SET p.current_city = IF(p.current_city = p.residence_city, c.code, p.current_city), p.residence_city = c.code WHERE p.id = ?'
+            )->execute([$hq, $player['id']]);
+            return;
+        }
+        if ($doc->byId('garage.' . $home['game_code']) !== null) {
+            throw new HttpError(422, "La sede de este perfil es {$hq}, pero tu residencia en la web es {$player['residence_city']}. "
                 . 'Borra ese perfil en el juego y vuelve a conectar el programa: creará uno nuevo en esa ciudad.', ['code' => 'hq_mismatch']);
         }
     }

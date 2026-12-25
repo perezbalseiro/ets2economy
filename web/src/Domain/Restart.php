@@ -16,11 +16,7 @@ final class Restart
     /** @throws GameError */
     public function run(int $playerId, string $city, int $startingCash): void
     {
-        $q = $this->db->prepare('SELECT 1 FROM cities WHERE code = ?');
-        $q->execute([$city]);
-        if (!$q->fetchColumn()) {
-            throw new GameError('err.city_unknown');
-        }
+        (new Players($this->db))->checkResidence($city);
         $this->db->beginTransaction();
         try {
             $career = (int) $this->column('SELECT career FROM players WHERE id = ? FOR UPDATE', $playerId)[0];
