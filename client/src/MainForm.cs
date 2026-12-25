@@ -166,13 +166,14 @@ namespace Ets2Economy
         {
             _sync.Enabled = _profile != null;
             if (_profile == null) Set(_save, T.L("Conecta primero tu cuenta.", "Connect your account first."), Muted);
-            else if (GameProfiles.LatestSave(_profile) == null) Set(_save, NoSave(), Ink);
+            else if (GameProfiles.LatestSave(_profile) == null) Set(_save, NoSave(), Accent);
             else Set(_save, T.L($"Perfil «{_profile.Name}» listo.", $"Profile “{_profile.Name}” ready."), Good);
         }
 
+        // Es el paso siguiente, no un error: nunca en rojo
         private string NoSave() => T.L(
-            $"Perfil «{_profile!.Name}» creado. Abre ETS2, entra con él, pon la sede en {_homeCity} y, cuando estés dentro, cierra el juego. Después pulsa el botón.",
-            $"Profile “{_profile!.Name}” created. Open ETS2, play with it, set the headquarters in {_homeCity} and, once inside, close the game. Then press the button.");
+            $"Perfil «{_profile!.Name}» creado. Ahora te toca a ti:\n1. Abre ETS2 y entra con ese perfil.\n2. Pon la sede en {_homeCity} y, cuando estés dentro, cierra el juego.\n3. Vuelve aquí y pulsa «{_sync.Text}».",
+            $"Profile “{_profile!.Name}” created. Your turn now:\n1. Open ETS2 and play with that profile.\n2. Set the headquarters in {_homeCity} and, once inside, close the game.\n3. Come back here and press “{_sync.Text}”.");
 
         private void ChooseRoot()
         {
@@ -191,7 +192,7 @@ namespace Ets2Economy
             string? source = GameProfiles.LatestSave(profile);
             if (source == null)
             {
-                Set(_save, NoSave(), Bad);
+                Set(_save, NoSave(), Accent);
                 return;
             }
             _sync.Enabled = _security.Visible = false;
