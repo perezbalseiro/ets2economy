@@ -41,7 +41,6 @@ final class Api
                 ['GET', '/api/v1/live/es'] => [200, ['trucks' => (new LiveMap($this->db))->trucks(new I18n('es'))]],
                 ['GET', '/api/v1/live/en'] => [200, ['trucks' => (new LiveMap($this->db))->trucks(new I18n('en'))]],
                 ['GET', '/api/v1/me'] => [200, $this->me($this->auth($headers))],
-                ['POST', '/api/v1/cap-exam'] => [200, $this->payCapExam($this->authGame($headers))],
                 ['POST', '/api/v1/profile/dlcs'] => [200, $this->syncDlcs($this->auth($headers), $this->json($body))],
                 ['POST', '/api/v1/profile/info'] => [200, $this->syncInfo($this->authGame($headers), $this->inflate($headers, $body))],
                 ['POST', '/api/v1/profile/save'] => $this->syncSave($this->authGame($headers), $this->inflate($headers, $body)),
@@ -195,14 +194,15 @@ final class Api
     private function syncKey(array $player): string
     {
         $job = (new JobBoard($this->db, $this->ledger))->active((int) $player['id']);
-        return substr(hash('sha256', (string) json_encode([$player['career'], $this->serverState($player), $job['id'] ?? null, $this->capStatus((int) $player['id'])])), 0, 16);
+        return substr(hash('sha256', (string) json_encode([$player['career'], $this->serverState($player), $job['id'] ?? null, $this->introPending((int) $player['id'])])), 0, 16);
     }
 
-    /** owned, exam (tasa pagada, pendiente de la entrega) o none. */
-    private function capStatus(int $id): string
+    /** ¿Le falta la entrega con la que ETS2 obliga a empezar? Es un trabajo de introducción: no viene de la bolsa. */
+    private function introPending(int $id): bool
     {
-        return in_array(Licenses::REQUIRED_FOR_JOBS, (new Players($this->db))->licenses($id), true) ? 'owned'
-            : ((new Licenses($this->db, $this->ledger))->activeExam($id) ? 'exam' : 'none');
+        $q = $this->db->prepare('SELECT driven_km FROM players WHERE id = ?');
+        $q->execute([$id]);
+        return (int) $q->fetchColumn() === 0;
     }
 
     private function me(array $player): array
@@ -214,30 +214,14 @@ final class Api
         $city = $this->db->prepare('SELECT name FROM cities WHERE code = ?');
         $city->execute([$player['residence_city']]);
         $id = (int) $player['id'];
-        $cap = $this->capStatus($id);
         $job = (new JobBoard($this->db, $this->ledger))->active($id);
-        $fee = $this->db->query("SELECT price_eur FROM license_types WHERE code = '" . Licenses::REQUIRED_FOR_JOBS . "'")->fetchColumn();
-        return ['player_id' => $id, 'career' => (int) $player['career'], 'cap' => $cap, 'cap_fee' => (int) $fee,
-            'cap_failed' => $cap === 'none' ? (new Licenses($this->db, $this->ledger))->lastFailure($id) : null,
+        // "cap" solo es para los programas anteriores a la 0.14.0, que sin él piden pagar el examen
+        return ['player_id' => $id, 'career' => (int) $player['career'], 'cap' => 'owned',
             'job' => $job === null ? null : ['cargo' => $job['cargo_name'], 'cargo_en' => $job['cargo_name_en'], 'from' => $job['from_name'], 'from_en' => $job['from_name_en'],
                 'to' => $job['to_name'], 'to_en' => $job['to_name_en'], 'reward' => intdiv((int) $job['reward_cents'], 100), 'started' => $job['status'] === 'in_progress'],
             'sync' => $this->syncKey($player), 'display_name' => $name->fetchColumn(), 'current_city' => $player['current_city'],
             'residence_name' => $city->fetchColumn(),
             'game_profile_path' => $path->fetchColumn() ?: null, 'state' => $this->serverState($player)];
-    }
-
-    /** Paga la tasa del examen del CAP desde el programa. Repetir la petición no cobra dos veces: con la tasa pagada no hace nada. */
-    private function payCapExam(array $player): array
-    {
-        if ($this->me($player)['cap'] === 'none') {
-            try {
-                $full = (new Players($this->db))->byUser((int) $player['user_id']);
-                (new Licenses($this->db, $this->ledger, $this->cfg['exam_km'] ?? null))->buy($full, Licenses::REQUIRED_FOR_JOBS);
-            } catch (GameError $e) {
-                throw new HttpError(422, (new I18n('es'))->t($e->getMessage(), $e->params));
-            }
-        }
-        return $this->me($player);
     }
 
     /** Ficheros dlc_*.scs de la instalación del jugador: deciden sus zonas, vehículos y piezas. */
@@ -314,18 +298,18 @@ final class Api
     }
 
     /**
-     * Deja en «Trabajo rápido» solo el trabajo aceptado en la web, o nada si no hay ninguno: lo demás no se cobraría. Mientras no se
-     * tenga el CAP quedan las ofertas del juego, porque una de ellas es el examen.
+     * Deja en «Trabajo rápido» solo el trabajo aceptado en la web, o nada si no hay ninguno: lo demás no se cobraría. Antes de la
+     * primera entrega quedan las del juego, porque ETS2 obliga a coger una para empezar.
      */
     private function putJob(array $player, SiiDocument $doc, string $current): void
     {
         $offers = new JobOffers($doc);
-        if ($this->capStatus((int) $player['id']) !== 'owned' || !$offers->known()) {
+        $board = new JobBoard($this->db, $this->ledger);
+        $job = $board->active((int) $player['id']);
+        if (!$offers->known() || ($job === null && $this->introPending((int) $player['id']))) {
             return;
         }
         $offers->clear();
-        $board = new JobBoard($this->db, $this->ledger);
-        $job = $board->active((int) $player['id']);
         if ($job === null || $current !== 'null') {
             return;
         }
@@ -391,7 +375,7 @@ final class Api
         $trips = new Trips($this->db);
         $sample = null;
         $board = new JobBoard($this->db, $this->ledger);
-        // Evento y examen van juntos: si algo falla, el programa reenvía el lote y la entrega sigue contando
+        // Evento y pago van juntos: si algo falla, el programa reenvía el lote y la entrega sigue contando
         $this->db->beginTransaction();
         try {
             foreach ($events as $e) {
@@ -418,9 +402,10 @@ final class Api
                     // La experiencia cuenta conduzca lo que conduzca: también la entrega con la que empieza ETS2
                     $this->db->prepare('UPDATE players SET driven_km = driven_km + ? WHERE id = ?')
                         ->execute([(int) round(max(0, min(20000, (float) ($data['distance.km'] ?? 0)))), $player['id']]);
-                    $passed = (new Licenses($this->db, $this->ledger))->examDelivery((int) $player['id'], $data, $this->crashed((int) $player['id'], $eventId));
-                    if ($passed !== null) {
-                        $trips->markExam($trip, $passed);
+                    if ($job === null && $board->active((int) $player['id']) === null) {
+                        // Fuera de la bolsa también se llega al destino. Si la web no conoce la ciudad, se queda donde estaba
+                        $this->db->prepare('UPDATE players p JOIN cities c ON c.game_code = ? SET p.current_city = c.code WHERE p.id = ?')
+                            ->execute([is_string($data['destination.city.id'] ?? null) ? $data['destination.city.id'] : '', $player['id']]);
                     }
                 }
             }
@@ -434,23 +419,6 @@ final class Api
             (new LiveMap($this->db))->record((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));
         }
         return ['accepted' => count($events), 'sync' => $this->syncKey($player)];
-    }
-
-    /**
-     * ¿Hubo una multa por accidente en el trabajo de esta entrega? Cuenta desde que empezó: al reabrir el juego a mitad,
-     * el plugin vuelve a apuntar job_started, así que vale el primero que haya tras la entrega o cancelación anterior.
-     */
-    private function crashed(int $playerId, int $deliveryId): bool
-    {
-        $id = function (string $sql, array $args): int {
-            $q = $this->db->prepare($sql);
-            $q->execute($args);
-            return (int) $q->fetchColumn();
-        };
-        $previous = $id("SELECT MAX(id) FROM telemetry_events WHERE player_id = ? AND id < ? AND event_type IN ('job_delivered', 'job_cancelled')", [$playerId, $deliveryId]);
-        $start = $id("SELECT MIN(id) FROM telemetry_events WHERE player_id = ? AND id > ? AND event_type = 'job_started'", [$playerId, $previous]);
-        return $id("SELECT COUNT(*) FROM telemetry_events WHERE player_id = ? AND id > ? AND id < ? AND event_type = 'fine'
-            AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.\"fine.offence\"')) = 'crash'", [$playerId, max($previous, $start), $deliveryId]) > 0;
     }
 
     /** Lo llama el despliegue tras subir los ficheros. Desactivado si no hay migrate_token. */

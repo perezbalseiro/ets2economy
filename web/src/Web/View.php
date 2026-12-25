@@ -191,6 +191,7 @@ final class View
             $r['reference_type'] === 'trip' => $this->t('ledger.trip', ['mode' => mb_strtolower($this->t('travel.mode_' . $r['trip_mode'])), 'route' => $route]),
             $r['reference_type'] === 'license' && preg_match('/^Curso (\S+)$/', $r['description'], $m) === 1 => $this->t('ledger.license', ['code' => $m[1]]),
             $r['reference_type'] === 'license_exam' && preg_match('/^Tasa de examen (\S+)$/', $r['description'], $m) === 1 => $this->t('ledger.license_exam', ['code' => $m[1]]),
+            $r['reference_type'] === 'license_refund' => $this->t('ledger.license_refund'),
             $r['description'] === 'Fondos iniciales' => $this->t('ledger.grant'),
             $r['reference_type'] === 'grant_topup' => $this->t('ledger.grant_topup'),
             str_starts_with((string) $r['reference_type'], 'vehicle_') && $this->i18n->has('ledger.' . $r['reference_type'])

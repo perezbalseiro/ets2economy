@@ -30,5 +30,5 @@ return [
     'link.ev.ferry' => 'Ferry',
     'link.ev.train' => 'Tren',
     'link.ev.refuel' => 'Repostaje',
-    'link.note' => 'En esta versión los eventos del juego solo cuentan para el examen del CAP: todavía no pagan ni cobran en tu cuenta.',
+    'link.note' => 'Los trabajos de la bolsa se cobran al entregarlos en ETS2. Los kilómetros de todas tus entregas cuentan para los carnets.',
 ];

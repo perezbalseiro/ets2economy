@@ -54,12 +54,6 @@ final class Trips
         return (int) $trip['id'];
     }
 
-    /** La entrega ha sido el examen del CAP. */
-    public function markExam(int $tripId, bool $passed): void
-    {
-        $this->db->prepare('UPDATE trips SET exam = ? WHERE id = ?')->execute([$passed ? 'passed' : 'failed', $tripId]);
-    }
-
     /** La entrega ha liquidado un trabajo de la bolsa. */
     public function markPaid(int $tripId, int $jobId, int $cents): void
     {

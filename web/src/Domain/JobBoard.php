@@ -16,8 +16,11 @@ final class JobBoard
     /** Velocidad media de largo recorrido (km/h) y margen del plazo. */
     public const AVG_KMH = 65;
     public const LATE_PENALTY = 0.20;
-    /** Con el carnet C (rígidos) los portes son cortos. */
-    public const C_MAX_KM = 600;
+    /** Portes nacionales: con el C son cortos y con el C+E llegan más lejos. Al extranjero o más allá hace falta Licenses::INTERNATIONAL. */
+    public const C_MAX_KM = 400;
+    public const CE_MAX_KM = 650;
+    /** Parte de los portes de C+E que salen al extranjero o son de larga distancia. */
+    private const INTERNATIONAL_SHARE = 0.4;
     /** Cuando no se conocen las empresas de la ciudad. */
     public const ANY_COMPANY = 'system';
     /** Peso de cada carnet al sortear la carga: la mayoría de ofertas son accesibles para quien empieza. */
@@ -47,8 +50,8 @@ final class JobBoard
         $q = $this->db->prepare(
             "SELECT j.*, l.from_city, l.to_city, l.distance_km, l.from_company, l.to_company,
                     c.name AS cargo_name, c.name_en AS cargo_name_en, t.name AS to_name, t.name_en AS to_name_en, t.dlc AS to_dlc,
-                    t.slug AS to_slug
-             FROM jobs j JOIN job_legs l ON l.job_id = j.id AND l.seq = 1
+                    t.slug AS to_slug, lt.name AS license_name, lt.name_en AS license_name_en
+             FROM jobs j JOIN job_legs l ON l.job_id = j.id AND l.seq = 1 JOIN license_types lt ON lt.code = j.required_license
              JOIN cargo_types c ON c.code = j.cargo JOIN cities t ON t.code = l.to_city
              WHERE j.status = 'open' AND l.from_city = ? ORDER BY j.reward_cents DESC"
         );
@@ -64,14 +67,14 @@ final class JobBoard
         if (!$o) {
             return;
         }
-        $cities = $this->db->query('SELECT code, game_code, lat, lon FROM cities WHERE lat IS NOT NULL')->fetchAll();
+        $cities = $this->db->query('SELECT code, game_code, country_code, lat, lon FROM cities WHERE lat IS NOT NULL')->fetchAll();
         $cargos = $this->db->query('SELECT * FROM cargo_types WHERE active = 1')->fetchAll(\PDO::FETCH_UNIQUE);
         // destinos entre 80 y 1.600 km, con preferencia por los cercanos (al principio se hacen trabajos cortos)
         $dest = [];
         foreach ($cities as $c) {
             $km = Geo::between($o, $c);
             if ($c['code'] !== $from && $km >= 80 && $km <= 1600) {
-                $dest[] = [$c['code'], $km, $c['game_code']];
+                $dest[] = [$c['code'], $km, $c['game_code'], $c['country_code']];
             }
         }
         if (!$dest) {
@@ -85,7 +88,11 @@ final class JobBoard
         $legIns = $this->db->prepare(
             'INSERT INTO job_legs (job_id, seq, from_company, from_city, to_company, to_city, distance_km) VALUES (?, 1, ?, ?, ?, ?, ?)'
         );
-        $short = array_values(array_filter($dest, static fn ($d) => $d[1] <= self::C_MAX_KM)) ?: [$dest[0]];
+        // Donde no hay ciudades del mismo país a esa distancia se cruza la frontera con el carnet normal
+        $home = static fn (int $max): array => array_values(array_filter($dest, static fn ($d) => $d[1] <= $max && $d[3] === $o['country_code']))
+            ?: array_values(array_filter($dest, static fn ($d) => $d[1] <= $max)) ?: [$dest[0]];
+        $pools = ['C' => $home(self::C_MAX_KM), 'CE' => $home(self::CE_MAX_KM)];
+        $abroad = array_values(array_filter($dest, static fn ($d) => $d[1] > self::CE_MAX_KM || $d[3] !== $o['country_code']));
         // Lo que sale de las empresas de la ciudad, por carnet. Si no se conocen, vale cualquier carga y la empresa se elige en la partida.
         $senders = [];
         foreach (Freight::companies($o['game_code']) as $company) {
@@ -111,10 +118,16 @@ final class JobBoard
             $code = $byLicense[$license][array_rand($byLicense[$license])];
             $cargo = $cargos[$code];
             $sender = isset($senders[$code]) ? $senders[$code][array_rand($senders[$code])] : self::ANY_COMPANY;
-            [$to, $km, $receiver] = $this->destination($license === 'C' ? $short : $dest, $code);
+            if ($license === 'CE' && $abroad && mt_rand() / mt_getrandmax() < self::INTERNATIONAL_SHARE) {
+                $license = Licenses::INTERNATIONAL;
+                $pool = $abroad;
+            } else {
+                $pool = $pools[$license] ?? $dest;
+            }
+            [$to, $km, $receiver] = $this->destination($pool, $code);
             $mass = (int) $cargo['mass_max_kg'];
             $reward = (int) round($km * (int) $cargo['rate_cents_km'] * (0.9 + mt_rand(0, 20) / 100) / 100) * 100;
-            $jobIns->execute([$code, $mass, $cargo['required_license'], max(5000, $reward), self::allowedMinutes($km)]);
+            $jobIns->execute([$code, $mass, $license, max(5000, $reward), self::allowedMinutes($km)]);
             $id = (int) $this->db->lastInsertId();
             $legIns->execute([$id, $sender, $from, $receiver, $to, $km]);
         }
@@ -123,7 +136,7 @@ final class JobBoard
     /**
      * Destino con sesgo hacia los cercanos (índice cuadrático), a ser posible con una empresa que reciba esa carga.
      *
-     * @param list<array{0:string, 1:int, 2:string}> $pool por distancia: [ciudad, km, código del juego]
+     * @param list<array{0:string, 1:int, 2:string, 3:string}> $pool por distancia: [ciudad, km, código del juego, país]
      * @return array{0:string, 1:int, 2:string} [ciudad, km, empresa]
      */
     private function destination(array $pool, string $cargo): array
@@ -166,10 +179,6 @@ final class JobBoard
         if ($player['active_job_id']) {
             throw new GameError('err.job_busy');
         }
-        // El CAP es obligatorio para cualquier trabajo: es la primera misión de cada jugador.
-        if (!in_array(Licenses::REQUIRED_FOR_JOBS, (new Players($this->db))->licenses((int) $player['id']), true)) {
-            throw new GameError('err.cap_required');
-        }
         $this->db->beginTransaction();
         try {
             $q = $this->db->prepare(
@@ -186,7 +195,7 @@ final class JobBoard
             }
             $players = new Players($this->db);
             if (!in_array($job['required_license'], $players->licenses((int) $player['id']), true)) {
-                throw new GameError('err.job_license', ['code' => $job['required_license']]);
+                throw new GameError('err.job_license');
             }
             if (!$players->canUseDlc((int) $player['id'], $job['to_dlc'])) {
                 throw new GameError('err.dlc_missing');

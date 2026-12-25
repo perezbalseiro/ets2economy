@@ -19,7 +19,6 @@ return [
     'mail_from' => 'no-reply@ets2economy.perezbalseiro.com',
     // Dinero inicial del jugador en céntimos (1.500 €).
     'starting_cash_cents' => 500000,
-    'exam_km' => [80, 250],
     // Tamaño máximo de un game.sii subido por el cliente.
     'max_save_bytes' => 16 * 1024 * 1024,
     // URL pública sin barra final (canonical, hreflang, sitemap).
