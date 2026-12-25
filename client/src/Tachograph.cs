@@ -154,7 +154,7 @@ namespace Ets2Economy
             var s = _d.Spans;
             // Un solo minuto parado entre dos de conducción es conducción, como en un tacógrafo digital
             if (a == Activity.Drive && s.Count > 1 && s[s.Count - 1].E - s[s.Count - 1].S == 1 && s[s.Count - 2].A == Activity.Drive) s[s.Count - 1].A = Activity.Drive;
-            if (s.Count > 1 && s[s.Count - 1].A == s[s.Count - 2].A) { s[s.Count - 2].E = s[s.Count - 1].E; s.RemoveAt(s.Count - 1); }
+            if (s.Count > 1 && s[s.Count - 1].A == s[s.Count - 2].A && s[s.Count - 1].S == s[s.Count - 2].E) { s[s.Count - 2].E = s[s.Count - 1].E; s.RemoveAt(s.Count - 1); }
             if (s.Count > 0 && s[s.Count - 1].A == a && s[s.Count - 1].E == start) s[s.Count - 1].E = end;
             else s.Add(new Span { S = start, E = end, A = a });
         }
