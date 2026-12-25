@@ -5,18 +5,16 @@ using System.Drawing.Text;
 
 namespace Ets2Economy
 {
-    /// <summary>Dibuja el tracker y el tacógrafo. Todo va en medidas fijas y la ventana aplica la escala.</summary>
+    /// <summary>Dibuja el tracker. Todo va en medidas fijas y la ventana aplica la escala.</summary>
     public static class Dashboard
     {
         public static readonly Color Back = Color.FromArgb(15, 26, 32), Accent = Color.FromArgb(255, 193, 7);
         private static readonly Color Panel = Color.FromArgb(23, 37, 45), Track = Color.FromArgb(44, 62, 72), Ink = Color.FromArgb(232, 240, 243),
             Muted = Color.FromArgb(150, 170, 180), Good = Color.FromArgb(90, 200, 130), Bad = Color.FromArgb(240, 110, 100);
 
-        public static readonly Size TrackerSize = new Size(1000, 640), OverlaySize = new Size(370, 168);
+        public static readonly Size TrackerSize = new Size(1000, 640);
         /// <summary>Hueco del botón «Tacógrafo sobre el juego», que es un control de verdad.</summary>
         public static readonly Rectangle OverlayButton = new Rectangle(780, 14, 200, 34);
-        /// <summary>Botón del overlay para volver al tracker.</summary>
-        public static readonly Rectangle BackButton = new Rectangle(334, 8, 28, 24);
 
         public static (float scale, float x, float y) Fit(Size window, Size design)
         {
@@ -66,47 +64,6 @@ namespace Ets2Economy
             !hasProfile ? T.L("Conecta tu cuenta en el programa para llevar el tacógrafo.", "Connect your account in the app to use the tachograph.")
             : f == null ? T.L("Esperando a ETS2. Ábrelo con «Jugar».", "Waiting for ETS2. Open it with “Play”.")
             : otherProfile ? T.L("Este no es el perfil de la web: no se cuentan las horas.", "This is not the website profile: hours are not counted.") : "";
-
-        // --- Overlay
-
-        public static void DrawOverlay(Graphics g, LiveFrame? f, TachoStatus s, bool hasProfile, bool otherProfile)
-        {
-            Setup(g);
-            var (advice, color) = Advice(s);
-            string missing = Missing(f, hasProfile, otherProfile);
-            using (var line = new Pen(missing == "" && f != null ? color : Track, 2))
-            using (var frame = Round(new RectangleF(1, 1, OverlaySize.Width - 2, OverlaySize.Height - 2), 12)) g.DrawPath(line, frame);
-            WindowIcon(g);
-
-            Symbol(g, f == null ? Activity.Rest : s.Activity, 32, 34, 15, f == null ? Muted : Ink);
-            Write(g, f == null ? "--" : Math.Round(f.Speed).ToString("0"), 32, true, f != null && Speeding(f) ? Bad : Ink, new RectangleF(56, 10, 76, 46), StringAlignment.Far);
-            Write(g, "km/h", 12, false, Muted, new RectangleF(134, 30, 40, 20));
-            Write(g, missing != "" ? "" : ActivityName(s.Activity) + " " + Duration(s.ActivityMin), 12, false, Muted, new RectangleF(176, 12, 152, 18), StringAlignment.Far);
-            Write(g, f == null ? "" : Clock(f.GameTime), 14, true, Ink, new RectangleF(200, 33, 162, 20), StringAlignment.Far);
-
-            if (missing != "") { Write(g, missing, 14, false, Muted, new RectangleF(16, 66, 338, 60)); return; }
-
-            Write(g, advice, 17, true, color, new RectangleF(14, 58, 344, 26));
-            // Descansando, la barra se llena con lo que se lleva de la pausa o del descanso que toca
-            bool resting = s.Activity == Activity.Rest, stopDue = s.Stop != StopKind.Break && s.DriveLeft <= 0;
-            int need = stopDue ? s.Stop == StopKind.DailyRest ? s.DailyRestNeed : 24 * 60 : s.BreakNeed;
-            bool filling = resting && (stopDue || s.Continuous > 0);
-            Bar(g, new RectangleF(16, 88, 338, 10), filling ? s.ActivityMin / (float)need : s.Continuous / (float)Tachograph.ContinuousDrive, color);
-            Write(g, T.L("Al volante ", "Driving ") + Duration(s.Continuous) + " / 4 h 30", 12, false, Ink, new RectangleF(14, 102, 190, 18));
-            int left = filling ? Math.Max(0, need - s.ActivityMin) : s.BreakNeed;
-            Write(g, (filling ? T.L("Faltan ", "Left ") : T.L("Pausa ", "Break ")) + Duration(left) + RealTime(f!, left), 12, false, Muted, new RectangleF(170, 102, 186, 18), StringAlignment.Far);
-            Write(g, T.L("Hoy ", "Today ") + Duration(s.Day) + " / " + s.DayLimit / 60 + " h", 12, false, Ink, new RectangleF(14, 121, 150, 18));
-            Write(g, T.L("Semana ", "Week ") + Duration(s.Week) + " / 56 h", 12, false, Muted, new RectangleF(170, 121, 186, 18), StringAlignment.Far);
-            Write(g, T.L("Descanso diario antes del ", "Daily rest before ") + Clock(s.DailyRestBy), 12, false, s.DailyRestBy - s.Now <= 60 ? Bad : Muted, new RectangleF(14, 140, 344, 18));
-        }
-
-        /// <summary>Icono de ventana: vuelve al tracker.</summary>
-        private static void WindowIcon(Graphics g)
-        {
-            using var p = new Pen(Muted, 1.6f);
-            g.DrawRectangle(p, BackButton.X + 7, BackButton.Y + 5, 14, 11);
-            g.DrawLine(p, BackButton.X + 7, BackButton.Y + 8.5f, BackButton.X + 21, BackButton.Y + 8.5f);
-        }
 
         /// <summary>El reloj del juego corre más que el real, y cambia entre carretera y ciudad.</summary>
         private static string RealTime(LiveFrame f, int min)
@@ -238,12 +195,14 @@ namespace Ets2Economy
             Pair(g, x + 3 * (w + 16), y + 146, w, T.L("Días de 10 h / descansos de 9 h", "10 h days / 9 h rests"), T.L("quedan ", "left: ") + s.ExtensionsLeft + " / " + s.ReducedLeft, Ink, 15);
 
             if (empty) return;
-            // Solo las de las dos últimas semanas, que es lo que comprueba la bisemanal
-            int faults = 0;
-            TachoFault? last = null;
-            foreach (var v in s.Faults) if (v.At > s.Now - 2 * 7 * 1440) { faults++; if (last == null || v.At >= last.At) last = v; }
-            Write(g, last == null ? T.L("Sin infracciones en las dos últimas semanas", "No infringements in the last two weeks")
-                : T.L($"Infracciones en dos semanas: {faults}. Última, {Clock(last.At)}: ", $"Infringements in two weeks: {faults}. Last, {Clock(last.At)}: ") + last.Text, 14, false, last == null ? Good : Bad, new RectangleF(x - 2, y + 208, r.Width - 36, 22));
+            var recent = s.RecentFaults();
+            int faults = recent.Count;
+            var last = faults == 0 ? null : recent[faults - 1];
+            Write(g, last == null ? T.L("Sin infracciones en dos semanas", "No infringements in two weeks")
+                : T.L($"{faults} en dos semanas. {Clock(last.At)}: ", $"{faults} in two weeks. {Clock(last.At)}: ") + last.Text, 14, false, last == null ? Good : Bad, new RectangleF(x - 2, y + 208, 2 * w + 16, 22));
+            string workText = T.L("Trabajo ", "Work ") + Duration(s.WeekWork) + " / 60 h" + (s.AverageWork > 0 ? T.L(", media ", ", average ") + Duration(s.AverageWork) + " / 48 h" : "")
+                + (s.Owed > 0 ? T.L(". Compensar ", ". Make up ") + Duration(s.Owed) + T.L(" en ", " within ") + Math.Max(0, (s.OweBy - s.Now) / 1440) + T.L(" días", " days") : "");
+            Write(g, workText, 14, false, s.WeekWork > Tachograph.WeekWorkMax * 0.95 || s.AverageWork > Tachograph.AverageWorkMax || s.Owed > 0 ? Accent : Muted, new RectangleF(x + 2 * (w + 16) - 40, y + 208, 2 * w + 56, 22), StringAlignment.Far);
         }
 
         private static void Meter(Graphics g, float x, float y, float w, string label, int value, int limit)
