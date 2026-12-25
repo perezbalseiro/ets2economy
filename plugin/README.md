@@ -1,5 +1,10 @@
-# Plugin de telemetría — pendiente
+# Plugin de telemetría (C++)
 
-Para el prototipo se propone usar un plugin abierto ya probado que publica la telemetría del SDK de SCS en memoria compartida (por ejemplo [scs-sdk-plugin](https://github.com/RenCloud/scs-sdk-plugin), revisar su licencia) y que el cliente C# la lea. Más adelante se puede sustituir por un plugin propio en C++.
+`ets2economy.dll` va en `Euro Truck Simulator 2\bin\win_x64\plugins`; lo copia el cliente. Usa el SDK oficial de SCS (cabeceras en `sdk/`, licencia MIT), que es de solo lectura, y no accede a la red.
 
-Eventos de juego que interesan: trabajo entregado o cancelado, multa, peaje, ferry, tren y repostaje pagado.
+Escribe un fichero por sesión en `%LOCALAPPDATA%\ETS2Economy\telemetry`, con una línea JSON por evento:
+
+- `sample` cada 5 s: velocidad, posición, cuentakilómetros, combustible, daño de la carga, camión y trabajo.
+- `job_started`, `job_delivered`, `job_cancelled`, `fine`, `tollgate`, `ferry`, `train`, con los atributos del SDK.
+
+`build.sh` lo compila con MinGW-w64, junto con `host.exe`, que hace de juego y simula un porte.

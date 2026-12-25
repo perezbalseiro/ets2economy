@@ -14,8 +14,8 @@ Documento de diseño completo: https://claude.ai/artifact/PjTkzNB4EuE3g2PZfe9UiE
 | API PHP v1 | `web/src/Http`, `web/public` | Alta, token del cliente, sincronización de info.sii y game.sii, telemetría |
 | Web pública bilingüe (/es/ y /en/): portada, guía del juego, ciudades, empresas, mercado. SEO: hreflang, canonical, sitemap dinámico, schema.org | `web/src/Web`, `web/templates`, `web/lang` | Hecho |
 | Panel del jugador: registro, resumen, bolsa de trabajos, viajes en transporte público, carnets, libro de cuentas, tokens del cliente | `web/src/Domain`, `web/templates/pages/panel` | Hecho (entregas simuladas en la alpha) |
-| Cliente de escritorio (C#) | `client/` | Diseño; pendiente |
-| Plugin de telemetría | `plugin/` | Diseño; pendiente |
+| Cliente de escritorio (C#) | `client/` | Primera versión: lleva dinero y carnets a la partida y envía el viaje a la web |
+| Plugin de telemetría (C++) | `plugin/` | Primera versión |
 
 ## Requisitos
 
@@ -58,11 +58,11 @@ php web/bin/sii2txt.php ruta/a/game.sii salida.txt
 | `POST /api/v1/register` | ninguna | Crea cuenta y jugador. JSON: `email`, `password`, `display_name`, `residence_city` |
 | `POST /api/v1/client-tokens` | email + contraseña en JSON (+ `otp` si la cuenta tiene 2FA) | Devuelve un token para el cliente de escritorio. Sin `otp` en una cuenta con 2FA: 401 con `"otp_required": true`. Demasiados fallos: 429 |
 | `GET /api/v1/me` | `Authorization: Bearer <token>` | Estado que la web impone al perfil |
-| `POST /api/v1/profile/info` | Bearer | Cuerpo: `info.sii` tal cual. Registra los DLC del jugador |
-| `POST /api/v1/profile/save` | Bearer | Cuerpo: `game.sii` tal cual. Devuelve el guardado en texto con el estado de la web aplicado |
-| `POST /api/v1/telemetry` | Bearer | JSON `{"events":[{"type","game_time","data"}]}`, hasta 500 por lote |
+| `POST /api/v1/profile/info` | Bearer | Cuerpo: `info.sii` tal cual. Registra los DLC del jugador y devuelve en `save_info` la ficha para la partida preparada |
+| `POST /api/v1/profile/save` | Bearer | Cuerpo: `game.sii` tal cual. Devuelve el guardado en texto con el dinero y los carnets de la web. 422 si la sede del perfil no es la residencia del jugador |
+| `POST /api/v1/telemetry` | Bearer | JSON `{"events":[{"type","game_time","data","uid"?}]}`, hasta 500 por lote. `uid` evita duplicados al reintentar. De las muestras (`sample`) solo se guarda la última |
 
-Los ficheros se envían con `Content-Type: application/octet-stream`.
+Los ficheros se envían con `Content-Type: application/octet-stream` y se admiten con `Content-Encoding: gzip`.
 
 ## Seguridad
 
@@ -78,7 +78,7 @@ Los ficheros se envían con `Content-Type: application/octet-stream`.
 ## Decisiones técnicas
 
 - El SDK de SCS es de solo lectura: la web controla el juego editando el guardado y con un mod propio; la telemetría sirve para validar.
-- El juego carga guardados en texto, así que el servidor siempre devuelve texto. El cliente configurará `g_save_format "2"` para que el juego también guarde en texto.
+- El juego carga guardados en texto, así que el servidor siempre devuelve texto.
 - El dinero solo cambia con asientos de doble entrada (`ledger_*`).
 - Cada garaje existe una vez en todo el servidor: la clave primaria de `garages` es la ciudad.
 

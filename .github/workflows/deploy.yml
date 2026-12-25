@@ -36,8 +36,53 @@ jobs:
       - name: Tests
         run: php web/tests/run.php
 
+  client:
+    # Plugin de telemetría y cliente de Windows, compilados en Linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar el plugin
+        run: sudo apt-get update -q && sudo apt-get install -yq g++-mingw-w64-x86-64 && plugin/build.sh
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Compilar el cliente
+        run: |
+          dotnet build -c Release client/ETS2Economy.csproj -o out/app
+          dotnet build -c Release client/test/Test.csproj -o out/test
+          cp plugin/build/ets2economy.dll plugin/build/host.exe out/test/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cliente
+          path: out/app/ETS2Economy.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cliente-tests
+          path: out/test
+
+  client-windows:
+    # Las pruebas del cliente y la carga del plugin, en Windows de verdad
+    needs: client
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cliente-tests
+      - name: Tests del cliente
+        run: .\Test.exe
+      - name: Cargar el plugin y simular un porte
+        shell: pwsh
+        run: |
+          .\host.exe ets2economy.dll
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $lines = Get-Content "$env:LOCALAPPDATA\ETS2Economy\telemetry\*.jsonl" -Encoding utf8
+          $lines
+          $types = ($lines | ConvertFrom-Json).type -join ','
+          if ($types -ne 'job_started,sample,tollgate,job_delivered') { throw "Eventos inesperados: $types" }
+
   deploy:
-    needs: test
+    needs: [test, client, client-windows]
     # En los PR solo se pasan los tests; se despliega al llegar a main
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -55,6 +100,11 @@ jobs:
           MIGRATE_TOKEN: ${{ secrets.MIGRATE_TOKEN }}
           APP_KEY: ${{ secrets.APP_KEY }}
         run: php web/bin/make-config.php
+      - name: Añadir el cliente de Windows a la descarga de la web
+        uses: actions/download-artifact@v4
+        with:
+          name: cliente
+          path: web/public/downloads
       - name: Subir por FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
