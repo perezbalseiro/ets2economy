@@ -1,7 +1,7 @@
 <?php /** @var \Ets2Economy\Web\View $this */
 use Ets2Economy\Web\Routes;
 $items = [
-    'panel' => ['panel'], 'panel.jobs' => ['panel.jobs'], 'panel.travel' => ['panel.travel'],
+    'panel' => ['panel'], 'panel.jobs' => ['panel.jobs'], 'panel.trips' => ['panel.trips', 'panel.trip'], 'panel.travel' => ['panel.travel'],
     'panel.fleet' => ['panel.fleet', 'panel.vehicle'], 'panel.licenses' => ['panel.licenses'], 'panel.ledger' => ['panel.ledger'],
     'panel.dlc' => ['panel.dlc'], 'panel.settings' => Routes::SETTINGS_TABS,
 ];

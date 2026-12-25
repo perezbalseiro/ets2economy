@@ -318,5 +318,13 @@ do {
 } while (count($reached) > $before);
 check(count($reached) === count($tsv), 'mapa: hay ruta entre cualquier par de ciudades');
 
+// Historial de viajes: cada aviso del registro en una frase, también con datos incompletos o de tipos inesperados
+$tv = new \Ets2Economy\Web\View(new I18n('es'), '', 'panel.trip', [], null);
+check($tv->tripEvent('fine', ['fine.offence' => 'crash', 'fine.amount' => 80]) === 'Accidente · 80 €', 'viajes: multa conocida');
+check($tv->tripEvent('fine', ['fine.offence' => ['x']]) === 'Otra infracción · 0 €', 'viajes: multa desconocida');
+check($tv->tripEvent('cargo_damage', ['from' => 0, 'to' => 0.035]) === 'Del 0,0 % al 3,5 %', 'viajes: daños de la carga');
+check($tv->tripEvent('tacho_infringement', ['code' => 'x', 'text_es' => 'Sin pausa']) === 'Sin pausa', 'viajes: infracción del tacógrafo');
+check($tv->tripCity(['from_name' => null, 'from_city' => 'san_x'], 'from') === 'San x', 'viajes: ciudad que la web no conoce');
+
 echo ($tests - $failures) . "/{$tests} tests OK\n";
 exit($failures ? 1 : 0);

@@ -75,6 +75,7 @@ final class View
     private const ICONS = [
         'panel' => '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
         'panel.jobs' => '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
+        'panel.trips' => '<circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 19h8a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h8"/>',
         'panel.travel' => '<path d="M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/>',
         'panel.fleet' => '<path d="M2 6h11v10H2zM13 9h4l4 4v3h-8z"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
         'panel.licenses' => '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.7-1.6 1.8-2.3 3-2.3s2.3.7 3 2.3M14 10h4M14 13h3"/>',
@@ -102,6 +103,35 @@ final class View
     public function name(array $row, string $prefix = 'name'): string
     {
         return $this->i18n->lang === 'en' && !empty($row[$prefix . '_en']) ? $row[$prefix . '_en'] : (string) $row[$prefix];
+    }
+
+    /** Ciudad de un viaje de ETS2 (from o to); si la web no la conoce, su código en el juego. */
+    public function tripCity(array $trip, string $end): string
+    {
+        return $trip[$end . '_name'] ? $this->name($trip, $end . '_name') : ucfirst(str_replace('_', ' ', $trip[$end . '_city']));
+    }
+
+    public function tripCargo(array $trip): string
+    {
+        return $trip['cargo_name'] ?: ucfirst(str_replace('_', ' ', $trip['cargo_id']));
+    }
+
+    /** Un aviso del registro de un viaje, en una frase. */
+    public function tripEvent(string $type, array $d): string
+    {
+        $text = static fn (string $k): string => is_scalar($d[$k] ?? null) ? mb_substr((string) $d[$k], 0, 200) : '';
+        $num = static fn (string $k): float => is_numeric($d[$k] ?? null) ? (float) $d[$k] : 0.0;
+        $offence = 'trips.fine.' . $text('fine.offence');
+        return match ($type) {
+            'fine' => $this->t($this->i18n->has($offence) ? $offence : 'trips.fine.generic') . ' · ' . $this->num($num('fine.amount')) . ' €',
+            'tollgate' => $this->num($num('pay.amount')) . ' €',
+            'ferry', 'train' => $text('source.name') . ' → ' . $text('target.name') . ' · ' . $this->num($num('pay.amount')) . ' €',
+            'refuel' => $num('litres') > 0 ? $this->num($num('litres')) . ' l' : '',
+            'cargo_damage' => $this->t('trips.damage_from_to', ['from' => $this->num($num('from') * 100, 1), 'to' => $this->num($num('to') * 100, 1)]),
+            'rest' => $this->i18n->duration((int) $num('minutes')),
+            'tacho_infringement' => $text('text_' . $this->i18n->lang) ?: $text('code'),
+            default => '',
+        };
     }
 
     /** Nombre de un hueco de pieza (engine, accessory/beacon, trailer_wheel/r_tire...). */

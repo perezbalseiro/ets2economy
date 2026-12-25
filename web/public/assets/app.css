@@ -161,6 +161,7 @@ main { padding-bottom: 4rem; min-width: 0; }
 
 .tag { display: inline-block; font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: .05rem .4rem; width: fit-content; }
 .tag--done { color: var(--ok); border-color: currentColor; }
+.tag--bad { color: var(--bad); border-color: currentColor; }
 .tag--now { color: var(--accent); border-color: currentColor; }
 .chips { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
 .chip { border: 1px solid var(--line); border-radius: 999px; padding: .2rem .7rem; font-size: .85rem; }
@@ -521,3 +522,19 @@ a.tile .price { margin-top: auto; }
 .btn--icon { display: inline-flex; align-items: center; gap: .55rem; }
 [data-kind-panel][hidden] { display: none; }
 [data-kind-tabs] + .catalog { margin-top: 0; }
+
+/* Historial de viajes */
+.trips td .tag, .trips td:first-child { white-space: nowrap; }
+.trips td:nth-child(2) { min-width: 11rem; }
+.grid--career { grid-template-columns: repeat(4, 1fr); }
+.kpi, .kv--row div { align-content: start; justify-content: start; }
+.trip-map__box { overflow-x: auto; }
+@media (max-width: 860px) { .grid--career { grid-template-columns: 1fr 1fr; } .trip-map { min-width: 560px; } }
+.trip-map { width: 100%; aspect-ratio: 2; border-radius: 10px; background: #0c171c; }
+.trip-map__city { fill: #5f7b86; }
+.trip-map__name { fill: #9fb4bd; font-weight: 600; paint-order: stroke; stroke: #0c171c; }
+.trip-map__name--end { fill: var(--text); font-weight: 700; text-anchor: middle; }
+.trip-map__end { fill: #0c171c; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.trip-map__mark circle { fill: var(--blue); }
+.trip-map__mark--bad circle { fill: var(--bad); }
+.trip-map__mark text { fill: #0c171c; font-weight: 800; text-anchor: middle; }
