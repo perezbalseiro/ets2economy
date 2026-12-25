@@ -1,0 +1,128 @@
+using System;
+using System.Drawing;
+using System.IO;
+using System.Media;
+using System.Windows.Forms;
+
+namespace Ets2Economy
+{
+    /// <summary>Lee el juego cuatro veces por segundo, lleva el tacógrafo y reparte los datos entre la ventana y el overlay.</summary>
+    public sealed class Tracker : IDisposable
+    {
+        private readonly Settings _settings;
+        private readonly Icon _icon;
+        private readonly bool _saveSettings;
+        private readonly LiveReader _reader = new LiveReader();
+        private readonly Timer _timer = new Timer { Interval = 250 };
+        private Tachograph _tacho = new Tachograph();
+        private string? _profile;
+        private string _file = "";
+        private bool _dirty;
+        private DateTime _saved = DateTime.MinValue;
+        private int _warned; // 0 nada, 1 quedan 15 min, 2 límite pasado
+        private TrackerForm? _window;
+        private OverlayForm? _overlay;
+
+        /// <param name="save">false: no guarda la posición de las ventanas (pruebas).</param>
+        public Tracker(Settings settings, Icon icon, bool save = true)
+        {
+            _saveSettings = save;
+            _settings = settings;
+            _icon = icon;
+            _timer.Tick += (_, _) => Tick();
+            _timer.Start();
+        }
+
+        public LiveFrame? Frame { get; private set; }
+        public TachoStatus Status { get; private set; } = new TachoStatus();
+
+        /// <summary>Hay cuenta conectada. Sin ella no se sabe de quién es el tacógrafo y no se apunta nada.</summary>
+        public bool HasProfile => _profile != null;
+
+        /// <summary>El juego está abierto con otro perfil: sus horas no son de la partida de la web.</summary>
+        public bool OtherProfile => Frame != null && _profile != null && Frame.Profile != "" && Frame.Profile != _profile;
+
+        /// <param name="profile">Perfil de la web, o null si no hay cuenta conectada.</param>
+        public void UseProfile(string? profile, string owner)
+        {
+            string file = profile == null ? "" : Tachograph.FileFor(owner);
+            if (profile == _profile && file == _file) return;
+            // Al reconectar pasa por null: se conserva lo que hay hasta saber quién entra
+            _profile = profile;
+            if (profile == null) { Save(); return; }
+            if (file == _file) return;
+            Save();
+            _file = file;
+            _tacho = Tachograph.Load(file);
+            Status = _tacho.Status();
+            _warned = 0;
+        }
+
+        private void Tick()
+        {
+            Frame = _reader.Read();
+            if (Frame != null && _profile != null && Frame.Profile == _profile && _tacho.Record(Frame, DateTime.UtcNow))
+            {
+                _dirty = true;
+                Status = _tacho.Status();
+                Warn();
+            }
+            if (_dirty && (Frame == null || DateTime.UtcNow - _saved > TimeSpan.FromSeconds(10))) Save();
+            if (_window != null && _window.Visible) _window.Invalidate();
+            if (_overlay != null && _overlay.Visible) _overlay.Refreshed();
+        }
+
+        private void Warn()
+        {
+            int level = Status.Activity == Activity.Rest || Status.DriveLeft > 15 ? 0 : Status.DriveLeft > 0 ? 1 : 2;
+            if (level > _warned && _settings.TachoSound) SystemSounds.Exclamation.Play();
+            _warned = level;
+        }
+
+        private void Save()
+        {
+            if (!_dirty || _file == "") return;
+            _saved = DateTime.UtcNow;
+            try { _tacho.Save(_file); _dirty = false; }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { /* se reintenta en la siguiente */ }
+        }
+
+        public void SaveSettings()
+        {
+            if (!_saveSettings) return;
+            try { _settings.Save(); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { /* solo se pierde la posición de la ventana */ }
+        }
+
+        public void ShowTracker()
+        {
+            if (_window == null || _window.IsDisposed) _window = new TrackerForm(this, _settings, _icon);
+            _overlay?.Hide();
+            _window.Show();
+            if (_window.WindowState == FormWindowState.Minimized) _window.WindowState = FormWindowState.Normal;
+            _window.Activate();
+        }
+
+        /// <summary>Convierte el tracker en el tacógrafo sobre el juego.</summary>
+        public void ShowOverlay()
+        {
+            _overlay ??= new OverlayForm(this, _settings);
+            _window?.Hide();
+            _overlay.Show();
+        }
+
+        public void ToggleOverlay()
+        {
+            if (_overlay != null && _overlay.Visible) _overlay.Hide();
+            else ShowOverlay();
+        }
+
+        public void Dispose()
+        {
+            _timer.Dispose();
+            _window?.Close();
+            _overlay?.Dispose();
+            Save();
+        }
+    }
+}

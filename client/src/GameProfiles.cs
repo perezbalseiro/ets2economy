@@ -81,6 +81,7 @@ namespace Ets2Economy
                 string from = Path.Combine(userRoot, f), to = Path.Combine(root, f);
                 if (File.Exists(from) && !File.Exists(to)) File.Copy(from, to);
             }
+            Borderless(Path.Combine(root, "config.cfg"));
             created = false;
             var own = Find(dir, owner);
             if (own == null && Find(Path.Combine(userRoot, "profiles"), owner) is GameProfile old)
@@ -109,6 +110,17 @@ namespace Ets2Economy
             WriteProfile(folder, free, company);
             created = true;
             return new GameProfile(folder, free);
+        }
+
+        /// <summary>
+        /// Pantalla completa sin bordes en la copia de la web: en exclusiva, Windows no enseña el tacógrafo sobre el juego.
+        /// Se respeta a quien la haya elegido expresamente ("0"). Con el juego abierto no se toca: la reescribe al cerrarse.
+        /// </summary>
+        private static void Borderless(string config)
+        {
+            if (!File.Exists(config) || GameInstall.IsRunning()) return;
+            string text = File.ReadAllText(config), changed = text.Replace("uset r_fullscreen_borderless \"-1\"", "uset r_fullscreen_borderless \"1\"");
+            if (changed != text) File.WriteAllText(config, changed, new UTF8Encoding(false));
         }
 
         private static GameProfile? Find(string dir, string owner)
