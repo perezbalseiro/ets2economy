@@ -310,8 +310,12 @@ public static class Tests
         t.Add(f.GameTime + 15, f.GameTime + 45, R);
         f.GameTime += 45; f.Speed = 0; f.Parking = true; f.Limit = 0;
         Shot(dir, "overlay-pausa", Dashboard.OverlaySize, 2, g => Dashboard.DrawOverlay(g, f, t.Status(), true, false));
-        Shot(dir, "tracker-sin-juego", Dashboard.TrackerSize, 1, g => Dashboard.DrawTracker(g, null, new TachoStatus(), true, false));
-        Shot(dir, "overlay-sin-juego", Dashboard.OverlaySize, 2, g => Dashboard.DrawOverlay(g, null, new TachoStatus(), true, false));
+        // El aviso más largo
+        var late = Shift(8 * H, (D, 270), (R, 45), (D, 230));
+        Shot(dir, "tracker-descanso", Dashboard.TrackerSize, 1, g => Dashboard.DrawTracker(g, f, late.Status(), true, false));
+        Shot(dir, "overlay-descanso", Dashboard.OverlaySize, 2, g => Dashboard.DrawOverlay(g, f, late.Status(), true, false));
+        Shot(dir, "tracker-sin-juego", Dashboard.TrackerSize, 1, g => Dashboard.DrawTracker(g, null, new Tachograph().Status(), true, false));
+        Shot(dir, "overlay-sin-juego", Dashboard.OverlaySize, 2, g => Dashboard.DrawOverlay(g, null, new Tachograph().Status(), true, false));
         Check(Directory.GetFiles(dir, "*.png").Length >= 6, "se dibujan las ventanas");
     }
 

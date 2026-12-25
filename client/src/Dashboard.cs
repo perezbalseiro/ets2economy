@@ -81,7 +81,7 @@ namespace Ets2Economy
             Symbol(g, f == null ? Activity.Rest : s.Activity, 32, 34, 15, f == null ? Muted : Ink);
             Write(g, f == null ? "--" : Math.Round(f.Speed).ToString("0"), 32, true, f != null && Speeding(f) ? Bad : Ink, new RectangleF(56, 10, 76, 46), StringAlignment.Far);
             Write(g, "km/h", 12, false, Muted, new RectangleF(134, 30, 40, 20));
-            Write(g, f == null ? "" : ActivityName(s.Activity) + " " + Duration(s.ActivityMin), 12, false, Muted, new RectangleF(176, 12, 152, 18), StringAlignment.Far);
+            Write(g, missing != "" ? "" : ActivityName(s.Activity) + " " + Duration(s.ActivityMin), 12, false, Muted, new RectangleF(176, 12, 152, 18), StringAlignment.Far);
             Write(g, f == null ? "" : Clock(f.GameTime), 14, true, Ink, new RectangleF(200, 33, 162, 20), StringAlignment.Far);
 
             if (missing != "") { Write(g, missing, 14, false, Muted, new RectangleF(16, 66, 338, 60)); return; }
@@ -113,7 +113,7 @@ namespace Ets2Economy
         {
             if (f.Scale < 1.5) return "";
             double real = min / f.Scale;
-            return T.L(" (unos ", " (about ") + (real < 1 ? Math.Round(real * 60) + " s" : Math.Round(real) + " min") + T.L(" reales)", " real)");
+            return " (~" + (real < 1 ? Math.Round(real * 60) + " s" : Math.Round(real) + " min") + T.L(" reales)", " real)");
         }
 
         // --- Tracker
@@ -226,16 +226,18 @@ namespace Ets2Economy
             else Write(g, advice, 24, true, color, new RectangleF(x + 310, y + 14, 616, 40), StringAlignment.Far);
 
             float w = (r.Width - 36 - 48) / 4;
+            bool empty = s.Now == 0; // aún no se ha jugado
             Meter(g, x, y + 74, w, T.L("Al volante sin pausa", "Driving without a break"), s.Continuous, Tachograph.ContinuousDrive);
             Meter(g, x + (w + 16), y + 74, w, T.L("Conducción de hoy", "Driving today"), s.Day, s.DayLimit);
             Meter(g, x + 2 * (w + 16), y + 74, w, T.L("Esta semana", "This week"), s.Week, Tachograph.WeekDrive);
             Meter(g, x + 3 * (w + 16), y + 74, w, T.L("Dos semanas", "Two weeks"), s.Fortnight, Tachograph.FortnightDrive);
 
             Pair(g, x, y + 146, w, T.L("Próxima pausa", "Next break"), s.BreakNeed + " min" + (f == null ? "" : RealTime(f, s.BreakNeed)), Ink, 15);
-            Pair(g, x + (w + 16), y + 146, w, T.L("Descanso diario antes del", "Daily rest before"), Clock(s.DailyRestBy) + T.L(", mín. ", ", min. ") + s.DailyRestNeed / 60 + " h", s.Activity != Activity.Rest && s.DailyRestBy - s.Now <= 60 ? Bad : Ink, 15);
-            Pair(g, x + 2 * (w + 16), y + 146, w, T.L("Descanso semanal antes del", "Weekly rest before"), Clock(s.WeeklyRestBy), s.WeeklyRestBy - s.Now <= 720 ? Bad : Ink, 15);
+            Pair(g, x + (w + 16), y + 146, w, T.L("Descanso diario antes del", "Daily rest before"), empty ? "-" : Clock(s.DailyRestBy) + T.L(", mín. ", ", min. ") + s.DailyRestNeed / 60 + " h", !empty && s.Activity != Activity.Rest && s.DailyRestBy - s.Now <= 60 ? Bad : Ink, 15);
+            Pair(g, x + 2 * (w + 16), y + 146, w, T.L("Descanso semanal antes del", "Weekly rest before"), empty ? "-" : Clock(s.WeeklyRestBy), !empty && s.WeeklyRestBy - s.Now <= 720 ? Bad : Ink, 15);
             Pair(g, x + 3 * (w + 16), y + 146, w, T.L("Días de 10 h / descansos de 9 h", "10 h days / 9 h rests"), T.L("quedan ", "left: ") + s.ExtensionsLeft + " / " + s.ReducedLeft, Ink, 15);
 
+            if (empty) return;
             // Solo las de las dos últimas semanas, que es lo que comprueba la bisemanal
             int faults = 0;
             TachoFault? last = null;

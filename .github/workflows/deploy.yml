@@ -80,15 +80,6 @@ jobs:
         with:
           name: cliente-capturas
           path: ${{ runner.temp }}\capturas
-      - name: Capturas en el registro (temporal)
-        if: always()
-        shell: pwsh
-        run: |
-          foreach ($f in Get-ChildItem "$env:RUNNER_TEMP\capturas\*.png") {
-            "IMG " + $f.Name
-            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName))
-            for ($i = 0; $i -lt $b.Length; $i += 4000) { "B64 " + $b.Substring($i, [Math]::Min(4000, $b.Length - $i)) }
-          }
       - name: Cargar el plugin y simular un porte
         shell: pwsh
         run: |

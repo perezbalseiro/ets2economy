@@ -34,7 +34,7 @@ namespace Ets2Economy
         }
 
         public LiveFrame? Frame { get; private set; }
-        public TachoStatus Status { get; private set; } = new TachoStatus();
+        public TachoStatus Status { get; private set; } = new Tachograph().Status();
 
         /// <summary>Hay cuenta conectada. Sin ella no se sabe de quién es el tacógrafo y no se apunta nada.</summary>
         public bool HasProfile => _profile != null;
