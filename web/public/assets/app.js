@@ -154,23 +154,117 @@
 
         const data = JSON.parse((document.getElementById('map-jobs') || {}).textContent || '{}');
         const panel = root.querySelector('[data-map-panel]');
+        let shown = null;
         const open = (id) => {
             const d = data[id]; if (!d || !panel) return;
-            panel.querySelectorAll('[data-f]').forEach((el) => { el.textContent = d[el.dataset.f] ?? ''; });
-            panel.querySelectorAll('[data-href]').forEach((el) => { el.href = d[el.dataset.href]; });
+            panel.querySelectorAll('[data-f]').forEach((el) => {
+                el.textContent = d[el.dataset.f] ?? '';
+                const tile = el.closest('.tile'); if (tile) tile.hidden = !el.textContent; // lo que no se sabe no se enseña
+            });
+            panel.querySelectorAll('[data-href]').forEach((el) => { el.href = d[el.dataset.href] || '#'; });
+            panel.querySelectorAll('[data-trip]').forEach((el) => { el.hidden = !d.to; });
             panel.querySelector('[data-progress]').style.width = (d.progress || 0) + '%';
             root.querySelectorAll('.on').forEach((el) => el.classList.remove('on'));
             root.querySelectorAll(`[data-job="${id}"]`).forEach((el) => el.classList.add('on'));
-            panel.hidden = false; root.setAttribute('data-panel', '');
+            panel.hidden = false; root.setAttribute('data-panel', ''); shown = id;
         };
         root.querySelectorAll('.truck').forEach((t) => {
             t.addEventListener('click', () => open(t.dataset.job));
             t.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(t.dataset.job); } });
         });
         root.querySelectorAll('[data-open-job]').forEach((b) => b.addEventListener('click', () => open(b.dataset.openJob)));
-        panel && panel.querySelector('[data-close]').addEventListener('click', () => { panel.hidden = true; root.removeAttribute('data-panel'); root.querySelectorAll('.on').forEach((el) => el.classList.remove('on')); });
-        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel) { panel.hidden = true; root.removeAttribute('data-panel'); } });
+        const close = () => { shown = null; panel.hidden = true; root.removeAttribute('data-panel'); root.querySelectorAll('.on').forEach((el) => el.classList.remove('on')); };
+        panel && panel.querySelector('[data-close]').addEventListener('click', close);
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel) close(); });
+
+        // Camiones en directo: al pulsar uno se abre su ficha, que se actualiza sola
+        const list = root.querySelector('[data-live-list]');
+        svg.addEventListener('live', (e) => {
+            Object.keys(data).filter((id) => id.startsWith('live-')).forEach((id) => delete data[id]);
+            list.replaceChildren(...e.detail.map((t) => {
+                const id = `live-${t.id}`;
+                data[id] = t;
+                const li = document.createElement('li'), b = document.createElement('button'), s = document.createElement('span');
+                b.type = 'button'; b.className = 'link'; b.textContent = t.driver; b.addEventListener('click', () => open(id));
+                s.className = 'muted small'; s.textContent = [t.to ? `${t.from} → ${t.to}` : '', t.status].filter(Boolean).join(' · ');
+                li.append(b, s);
+                return li;
+            }));
+            const empty = root.querySelector('[data-live-empty]'); if (empty) empty.hidden = e.detail.length > 0;
+            const wanted = location.hash.slice(1); // desde la portada se llega con #live-<jugador>
+            if (shown && shown.startsWith('live-')) { if (data[shown]) open(shown); else close(); }
+            else if (!shown && data[wanted]) { open(wanted); history.replaceState(null, '', location.pathname); }
+        });
+        svg.addEventListener('live-open', (e) => open(`live-${e.detail}`));
     }
+
+    // Camiones en directo, en el mapa y en la portada: pide las posiciones cada 10 s y desliza cada camión hasta la nueva
+    document.querySelectorAll('svg[data-live]').forEach((map) => {
+        const EVERY = 10000;
+        const scope = map.closest('section'), link = map.dataset.liveLink;
+        const routes = map.querySelector('[data-live-routes]'), layer = map.querySelector('[data-live-trucks]');
+        const trucks = new Map();
+        const make = (tag, cls, attrs = {}) => {
+            const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+            if (cls) n.setAttribute('class', cls);
+            Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v));
+            return n;
+        };
+        if (link) {
+            // El mapa grande calcula --k al hacer zoom; aquí solo cambia con el tamaño de la ventana
+            const scale = () => { const r = map.getBoundingClientRect(), v = map.viewBox.baseVal; map.style.setProperty('--k', String(1 / Math.max(r.width / v.width, r.height / v.height))); };
+            scale(); window.addEventListener('resize', scale);
+        }
+        const add = (t) => {
+            const g = make(link ? 'a' : 'g', 'truck truck--live', link ? { href: `${link}#live-${t.id}` } : { tabindex: '0', role: 'button', 'data-job': `live-${t.id}` });
+            const icon = make('g', 'truck__icon'), name = make('text', 'truck__name');
+            name.style.transform = 'translateY(calc(-16px * var(--k)))';
+            icon.append(make('circle', 'truck__halo', { r: 11 }), make('path', '', { d: 'M-7.5,-4.5 h9 v7 h-9 z M2.5,-2.5 h2.6 l2.4,2.6 v2.4 h-5 z' }),
+                make('circle', '', { cx: -4.5, cy: 4, r: 1.6 }), make('circle', '', { cx: 4.5, cy: 4, r: 1.6 }));
+            g.append(icon, name);
+            if (!link) {
+                const tell = () => map.dispatchEvent(new CustomEvent('live-open', { detail: t.id }));
+                g.addEventListener('click', tell);
+                g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tell(); } });
+            }
+            layer.append(g);
+            return g;
+        };
+        const draw = (list) => {
+            const seen = new Set(list.map((t) => t.id));
+            trucks.forEach((g, id) => { if (!seen.has(id)) { g.remove(); trucks.delete(id); } });
+            const on = new Set([...routes.querySelectorAll('.on')].map((g) => g.dataset.job));
+            routes.replaceChildren();
+            list.forEach((t) => {
+                if (!trucks.has(t.id)) trucks.set(t.id, add(t));
+                const g = trucks.get(t.id);
+                g.style.transform = `translate(${t.x}px, ${t.y}px)`;
+                g.classList.toggle('truck--off', !t.online);
+                g.setAttribute('aria-label', t.to ? `${t.driver}: ${t.from} → ${t.to}` : t.driver);
+                g.querySelector('text').textContent = t.driver;
+                if (!t.route.length) return;
+                const id = `live-${t.id}`, trip = make('g', `live-trip${t.online ? '' : ' off'}${on.has(id) ? ' on' : ''}`, { 'data-job': id });
+                const end = t.route[t.route.length - 1];
+                trip.append(make('polyline', 'live-route', { points: t.route.join(' ') }),
+                    make('polyline', 'live-trail', { points: [...t.trail, [t.x, t.y]].join(' ') }), make('circle', 'live-end', { cx: end[0], cy: end[1] }));
+                routes.append(trip);
+            });
+            const badge = scope.querySelector('[data-live-badge]'), n = list.filter((t) => t.online).length;
+            scope.querySelector('[data-live-count]').textContent = String(n);
+            if (badge) badge.hidden = n === 0;
+            map.dispatchEvent(new CustomEvent('live', { detail: list }));
+        };
+        const load = async () => {
+            if (document.hidden) return;
+            try {
+                const r = await fetch(map.dataset.live, { cache: 'no-store' });
+                if (r.ok) draw((await r.json()).trucks);
+            } catch { /* sin conexión: se reintenta en la siguiente vuelta */ }
+        };
+        load();
+        setInterval(load, EVERY);
+        document.addEventListener('visibilitychange', load);
+    });
 
     // Cerrar el menú de perfil al hacer clic fuera
     document.addEventListener('click', (e) => {

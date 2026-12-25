@@ -8,6 +8,7 @@ use Ets2Economy\Domain\Dlcs;
 use Ets2Economy\Domain\GameError;
 use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Licenses;
+use Ets2Economy\Domain\LiveMap;
 use Ets2Economy\Domain\Players;
 use Ets2Economy\Game\SaveState;
 use Ets2Economy\Security\Auth;
@@ -34,6 +35,8 @@ final class Api
                 ['POST', '/api/v1/register'] => [201, $this->register($this->json($body))],
                 ['POST', '/api/v1/client-tokens'] => [201, $this->createClientToken($this->json($body))],
                 ['GET', '/api/v1/client'] => [200, $this->clientRelease()],
+                ['GET', '/api/v1/live/es'] => [200, ['trucks' => (new LiveMap($this->db))->trucks(new I18n('es'))]],
+                ['GET', '/api/v1/live/en'] => [200, ['trucks' => (new LiveMap($this->db))->trucks(new I18n('en'))]],
                 ['GET', '/api/v1/me'] => [200, $this->me($this->auth($headers))],
                 ['POST', '/api/v1/cap-exam'] => [200, $this->payCapExam($this->authGame($headers))],
                 ['POST', '/api/v1/profile/dlcs'] => [200, $this->syncDlcs($this->auth($headers), $this->json($body))],
@@ -184,7 +187,9 @@ final class Api
         $cap = in_array(Licenses::REQUIRED_FOR_JOBS, (new Players($this->db))->licenses($id), true) ? 'owned'
             : ((new Licenses($this->db, $this->ledger))->activeExam($id) ? 'exam' : 'none');
         $fee = $this->db->query("SELECT price_eur FROM license_types WHERE code = '" . Licenses::REQUIRED_FOR_JOBS . "'")->fetchColumn();
-        return ['player_id' => $id, 'career' => (int) $player['career'], 'cap' => $cap, 'cap_fee' => (int) $fee, 'display_name' => $name->fetchColumn(), 'current_city' => $player['current_city'],
+        return ['player_id' => $id, 'career' => (int) $player['career'], 'cap' => $cap, 'cap_fee' => (int) $fee,
+            'cap_failed' => $cap === 'none' ? (new Licenses($this->db, $this->ledger))->lastFailure($id) : null,
+            'display_name' => $name->fetchColumn(), 'current_city' => $player['current_city'],
             'residence_name' => $city->fetchColumn(),
             'game_profile_path' => $path->fetchColumn() ?: null, 'state' => $this->serverState($player)];
     }
@@ -345,10 +350,7 @@ final class Api
             throw $x;
         }
         if ($sample !== null) {
-            $this->db->prepare(
-                'INSERT INTO player_live (player_id, game_time_min, payload) VALUES (?, ?, ?)
-                 ON DUPLICATE KEY UPDATE game_time_min = VALUES(game_time_min), payload = VALUES(payload), updated_at = NOW()'
-            )->execute([$player['id'], $sample['game_time'], json_encode((object) ($sample['data'] ?? []))]);
+            (new LiveMap($this->db))->record((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));
         }
         return ['accepted' => count($events)];
     }

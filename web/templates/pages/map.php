@@ -11,13 +11,14 @@ $this->meta = [
 $panel = [];
 foreach ($jobs as $j) {
     $panel[$j['id']] = [
-        'driver' => $j['driver'],
+        'kind' => $this->t('map.on_route'), 'driver' => $j['driver'],
         'from' => $this->name($j, 'from_name'), 'from_code' => (string) $j['from_country'],
         'to' => $this->name($j, 'to_name'), 'to_code' => (string) $j['to_country'],
         'cargo' => $this->name($j, 'cargo_name'), 'mass' => $this->num($j['mass_kg'] / 1000, 1) . ' t',
         'distance' => $this->num($j['distance_km']) . ' km', 'pay' => $this->money($j['reward_cents']),
         'deadline' => $this->i18n->gameTime((int) $j['deadline_game_time_min']),
         'left' => $this->i18n->duration(max(0, (int) $j['deadline_game_time_min'] - (int) $j['player_time'])),
+        'status' => $this->t('map.status_assigned'),
         'license' => $this->name($j, 'license_name'), 'license_code' => $j['required_license'],
         'to_url' => $this->url('city', ['slug' => $j['to_slug']]), 'from_url' => $this->url('city', ['slug' => $j['from_slug']]),
         'progress' => 0,
@@ -26,7 +27,7 @@ foreach ($jobs as $j) {
 ?>
 <section class="map" aria-label="<?= $this->te('map.h1') ?>">
   <h1 class="sr"><?= $this->te('map.h1') ?></h1>
-  <svg class="map__svg" viewBox="0 0 <?= MapProjection::W ?> <?= MapProjection::H ?>" data-pad="<?= MapProjection::PAD ?>" preserveAspectRatio="xMidYMid slice" role="img" aria-labelledby="map-title" data-map>
+  <svg class="map__svg" viewBox="0 0 <?= MapProjection::W ?> <?= MapProjection::H ?>" data-pad="<?= MapProjection::PAD ?>" data-live="/api/v1/live/<?= $this->i18n->lang ?>" preserveAspectRatio="xMidYMid slice" role="img" aria-labelledby="map-title" data-map>
     <title id="map-title"><?= $this->te('map.h1') ?></title>
     <image href="/assets/europe.svg?v=2" x="<?= -MapProjection::PAD ?>" y="0" width="<?= MapProjection::W + 2 * MapProjection::PAD ?>" height="<?= MapProjection::H ?>"/>
     <g class="map__routes">
@@ -43,9 +44,9 @@ foreach ($jobs as $j) {
       </a>
       <?php endforeach ?>
     </g>
-    <g class="map__trucks">
-      <?php foreach ($jobs as $j):
- ?>
+    <g data-live-routes></g>
+    <g class="map__trucks" data-live-trucks>
+      <?php foreach ($jobs as $j): ?>
       <g class="truck" data-job="<?= (int) $j['id'] ?>" tabindex="0" role="button" aria-label="<?= $this->e($j['driver'] . ': ' . $this->name($j, 'from_name') . ' → ' . $this->name($j, 'to_name')) ?>"
          transform="translate(<?= $j['x1'] ?> <?= $j['y1'] ?>)">
         <g class="truck__icon"><circle r="11" class="truck__halo"/>
@@ -57,26 +58,27 @@ foreach ($jobs as $j) {
 
   <aside class="map-panel" hidden data-map-panel aria-live="polite">
     <button class="map-panel__close" type="button" data-close aria-label="<?= $this->te('map.close') ?>">×</button>
-    <p class="eyebrow"><?= $this->te('map.on_route') ?></p>
+    <p class="eyebrow" data-f="kind"></p>
     <h2 data-f="driver"></h2>
-    <div class="leg">
+    <div class="leg" data-trip>
       <div><span class="muted small"><?= $this->te('map.origin') ?></span><strong data-f="from"></strong><span class="tag" data-f="from_code"></span></div>
-      <span class="leg__status"><?= $this->te('map.status_assigned') ?></span>
+      <span class="leg__status" data-f="status"></span>
       <div class="right"><span class="muted small"><?= $this->te('map.destination') ?></span><strong data-f="to"></strong><span class="tag" data-f="to_code"></span></div>
     </div>
-    <div class="bar"><span data-progress></span></div>
+    <div class="bar" data-trip><span data-progress></span></div>
     <p class="muted small" data-f="distance"></p>
     <div class="tiles">
       <div class="tile"><span><?= $this->te('jobs.cargo') ?></span><strong data-f="cargo"></strong></div>
       <div class="tile"><span><?= $this->te('map.mass') ?></span><strong data-f="mass"></strong></div>
       <div class="tile"><span><?= $this->te('jobs.pay') ?></span><strong data-f="pay"></strong></div>
-      <div class="tile"><span><?= $this->te('map.speed') ?></span><strong>—</strong></div>
+      <div class="tile"><span><?= $this->te('map.speed') ?></span><strong data-f="speed"></strong></div>
       <div class="tile"><span><?= $this->te('jobs.deadline') ?></span><strong data-f="deadline"></strong></div>
       <div class="tile"><span><?= $this->te('map.time_left') ?></span><strong data-f="left"></strong></div>
     </div>
+    <div class="tile tile--wide"><span><?= $this->te('link.truck') ?></span><strong data-f="truck"></strong></div>
     <div class="tile tile--wide"><span><?= $this->te('map.license_used') ?></span><strong data-f="license"></strong></div>
     <p class="muted small"><?= $this->te('map.telemetry_note') ?></p>
-    <div class="actions">
+    <div class="actions" data-trip>
       <a class="btn btn--small" data-href="to_url" href="#"><?= $this->te('map.see_destination') ?></a>
       <a class="btn btn--small btn--ghost" data-href="from_url" href="#"><?= $this->te('map.see_origin') ?></a>
     </div>
@@ -85,7 +87,8 @@ foreach ($jobs as $j) {
 
   <div class="map-card">
     <p class="eyebrow"><?= $this->te('map.live') ?></p>
-    <p><strong><?= count($jobs) ?></strong> <?= $this->te('map.jobs_on_route') ?> · <strong><?= (int) $driversTotal ?></strong> <?= $this->te('home.stat_players') ?></p>
+    <p><strong data-live-count>0</strong> <?= $this->te('live.now') ?> · <strong><?= count($jobs) ?></strong> <?= $this->te('map.jobs_on_route') ?> · <strong><?= (int) $driversTotal ?></strong> <?= $this->te('home.stat_players') ?></p>
+    <ul class="map-card__list" data-live-list></ul>
     <?php if ($jobs): ?>
     <ul class="map-card__list">
       <?php foreach (array_slice($jobs, 0, 6) as $j): ?>
@@ -94,7 +97,7 @@ foreach ($jobs as $j) {
       <?php endforeach ?>
     </ul>
     <?php else: ?>
-    <p class="muted small"><?= $this->te('map.no_jobs') ?></p>
+    <p class="muted small" data-live-empty><?= $this->te('live.none') ?></p>
     <?php endif ?>
   </div>
 
@@ -103,7 +106,8 @@ foreach ($jobs as $j) {
     <span><i class="dot dot--owned"></i><?= $this->te('map.legend_garages') ?></span>
     <span><i class="dot dot--drivers"></i><?= $this->te('map.legend_drivers') ?></span>
     <span><i class="road"></i><?= $this->te('map.legend_road') ?></span>
-    <span><i class="dash"></i><?= $this->te('map.legend_route') ?></span>
+    <span><i class="done"></i><?= $this->te('live.legend_trail') ?></span>
+    <span><i class="dash"></i><?= $this->te('live.legend_route') ?></span>
   </div>
   <div class="map-tip" data-tip-box hidden><strong></strong><span></span></div>
   <div class="map-zoom">

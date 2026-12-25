@@ -31,6 +31,7 @@ namespace Ets2Economy
         private int _career;
         private string _cap = ""; // owned, exam (tasa pagada) o none
         private int _fee; // tasa del examen del CAP, en v€
+        private string _failure = ""; // por qué se suspendió el último examen
         private string _homeCity = "", _name = "", _userRoot = GameProfiles.UserRoot;
         private int _playerId;
         private bool _pumping;
@@ -68,8 +69,8 @@ namespace Ets2Economy
             stack.Controls.Add(Card(T.L("1. Tu cuenta", "1. Your account"),
                 T.L("Crea un token en la web, en Configuración › API - Tracker, y pégalo aquí.", "Create a token on the website, under Settings › API - Tracker, and paste it here."), Row(_token, 380, _connect), _account, _dlc));
             _examCard = Card(T.L("Antes de jugar: el examen del CAP", "Before you play: the CPC exam"),
-                T.L("Sin el CAP no puedes trabajar. ETS2 empieza siempre con una entrega obligatoria: paga aquí la tasa y esa entrega será tu examen. Suspendes si tienes un accidente o si la carga llega con un 10 % de daños o más, y habría que volver a pagar.",
-                    "You cannot work without the CPC. ETS2 always starts with a mandatory delivery: pay the fee here and that delivery will be your exam. You fail if you have an accident or if the cargo arrives with 10% damage or more, and you would have to pay again."),
+                T.L("Sin el CAP no puedes trabajar. ETS2 empieza siempre con una entrega obligatoria: paga aquí la tasa y esa entrega será tu examen. Es un examen, así que no se cobra. Suspendes si ETS2 te multa por un choque, aunque sea leve, o si la carga llega con un 10 % de daños o más, y habría que volver a pagar.",
+                    "You cannot work without the CPC. ETS2 always starts with a mandatory delivery: pay the fee here and that delivery will be your exam. It is an exam, so you are not paid for it. You fail if ETS2 fines you for a crash, however light, or if the cargo arrives with 10% damage or more, and you would have to pay again."),
                 _pay, _exam);
             _examCard.Visible = false;
             stack.Controls.Add(_examCard);
@@ -194,11 +195,19 @@ namespace Ets2Economy
             _state = (Dictionary<string, object>)me["state"];
             _homeCity = Convert.ToString(me["residence_name"]);
             _name = Convert.ToString(me["display_name"]);
-            // La web no envía estos dos hasta que se publica esta versión
+            // La web no envía estos hasta que se publica esta versión
             _cap = me.TryGetValue("cap", out var c) ? Convert.ToString(c) : "";
+            _failure = me.TryGetValue("cap_failed", out var why) && why is Dictionary<string, object> w ? Failure(w) : "";
             _fee = me.TryGetValue("cap_fee", out var f) ? Convert.ToInt32(f) : 0;
             Set(_account, T.L($"Conectado como {_name}. Saldo {_state["money"]:N0} v€, residencia en {_homeCity}.",
                 $"Connected as {_name}. Balance v€{_state["money"]:N0}, home in {_homeCity}."), Good);
+        }
+
+        private static string Failure(Dictionary<string, object> why)
+        {
+            if (why["crashed"] is true) return T.L("Suspendiste el último examen: ETS2 te multó por un choque.", "You failed your last exam: ETS2 fined you for a crash.");
+            double damage = Convert.ToDouble(why["damage"]) * 100;
+            return T.L($"Suspendiste el último examen: la carga llegó con un {damage:0} % de daños.", $"You failed your last exam: the cargo arrived with {damage:0}% damage.");
         }
 
         /// <summary>Al conectar, la web recibe los DLC instalados para ofrecer solo zonas y vehículos que el jugador tiene.</summary>
@@ -258,7 +267,7 @@ namespace Ets2Economy
             bool pay = _profile != null && !_cityMissing && MustPay;
             _play.Enabled = _profile != null && !_cityMissing && !pay;
             _pay.Text = T.L($"Pagar el examen del CAP ({_fee:N0} v€)", $"Pay for the CPC exam (v€{_fee:N0})");
-            if (!pay) Set(_exam, "", Muted);
+            Set(_exam, pay ? _failure : "", Bad);
             _examCard.Visible = pay;
             _tripCard.Visible = !pay; // No cabe todo, y hasta jugar no hace falta
             if (_profile == null) Set(_save, T.L("Conecta primero tu cuenta.", "Connect your account first."), Muted);
@@ -328,7 +337,7 @@ namespace Ets2Economy
             _play.Enabled = _connect.Enabled = true;
         }
 
-        private string ExamNote() => _cap == "exam" ? T.L("\n4. Tu próxima entrega es el examen del CAP: sin accidentes y con la carga intacta.", "\n4. Your next delivery is the CPC exam: no accidents and the cargo intact.")
+        private string ExamNote() => _cap == "exam" ? T.L("\n4. Tu próxima entrega es el examen del CAP: suspendes con una multa por choque o con un 10 % de daños en la carga. No se cobra: el dinero que te dé ETS2 se quita la próxima vez que pulses «Jugar».", "\n4. Your next delivery is the CPC exam: a fine for a crash or 10% cargo damage fails it. It is not paid: any money ETS2 gives you is removed the next time you press “Play”.")
             : _cap == "none" ? T.L("\nNo has pagado el examen del CAP: esta entrega no contará.", "\nYou have not paid for the CPC exam: this delivery will not count.") : "";
 
         // --- 3. Del juego a la web
@@ -373,7 +382,9 @@ namespace Ets2Economy
             _pumping = true;
             try
             {
+                int sent = reader.EventsSent;
                 await Task.Run(() => reader.Pump(api.SendEvents));
+                if (_cap == "exam" && reader.EventsSent > sent) await CheckExam(api);
                 if (GameInstall.IsRunning() && !GameInstall.IsWebGame(GameProfiles.Home)) Set(_live, T.L("ETS2 está abierto con tus partidas normales: no se envía nada a la web. Para jugar con la web, ciérralo y pulsa «Jugar».",
                     "ETS2 is open with your normal games: nothing is sent to the website. To play with the website, close it and press “Play”."), Accent);
                 else if (reader.OtherProfile) Set(_live, T.L("Estás jugando sin el perfil de la web: ese viaje no se envía. Abre ETS2 con «Jugar».", "You are playing without the website profile: that trip is not sent. Open ETS2 with “Play”."), Muted);
@@ -382,6 +393,15 @@ namespace Ets2Economy
             }
             catch (Exception e) { Set(_live, T.L("Se reintentará: ", "Will retry: ") + Explain(e), Bad); }
             _pumping = false;
+        }
+
+        /// <summary>Si lo que se acaba de enviar era la entrega del examen, enseña el resultado.</summary>
+        private async Task CheckExam(WebApi api)
+        {
+            Apply(await Task.Run(() => api.Me()));
+            if (_cap == "exam") return;
+            RefreshSave();
+            if (_cap == "owned") Set(_save, T.L("Examen del CAP aprobado. Ya puedes aceptar trabajos en la web.", "CPC exam passed. You can now accept jobs on the website."), Good);
         }
 
         private static string Live(TelemetryReader reader)
