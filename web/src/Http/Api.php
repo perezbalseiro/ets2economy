@@ -393,7 +393,7 @@ final class Api
                 $job = in_array($e['type'], ['job_started', 'job_delivered', 'job_cancelled'], true) ? $board->matching((int) $player['id'], $data) : null;
                 if ($job !== null && $e['type'] === 'job_delivered') {
                     $paid = $board->deliver((new Players($this->db))->byUser((int) $player['user_id']), max(0, (int) ($data['delivery.time'] ?? 0)),
-                        max(0.0, min(1.0, (float) ($data['cargo.damage'] ?? 0))), false);
+                        $trips->cargoDamage($trip), false);
                     $trips->markPaid($trip, (int) $job['id'], $paid['pay_cents']);
                 } elseif ($job !== null) {
                     $board->setStarted((int) $job['id'], $e['type'] === 'job_started');

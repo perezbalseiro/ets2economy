@@ -12,13 +12,17 @@ final class Trips
 {
     public const PAGE = 20;
     /** Lo que cuenta como incidencia en el historial. */
-    public const INCIDENTS = ['fine', 'cargo_damage', 'tacho_infringement'];
+    public const INCIDENTS = ['fine', 'cargo_damage', 'truck_damage', 'trailer_damage', 'tacho_infringement'];
     /** Metros del juego entre dos puntos del recorrido (el mapa de ETS2 está a escala 1:19). */
     private const POINT_STEP = 200;
     /** Dos avisos iguales con menos minutos de juego entre ellos son el mismo repostaje o el mismo golpe. */
     private const SAME_EVENT_MIN = 10;
     /** Un salto del reloj de al menos esto sin moverse del sitio es un descanso. */
     private const REST_MIN = 30;
+    /** Piezas de los desgastes que envía el programa, en su orden. */
+    private const PARTS = ['truck' => ['engine', 'transmission', 'cabin', 'chassis', 'wheels'], 'trailer' => ['body', 'chassis', 'wheels']];
+    /** Lo que sube una pieza de una muestra a otra por un golpe; el desgaste normal es mucho más lento. */
+    private const KNOCK = 0.002;
 
     public function __construct(private readonly \PDO $db)
     {
@@ -54,6 +58,14 @@ final class Trips
         return (int) $trip['id'];
     }
 
+    /** Daños de la carga del viaje, de 0 a 1. */
+    public function cargoDamage(int $tripId): float
+    {
+        $q = $this->db->prepare('SELECT cargo_damage FROM trips WHERE id = ?');
+        $q->execute([$tripId]);
+        return (float) $q->fetchColumn();
+    }
+
     /** La entrega ha liquidado un trabajo de la bolsa. */
     public function markPaid(int $tripId, int $jobId, int $cents): void
     {
@@ -79,6 +91,11 @@ final class Trips
         $drive = (int) $trip['drive_min'];
         $speed = min(999.0, max(0.0, self::number($data['speed_kmh'] ?? null)));
 
+        foreach (self::PARTS as $what => $parts) {
+            $now[$what . '_wear'] = self::wear($data[$what . '_wear'] ?? null, $parts);
+            $now[$what . '_gain'] = $last[$what . '_gain'] ?? ($now[$what . '_wear'] ? array_fill_keys($parts, 0) : null);
+        }
+
         // Si cambia de camión o carga una partida anterior, esta muestra solo sirve de nuevo punto de partida
         if ($last && $last['truck'] === $now['truck'] && $gameTime >= $last['t']) {
             $minutes = $gameTime - $last['t'];
@@ -94,6 +111,27 @@ final class Trips
             } else {
                 $now['damage'] = $last['damage']; // los roces pequeños se suman hasta que se noten
             }
+            foreach (self::PARTS as $what => $parts) {
+                if (!$now[$what . '_wear'] || empty($last[$what . '_wear'])) {
+                    continue; // el remolque se acaba de enganchar o el programa no envía este dato
+                }
+                $hit = [];
+                foreach ($parts as $part) {
+                    $rise = max(0.0, $now[$what . '_wear'][$part] - $last[$what . '_wear'][$part]);
+                    $now[$what . '_gain'][$part] = round($now[$what . '_gain'][$part] + $rise, 5);
+                    if ($rise >= self::KNOCK && $minutes < self::REST_MIN) {
+                        $hit[$part] = round($rise, 5);
+                    }
+                }
+                if ($hit) {
+                    $this->derive($trip, $what . '_damage', $gameTime, ['parts' => $hit], static function (array $d, array $new): array {
+                        foreach ($new['parts'] as $part => $rise) {
+                            $d['parts'][$part] = round(($d['parts'][$part] ?? 0) + $rise, 5);
+                        }
+                        return $d;
+                    });
+                }
+            }
             $still = $place && $last['at'] && hypot($place[0] - $last['at'][0], $place[1] - $last['at'][1]) < 100;
             if ($minutes >= self::REST_MIN && $moved < 1 && $still) {
                 $this->derive($trip, 'rest', $gameTime, ['minutes' => $minutes]);
@@ -107,9 +145,9 @@ final class Trips
         }
         $this->db->prepare(
             "UPDATE trips SET last_sample = ?, distance_km = ?, fuel_used_l = ?, drive_min = ?, cargo_damage = ?,
-                    max_speed_kmh = GREATEST(max_speed_kmh, ?), truck = IF(? = '', truck, ?) WHERE id = ?"
+                    truck_damage = ?, trailer_damage = ?, started_game_min = IF(started_game_min = 0, ?, started_game_min), max_speed_kmh = GREATEST(max_speed_kmh, ?), truck = IF(? = '', truck, ?) WHERE id = ?"
         )->execute([json_encode($now), min(99999, $km), min(99999, $fuel), $drive, min(1, max(0, self::number($data['cargo_damage'] ?? null))),
-            $speed, $truck = self::text($data['truck'] ?? '', 80), $truck, $trip['id']]);
+            $now['truck_gain'] ? min(1, max($now['truck_gain'])) : null, $now['trailer_gain'] ? min(1, max($now['trailer_gain'])) : null, $gameTime, $speed, $truck = self::text($data['truck'] ?? '', 80), $truck, $trip['id']]);
     }
 
     // ------------------------------------------------------------------ Consultas
@@ -168,7 +206,7 @@ final class Trips
         $q = $this->db->prepare(
             "SELECT COUNT(*) AS trips, COALESCE(SUM(status = 'delivered'), 0) AS delivered, COALESCE(SUM(status IN ('cancelled', 'abandoned')), 0) AS undelivered,
                     COALESCE(SUM(IF(status = 'delivered', distance_km, 0)), 0) AS km, COALESCE(MAX(IF(status = 'delivered', distance_km, 0)), 0) AS longest_km,
-                    COALESCE(SUM(drive_min), 0) AS drive_min, AVG(IF(status = 'delivered', cargo_damage, NULL)) AS damage,
+                    SUM(drive_min) AS drive_min, AVG(IF(status = 'delivered', truck_damage, NULL)) AS truck_damage, AVG(IF(status = 'delivered', cargo_damage, NULL)) AS damage,
                     COALESCE(SUM(status = 'delivered' AND due_game_min IS NOT NULL), 0) AS timed,
                     COALESCE(SUM(status = 'delivered' AND finished_game_min <= due_game_min), 0) AS on_time,
                     COUNT(DISTINCT IF(status = 'delivered', to_city, NULL)) AS cities, COALESCE(SUM(" . self::hasIncident() . "), 0) AS trips_with
@@ -215,7 +253,9 @@ final class Trips
                        d.name AS to_name, d.name_en AS to_name_en, d.slug AS to_slug, d.lat AS to_lat, d.lon AS to_lon,
                        (SELECT COUNT(*) FROM telemetry_events e WHERE e.trip_id = t.id AND e.event_type = 'fine') AS fines,
                        (SELECT COUNT(*) FROM telemetry_events e WHERE e.trip_id = t.id AND e.event_type = 'tacho_infringement') AS infringements,
-                       (SELECT COUNT(*) FROM telemetry_events e WHERE e.trip_id = t.id AND e.event_type = 'cargo_damage') AS knocks
+                       (SELECT COUNT(*) FROM telemetry_events e WHERE e.trip_id = t.id AND e.event_type = 'cargo_damage') AS cargo_hits,
+                       (SELECT COUNT(*) FROM telemetry_events e WHERE e.trip_id = t.id AND e.event_type = 'truck_damage') AS truck_hits,
+                       (SELECT COUNT(*) FROM telemetry_events e WHERE e.trip_id = t.id AND e.event_type = 'trailer_damage') AS trailer_hits
                 FROM trips t LEFT JOIN cities f ON f.game_code = t.from_city LEFT JOIN cities d ON d.game_code = t.to_city";
     }
 
@@ -261,12 +301,19 @@ final class Trips
     private function finish(array $trip, bool $delivered, int $gameTime, array $data): array
     {
         $int = static fn (mixed $v): ?int => is_numeric($v) ? (int) round(max(-2e9, min(2e9, (float) $v))) : null;
-        $damage = is_numeric($data['cargo.damage'] ?? null) ? min(1.0, max(0.0, (float) $data['cargo.damage'])) : (float) $trip['cargo_damage'];
+        // ETS2 da por intacta (0) la carga con daños pequeños, aunque las muestras los hayan ido contando: vale el mayor
+        $known = array_filter([$trip['cargo_damage'], $data['cargo.damage'] ?? null], is_numeric(...));
+        $damage = $known ? min(1.0, max(0.0, ...array_map(floatval(...), $known))) : null;
         $km = is_numeric($data['distance.km'] ?? null) ? min(10000.0, max(0.0, (float) $data['distance.km'])) : (float) $trip['distance_km'];
+        // El plugin puede avisar del trabajo con el reloj del juego aún a cero: la entrega dice cuánto ha durado
+        $start = (int) $trip['started_game_min'];
+        if ($start === 0 && is_numeric($data['delivery.time'] ?? null) && $data['delivery.time'] > 0) {
+            $start = max(0, $gameTime - (int) $data['delivery.time']);
+        }
         $revenue = $delivered ? $int($data['revenue'] ?? null) : (is_numeric($data['cancel.penalty'] ?? null) ? -$int($data['cancel.penalty']) : null);
         $this->db->prepare(
-            'UPDATE trips SET status = ?, finished_game_min = ?, finished_at = NOW(), cargo_damage = ?, distance_km = ?, game_revenue = ?, xp = ? WHERE id = ?'
-        )->execute([$delivered ? 'delivered' : 'cancelled', max($gameTime, (int) $trip['started_game_min']), $damage, $km, $revenue, $int($data['earned.xp'] ?? null), $trip['id']]);
+            'UPDATE trips SET status = ?, started_game_min = ?, finished_game_min = ?, finished_at = NOW(), cargo_damage = ?, distance_km = ?, game_revenue = ?, xp = ? WHERE id = ?'
+        )->execute([$delivered ? 'delivered' : 'cancelled', $start, max($gameTime, $start), $damage, $km, $revenue, $int($data['earned.xp'] ?? null), $trip['id']]);
         return $trip;
     }
 
@@ -283,6 +330,13 @@ final class Trips
         }
         $this->db->prepare('INSERT INTO telemetry_events (player_id, trip_id, event_type, game_time_min, payload) VALUES (?, ?, ?, ?, ?)')
             ->execute([$trip['player_id'], $trip['id'], $type, $gameTime, json_encode($data)]);
+    }
+
+    /** @return ?array<string, float> desgaste de cada pieza; null si no llega o viene mal */
+    private static function wear(mixed $v, array $parts): ?array
+    {
+        return is_array($v) && array_is_list($v) && count($v) === count($parts)
+            ? array_combine($parts, array_map(static fn (mixed $w): float => min(1.0, max(0.0, self::number($w))), $v)) : null;
     }
 
     private static function text(mixed $v, int $max): string

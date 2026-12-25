@@ -27,6 +27,8 @@ namespace {
 
 const ULONGLONG SAMPLE_MS = 5000, LIVE_MS = 100;
 
+const int TRAILERS = 3; // un tren de carretera lleva como mucho tres
+
 struct State {
     scs_u32_t gameTime = 0;
     float speed = 0, odometer = 0, fuel = 0, cargoDamage = 0;
@@ -35,7 +37,8 @@ struct State {
     std::string truck, truckId, jobKey, cargo, from, to;
     // Solo para el tracker
     float scale = 0, limit = 0, cruise = 0, rpm = 0, range = 0, navDistance = 0, navTime = 0, fuelCapacity = 0, rpmLimit = 0;
-    float wear[5] = {};
+    float wear[5] = {}, trailerWear[TRAILERS][3] = {};
+    bool trailer[TRAILERS] = {};
     scs_s32_t gear = 0, restStop = 0;
     bool parking = false, engine = false, fuelWarning = false;
     std::string job, delivery;
@@ -124,11 +127,11 @@ std::string quote(const char *s)
     return r + "\"";
 }
 
-std::string number(double v)
+std::string number(double v, int decimals = 3)
 {
     if (!std::isfinite(v)) return "0";
     char b[40];
-    snprintf(b, sizeof b, "%.3f", v);
+    snprintf(b, sizeof b, "%.*f", decimals, v);
     // el separador decimal depende del idioma del proceso; JSON exige punto
     for (char *p = b; *p; ++p) if (*p == ',') *p = '.';
     return b;
@@ -330,6 +333,22 @@ SCSAPI_VOID onPause(const scs_event_t event, const void *const, const scs_contex
     st.paused = event == SCS_TELEMETRY_EVENT_paused;
 }
 
+/** Desgaste de cada pieza. Con varios remolques, el de la peor pieza; sin remolque enganchado no se manda. */
+std::string wearJson()
+{
+    std::string r = ",\"truck_wear\":[";
+    for (int i = 0; i < 5; ++i) r += (i ? "," : "") + number(st.wear[i], 5);
+    r += "]";
+    if (!st.trailer[0]) return r;
+    r += ",\"trailer_wear\":[";
+    for (int part = 0; part < 3; ++part) {
+        float worst = 0;
+        for (int t = 0; t < TRAILERS; ++t) if (st.trailer[t] && st.trailerWear[t][part] > worst) worst = st.trailerWear[t][part];
+        r += (part ? "," : "") + number(worst, 5);
+    }
+    return r + "]";
+}
+
 SCSAPI_VOID onFrameEnd(const scs_event_t, const void *const, const scs_context_t)
 {
     const ULONGLONG now = GetTickCount64();
@@ -341,7 +360,7 @@ SCSAPI_VOID onFrameEnd(const scs_event_t, const void *const, const scs_context_t
     if (st.gameTime == 0 || (lastSample && now - lastSample < SAMPLE_MS)) return;
     lastSample = now;
     std::string d = "{\"speed_kmh\":" + number(std::fabs(st.speed) * 3.6) + ",\"odometer_km\":" + number(st.odometer)
-        + ",\"fuel_l\":" + number(st.fuel) + ",\"cargo_damage\":" + number(st.cargoDamage)
+        + ",\"fuel_l\":" + number(st.fuel) + ",\"cargo_damage\":" + number(st.cargoDamage) + wearJson()
         + ",\"x\":" + number(st.x) + ",\"z\":" + number(st.z) + ",\"paused\":" + (st.paused ? "true" : "false")
         + ",\"truck\":" + quote(st.truck.c_str()) + ",\"truck_id\":" + quote(st.truckId.c_str());
     if (!st.jobKey.empty()) {
@@ -471,6 +490,12 @@ SCSAPI_RESULT scs_telemetry_init(const scs_u32_t version, const scs_telemetry_in
         {SCS_TELEMETRY_TRUCK_CHANNEL_wear_wheels, &st.wear[4]},
     };
     for (const auto &c : floats) p->register_for_channel(c.name, SCS_U32_NIL, SCS_VALUE_TYPE_float, none, storeFloat, c.to);
+    for (int t = 0; t < TRAILERS; ++t) {
+        const std::string prefix = "trailer." + std::to_string(t) + ".";
+        p->register_for_channel((prefix + "connected").c_str(), SCS_U32_NIL, SCS_VALUE_TYPE_bool, none, storeBool, &st.trailer[t]);
+        const char *const parts[] = {"wear.body", "wear.chassis", "wear.wheels"};
+        for (int i = 0; i < 3; ++i) p->register_for_channel((prefix + parts[i]).c_str(), SCS_U32_NIL, SCS_VALUE_TYPE_float, none, storeFloat, &st.trailerWear[t][i]);
+    }
     p->register_for_channel(SCS_TELEMETRY_TRUCK_CHANNEL_displayed_gear, SCS_U32_NIL, SCS_VALUE_TYPE_s32, none, storeInt, &st.gear);
     p->register_for_channel(SCS_TELEMETRY_CHANNEL_next_rest_stop, SCS_U32_NIL, SCS_VALUE_TYPE_s32, none, storeInt, &st.restStop);
     p->register_for_channel(SCS_TELEMETRY_TRUCK_CHANNEL_parking_brake, SCS_U32_NIL, SCS_VALUE_TYPE_bool, none, storeBool, &st.parking);

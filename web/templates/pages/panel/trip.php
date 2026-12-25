@@ -6,7 +6,7 @@ use Ets2Economy\Domain\Trips;
 $t = $trip;
 $title = $this->t('trips.title', ['n' => $t['number']]);
 $this->meta = ['title' => $title . ' · ETS2 Economy'];
-$clock = fn (int|string|null $min): string => $min === null ? '—' : $this->i18n->gameTime((int) $min);
+$clock = fn (int|string|null $min): string => !$min ? '—' : $this->i18n->gameTime((int) $min);
 $late = $t['due_game_min'] !== null && $t['finished_game_min'] !== null && (int) $t['finished_game_min'] > (int) $t['due_game_min'];
 
 // Mapa: el recorrido real o, si no lo hay, la recta entre las dos ciudades
@@ -41,10 +41,12 @@ if (count($line) > 1) {
       <p><?= $this->include('partials/trip_tags', ['trip' => $t]) ?></p>
     </header>
 
-    <div class="grid grid--kpi">
+    <div class="grid grid--trip">
       <div class="kpi"><span><?= $this->te('trips.distance') ?></span><strong><?= $this->num($t['distance_km']) ?> km</strong><?php if ($t['planned_km']): ?><small class="muted"><?= $this->te('trips.planned', ['km' => $this->num($t['planned_km'])]) ?></small><?php endif ?></div>
-      <div class="kpi"><span><?= $this->te('trips.time') ?></span><strong><?= $t['finished_game_min'] === null ? '—' : $this->e($this->i18n->duration((int) $t['finished_game_min'] - (int) $t['started_game_min'])) ?></strong><small class="muted"><?= $this->te('trips.kpi_drive_note') ?></small></div>
-      <div class="kpi"><span><?= $this->te('trips.damage') ?></span><strong class="<?= $t['cargo_damage'] >= 0.1 ? 'neg' : '' ?>"><?= $this->num($t['cargo_damage'] * 100, 1) ?> %</strong></div>
+      <div class="kpi"><span><?= $this->te('trips.time') ?></span><strong><?= $this->e($this->tripDuration($t) ?? '—') ?></strong><small class="muted"><?= $this->te('trips.kpi_drive_note') ?></small></div>
+      <?php foreach (['cargo', 'truck', 'trailer'] as $what): $dmg = $t[$what . '_damage']; ?>
+      <div class="kpi"><span><?= $this->te('trips.damage_' . $what) ?></span><strong class="<?= $dmg >= 0.1 ? 'neg' : '' ?>"><?= $dmg === null ? '—' : ($what === 'cargo' ? '' : '+') . $this->num($dmg * 100, 1) . ' %' ?></strong><?php if ($dmg === null): ?><small class="muted"><?= $this->te('trips.no_data') ?></small><?php endif ?></div>
+      <?php endforeach ?>
       <?php if ($t['paid_cents'] !== null): ?>
       <div class="kpi"><span><?= $this->te('trips.pay_web') ?></span><strong class="<?= $t['paid_cents'] < 0 ? 'neg' : 'pos' ?>"><?= $this->money($t['paid_cents']) ?></strong></div>
       <?php elseif ($t['game_revenue'] !== null): ?>
@@ -52,6 +54,8 @@ if (count($line) > 1) {
       <?php endif ?>
     </div>
     <?php if ($t['paid_cents'] === null && $t['game_revenue'] !== null): ?><p class="muted small"><?= $this->te('trips.pay_note') ?></p><?php endif ?>
+
+    <?php if ($t['truck_damage'] === null): ?><p class="muted small"><?= $this->te('trips.no_truck_damage') ?></p><?php endif ?>
 
     <section class="card">
       <h2><?= $this->e($this->tripCargo($t)) ?></h2>
