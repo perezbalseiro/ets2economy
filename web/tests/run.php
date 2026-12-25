@@ -285,5 +285,15 @@ foreach (['Players.php', 'Accounts.php'] as $f) {
     check(!str_contains((string) file_get_contents(__DIR__ . '/../src/Domain/' . $f), 'PASSWORD_DEFAULT'), "contraseña: {$f} usa Passwords::hash");
 }
 
+// Precios de los garajes: todos los países del mapa tienen precio y ninguna ciudad está mal escrita ni repetida
+$sql = (string) file_get_contents(__DIR__ . '/../migrations/0016_precios_garajes.sql');
+$tsv = array_map(static fn (string $l) => explode('|', $l), array_slice(file(__DIR__ . '/../../tools/mapgen/cities.tsv', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES), 1));
+preg_match_all("/\\('(\\w+)', \\d+\\)/", $sql, $priced);
+check(array_diff(array_column($tsv, 3), $priced[1]) === [], 'garajes: todos los países tienen precio');
+preg_match_all('/c\.code IN \((.*?)\)/s', $sql, $groups);
+preg_match_all("/'(\\w+)'/", implode(',', $groups[1]), $codes);
+check(array_diff($codes[1], array_column($tsv, 0)) === [], 'garajes: códigos de ciudad existentes: ' . implode(', ', array_diff($codes[1], array_column($tsv, 0))));
+check(count($codes[1]) === count(array_unique($codes[1])), 'garajes: cada ciudad en un solo grupo');
+
 echo ($tests - $failures) . "/{$tests} tests OK\n";
 exit($failures ? 1 : 0);

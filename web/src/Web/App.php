@@ -206,7 +206,7 @@ final class App
     {
         $rows = $this->db()->query(
             "SELECT c.*, co.name AS country, co.name_en AS country_en, co.code AS country_code, d.name AS dlc_name,
-                    c.garage_slots, COALESCE(g.n, 0) AS garages, COALESCE(e.n, 0) AS companies
+                    c.garage_slots, c.garage_price_cents, COALESCE(g.n, 0) AS garages, COALESCE(e.n, 0) AS companies
              FROM cities c JOIN countries co ON co.code = c.country_code LEFT JOIN dlcs d ON d.code = c.dlc
              " . self::GARAGE_JOINS
         )->fetchAll();
