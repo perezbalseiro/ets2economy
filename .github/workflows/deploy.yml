@@ -50,11 +50,13 @@ jobs:
         run: |
           dotnet build -c Release client/ETS2Economy.csproj -o out/app
           dotnet build -c Release client/test/Test.csproj -o out/test
+          # La web y el programa leen la versión del nombre del fichero
+          mv out/app/ETS2Economy.exe "out/app/ETS2Economy-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' client/ETS2Economy.csproj).exe"
           cp plugin/build/ets2economy.dll plugin/build/host.exe out/test/
       - uses: actions/upload-artifact@v4
         with:
           name: cliente
-          path: out/app/ETS2Economy.exe
+          path: out/app/ETS2Economy-*.exe
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:

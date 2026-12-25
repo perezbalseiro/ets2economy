@@ -1,6 +1,7 @@
 <?php
 // Tracker and game connection strings.
 return [
+    'client.version' => 'Version',
     'client.test_version' => 'Test version',
     'client.step1' => 'Download the program and open it. No installation needed.',
     'client.step2' => 'Create a token below and paste it into the program.',

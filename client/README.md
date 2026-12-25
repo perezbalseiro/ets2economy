@@ -6,6 +6,10 @@ Un único `ETS2Economy.exe` (.NET Framework 4.8, que ya viene con Windows) con e
 2. **De la web al juego**: «Jugar» abre ETS2 por Steam con `-homedir %LOCALAPPDATA%\ETS2Economy\game`, donde el programa crea un perfil «ETS2 Economy» con los ajustes gráficos del jugador. En Documentos solo lee: los perfiles normales quedan aparte y la protección contra ransomware de Windows no interviene. Sube `info.sii` y `game.sii` de su partida más reciente y escribe la respuesta como partida nueva. Si el jugador guarda encima de la nuestra, la siguiente va a otra carpeta.
 3. **Del juego a la web**: «Jugar» pone el [plugin](../plugin) en la carpeta del juego y el plugin se aparta solo al cargarse. No puede quedarse ahí: con el acceso controlado a carpetas de Windows activo, el juego no puede guardar en Documentos si lleva dentro una DLL desconocida. El programa envía cada 5 s lo jugado con ese perfil, que el plugin apunta en `%LOCALAPPDATA%\ETS2Economy\telemetry`. Sin conexión, lo pendiente se envía después.
 
+## Versiones
+
+Sube `<Version>` en `ETS2Economy.csproj` con cada cambio del programa o del plugin. El despliegue publica `ETS2Economy-<versión>.exe`. Al abrirse y al pulsar «Jugar», el programa pregunta a `GET /api/v1/client`, descarga la nueva junto a la actual, la abre y la nueva borra la vieja. La API responde 426 a las versiones anteriores a la publicada.
+
 ## Límites de esta versión
 
 - Los eventos se guardan y se muestran, pero no liquidan trabajos ni mueven dinero.

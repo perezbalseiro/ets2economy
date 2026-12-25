@@ -19,8 +19,8 @@ namespace Ets2Economy
         private GameProfile? _profile;
         private readonly Timer _timer = new Timer { Interval = 5000 };
         private readonly TextBox _token = new TextBox { UseSystemPasswordChar = true };
-        private readonly Label _account = Status(), _dlc = Status(), _save = Status(), _plugin = Status(), _live = Status();
-        private readonly Button _connect, _play, _install;
+        private readonly Label _account = Status(), _dlc = Status(), _save = Status(), _plugin = Status(), _live = Status(), _version = Status();
+        private readonly Button _connect, _play, _install, _download;
         private WebApi? _api;
         private Dictionary<string, object> _state = new Dictionary<string, object>();
         private bool _cityMissing;
@@ -29,15 +29,16 @@ namespace Ets2Economy
         private bool _pumping;
         private DateTime _launched = DateTime.MinValue;
 
-        public MainForm()
+        /// <param name="updated">Esta copia acaba de sustituir a una versión anterior.</param>
+        public MainForm(bool updated = false)
         {
-            Text = "ETS2 Economy " + Application.ProductVersion.Split('+')[0];
+            Text = "ETS2 Economy " + Updater.Version;
             Font = new Font("Segoe UI", 9.75f);
             AutoScaleMode = AutoScaleMode.Dpi;
             AutoScaleDimensions = new SizeF(96, 96);
             BackColor = Back;
             ForeColor = Ink;
-            ClientSize = new Size(600, 660);
+            ClientSize = new Size(600, 690);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -45,7 +46,12 @@ namespace Ets2Economy
             _connect = MakeButton(T.L("Conectar", "Connect"), async () => await Connect());
             _install = MakeButton(T.L("Elegir la carpeta de ETS2…", "Choose the ETS2 folder…"), async () => await ChooseGame());
             _play = MakeButton(T.L("Jugar", "Play"), async () => await Play());
+            _download = MakeButton(T.L("Descargar la nueva versión", "Download the new version"), () => Process.Start(_settings.Url.TrimEnd('/') + T.L("/es/panel/configuracion/api-tracker", "/en/dashboard/settings/api-tracker"))?.Dispose());
+            _download.Visible = false;
             var stack = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14, 12, 14, 8), AutoScroll = true };
+            stack.Controls.Add(new Label { Text = T.L("Versión ", "Version ") + Updater.Version, AutoSize = true, ForeColor = Accent, Font = new Font("Segoe UI Semibold", 15f), Margin = new Padding(3, 0, 3, 0) });
+            stack.Controls.Add(_version);
+            stack.Controls.Add(_download);
             stack.Controls.Add(Card(T.L("1. Tu cuenta", "1. Your account"),
                 T.L("Crea un token en la web, en Configuración › API - Tracker, y pégalo aquí.", "Create a token on the website, under Settings › API - Tracker, and paste it here."), Row(_token, 380, _connect), _account, _dlc));
             stack.Controls.Add(Card(T.L("2. Jugar", "2. Play"),
@@ -69,10 +75,43 @@ namespace Ets2Economy
                 RefreshSave();
                 RefreshPlugin();
                 _token.Text = _settings.GetToken();
+                _timer.Start(); // También con una versión antigua, que retira el plugin que quede
+                if (!await CheckVersion(!updated)) return;
                 if (_token.Text != "") await Connect();
-                _timer.Start();
                 await Pump();
             };
+        }
+
+        // --- Versión
+
+        /// <summary>true si se puede seguir. Con una versión antigua se actualiza y se cierra o, si no puede, no deja jugar.</summary>
+        /// <param name="install">false: solo avisar, para no repetir una actualización que no ha servido.</param>
+        private async Task<bool> CheckVersion(bool install)
+        {
+            ClientRelease? latest;
+            var web = new WebApi(_settings.Url, "");
+            try { latest = await Task.Run(() => web.Latest()); }
+            catch (ApiException) { Set(_version, T.L("No se ha podido comprobar si es la última.", "Could not check whether it is the latest."), Muted); return true; }
+            if (latest == null) { Set(_version, "", Muted); return true; }
+            if (!Updater.IsNewer(latest.Version, Updater.Version)) { Set(_version, T.L("Es la última versión.", "This is the latest version."), Good); return true; }
+
+            _connect.Enabled = _play.Enabled = false;
+            string error = "";
+            if (install)
+            {
+                Set(_version, T.L($"Actualizando a la {latest.Version}…", $"Updating to {latest.Version}…"), Accent);
+                try
+                {
+                    await Task.Run(() => Updater.Install(web, latest));
+                    Application.Exit();
+                    return false;
+                }
+                catch (Exception e) { error = " " + Explain(e); }
+            }
+            _download.Visible = true;
+            Set(_version, T.L($"Hay una versión nueva, la {latest.Version}. Con esta no se puede jugar: descarga la nueva y borra esta.",
+                $"There is a new version, {latest.Version}. This one can no longer be used to play: download the new one and delete this one.") + error, Bad);
+            return false;
         }
 
         // --- 1. Cuenta
@@ -175,6 +214,8 @@ namespace Ets2Economy
             if (GameInstall.IsRunning()) { Set(_save, T.L("ETS2 ya está abierto. Ciérralo y vuelve a pulsar «Jugar».", "ETS2 is already open. Close it and press “Play” again."), Bad); return; }
             if (_settings.GameDir == "") { Set(_plugin, NoGame(), Bad); return; }
             _play.Enabled = _connect.Enabled = false;
+            // El programa puede llevar días abierto
+            if (!await CheckVersion(true)) return;
             Set(_save, T.L("Preparando la partida…", "Preparing the save…"), Muted);
             try
             {

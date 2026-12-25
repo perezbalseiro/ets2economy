@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Ets2Economy\Http;
 
+use Ets2Economy\Domain\ClientRelease;
 use Ets2Economy\Domain\Dlcs;
 use Ets2Economy\Domain\GameError;
 use Ets2Economy\Domain\Ledger;
@@ -31,6 +32,7 @@ final class Api
             return match ([$method, $path]) {
                 ['POST', '/api/v1/register'] => [201, $this->register($this->json($body))],
                 ['POST', '/api/v1/client-tokens'] => [201, $this->createClientToken($this->json($body))],
+                ['GET', '/api/v1/client'] => [200, $this->clientRelease()],
                 ['GET', '/api/v1/me'] => [200, $this->me($this->auth($headers))],
                 ['POST', '/api/v1/profile/dlcs'] => [200, $this->syncDlcs($this->auth($headers), $this->json($body))],
                 ['POST', '/api/v1/profile/info'] => [200, $this->syncInfo($this->auth($headers), $this->inflate($headers, $body))],
@@ -99,8 +101,19 @@ final class Api
         return ['token' => $token];
     }
 
+    /** Versión publicada del programa de escritorio, para que se actualice solo. */
+    private function clientRelease(): array
+    {
+        $r = (new ClientRelease())->latest() ?? throw new HttpError(404, 'No hay ninguna versión publicada');
+        return ['version' => $r['version'], 'file' => $r['file'], 'sha256' => hash_file('sha256', $r['path'])];
+    }
+
     private function auth(array $headers): array
     {
+        // Solo la última versión: las antiguas pueden estropear partidas (la 0.1 dejaba el plugin puesto en las normales)
+        if ((new ClientRelease())->outdated($headers['x-client-version'] ?? null)) {
+            throw new HttpError(426, 'Hay una versión nueva del programa. Descárgala de la web, en Configuración > API - Tracker, y borra esta.', ['code' => 'client_outdated']);
+        }
         $h = $headers['authorization'] ?? '';
         if (!preg_match('/^Bearer ([0-9a-f]{64})$/', $h, $m)) {
             throw new HttpError(401, 'Falta el token del cliente');

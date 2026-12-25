@@ -18,6 +18,8 @@ return [
     'manual.install2' => 'Windows may say it does not recognise the program, because it is not signed yet. Press “More info”, then “Run anyway”.',
     'manual.install3_t' => 'Connect it to your account',
     'manual.install3' => 'On the same page as the download, create a token, paste it into the program and press “Connect”. The program remembers it for next time and detects your DLCs.',
+    'manual.update_t' => 'Always the latest version',
+    'manual.update' => 'The program updates itself when you open it. An old version cannot be used to play. The version is in the file name and at the top of its window.',
     'manual.play_t' => 'Play with the website profile',
     'manual.play1_t' => 'Press “Play” in the program',
     'manual.play1' => 'ETS2 has to be closed. The program prepares the save with your city, money and licences, and opens the game.',

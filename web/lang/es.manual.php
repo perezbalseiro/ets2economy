@@ -18,6 +18,8 @@ return [
     'manual.install2' => 'Windows puede decir que no reconoce el programa, porque todavía no está firmado. Pulsa «Más información» y «Ejecutar de todas formas».',
     'manual.install3_t' => 'Conéctalo con tu cuenta',
     'manual.install3' => 'En la misma página de la descarga, crea un token, pégalo en el programa y pulsa «Conectar». El programa lo recuerda para las siguientes veces y detecta tus DLC.',
+    'manual.update_t' => 'Siempre la última versión',
+    'manual.update' => 'El programa se actualiza solo al abrirlo. Con una versión antigua no se puede jugar. Lleva la versión en el nombre del fichero y arriba del todo en su ventana.',
     'manual.play_t' => 'Jugar con el perfil de la web',
     'manual.play1_t' => 'Pulsa «Jugar» en el programa',
     'manual.play1' => 'ETS2 tiene que estar cerrado. El programa prepara la partida con tu ciudad, tu dinero y tus carnets, y abre el juego.',

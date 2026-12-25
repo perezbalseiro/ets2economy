@@ -1,6 +1,7 @@
 <?php
 // Textos del tracker y la conexión con el juego.
 return [
+    'client.version' => 'Versión',
     'client.test_version' => 'Versión de prueba',
     'client.step1' => 'Descarga el programa y ábrelo. No necesita instalación.',
     'client.step2' => 'Crea un token aquí abajo y pégalo en el programa.',

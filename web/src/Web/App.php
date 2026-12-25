@@ -548,10 +548,10 @@ final class App
         $q->execute([$this->player['user_id']]);
         $new = $_SESSION['new_token'] ?? null;
         unset($_SESSION['new_token']);
-        $exe = __DIR__ . '/../../public/downloads/ETS2Economy.exe';
+        $exe = (new \Ets2Economy\Domain\ClientRelease())->latest();
         return $v->render('panel/client', [
             'tokens' => $q->fetchAll(), 'newToken' => $new,
-            'download' => is_file($exe) ? ['url' => '/downloads/ETS2Economy.exe?v=' . filemtime($exe), 'kb' => (int) ceil(filesize($exe) / 1024)] : null,
+            'download' => $exe ? ['url' => '/downloads/' . $exe['file'], 'version' => $exe['version'], 'kb' => (int) ceil(filesize($exe['path']) / 1024)] : null,
             'home' => $this->city($this->player['residence_city']),
             'link' => (new GameLink($this->db()))->status((int) $this->player['id']),
         ]);

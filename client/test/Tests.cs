@@ -32,6 +32,7 @@ public static class Tests
             Profiles(Path.Combine(tmp, "docs"));
             Telemetry(Path.Combine(tmp, "tel"));
             Install(Path.Combine(tmp, "game"));
+            Update(Path.Combine(tmp, "upd"));
             string? url = Environment.GetEnvironmentVariable("ETS2E_TEST_URL");
             if (!string.IsNullOrEmpty(url)) EndToEnd(tmp, new WebApi(url, Environment.GetEnvironmentVariable("ETS2E_TEST_TOKEN") ?? ""));
         }
@@ -175,8 +176,34 @@ public static class Tests
         Check(libs.Count == 1 && libs[0] == @"E:\Steam", "steam: lee libraryfolders.vdf");
     }
 
+    private static void Update(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        Check(Updater.IsNewer("0.10.0", "0.9.9") && !Updater.IsNewer("0.4.0", "0.4.0") && !Updater.IsNewer("0.3.9", "0.4.0"), "versión: compara por números");
+        byte[] exe = Encoding.ASCII.GetBytes("programa");
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        string hash = BitConverter.ToString(sha.ComputeHash(exe)).Replace("-", "").ToLowerInvariant();
+        string saved = Updater.Save(dir, new ClientRelease("9.9.9", "ETS2Economy-9.9.9.exe", hash), exe);
+        Check(File.ReadAllText(saved) == "programa" && Directory.GetFiles(dir).Length == 1, "versión: guarda la nueva");
+        string old = Path.Combine(dir, "ETS2Economy-0.4.0.exe"), other = Path.Combine(dir, "otro.exe");
+        File.WriteAllText(old, "");
+        File.WriteAllText(other, "");
+        using (var mutex = new System.Threading.Mutex())
+        {
+            Check(!Updater.FinishReplace(new string[0], mutex) && Updater.FinishReplace(new[] { "--replace", old }, mutex) && Updater.FinishReplace(new[] { "--replace", other }, mutex), "versión: reconoce la sustitución");
+            Check(!File.Exists(old) && File.Exists(other), "versión: borra solo la copia antigua");
+        }
+        foreach (var bad in new[] { new ClientRelease("9.9.9", "ETS2Economy-9.9.9.exe", "00"), new ClientRelease("9.9.9", "../ETS2Economy-9.9.9.exe", hash) })
+        {
+            bool threw = false;
+            try { Updater.Save(dir, bad, exe); } catch (InvalidDataException) { threw = true; }
+            Check(threw, "versión: rechaza una descarga alterada o con otra ruta");
+        }
+    }
+
     private static void EndToEnd(string tmp, WebApi api)
     {
+        if (api.Latest() is ClientRelease published) Check(api.Download(published.File).Length > 0, "completo: descarga la versión publicada");
         var state = (Dictionary<string, object>)api.Me()["state"];
         string e2e = Path.Combine(tmp, "e2e");
         Directory.CreateDirectory(e2e);
