@@ -37,7 +37,7 @@ final class Restart
             $this->exec('UPDATE jobs SET assigned_player_id = NULL WHERE assigned_player_id = ?', $playerId);
             $this->exec('UPDATE job_legs SET driver_player_id = NULL WHERE driver_player_id = ?', $playerId);
 
-            foreach (['player_trips', 'license_exams', 'player_licenses', 'telemetry_events', 'player_live', 'game_profiles'] as $table) {
+            foreach (['player_trips', 'license_exams', 'player_licenses', 'telemetry_events', 'trips', 'player_live', 'game_profiles'] as $table) {
                 $this->exec("DELETE FROM {$table} WHERE player_id = ?", $playerId);
             }
             $this->exec("UPDATE players SET residence_city = ?, current_city = ?, stage = 'employee', reputation = 0, game_time_min = 0,

@@ -201,7 +201,7 @@ final class LiveMap
     }
 
     /** Posición en el mapa; null si la muestra no la trae (mientras carga la partida llega a cero). */
-    private static function position(array $d): ?array
+    public static function position(array $d): ?array
     {
         $x = $d['x'] ?? null;
         $z = $d['z'] ?? null;

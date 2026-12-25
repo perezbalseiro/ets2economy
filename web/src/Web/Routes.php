@@ -38,6 +38,8 @@ final class Routes
         'logout'        => ['es' => 'salir',            'en' => 'log-out'],
         'panel'         => ['es' => 'panel',            'en' => 'dashboard', 'cat' => 'panel'],
         'panel.jobs'    => ['es' => 'panel/trabajos',   'en' => 'dashboard/jobs', 'cat' => 'panel'],
+        'panel.trips'   => ['es' => 'panel/viajes',     'en' => 'dashboard/trips', 'cat' => 'panel'],
+        'panel.trip'    => ['es' => 'panel/viajes/{slug}', 'en' => 'dashboard/trips/{slug}', 'cat' => 'panel'],
         'panel.travel'  => ['es' => 'panel/viajar',     'en' => 'dashboard/travel', 'cat' => 'panel'],
         'panel.fleet'   => ['es' => 'panel/flota',      'en' => 'dashboard/fleet', 'cat' => 'panel'],
         'panel.vehicle' => ['es' => 'panel/flota/{slug}', 'en' => 'dashboard/fleet/{slug}', 'cat' => 'panel'],
