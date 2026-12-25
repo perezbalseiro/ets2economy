@@ -70,7 +70,7 @@ foreach ($jobs as $j) {
     <div class="tiles">
       <div class="tile"><span><?= $this->te('jobs.cargo') ?></span><strong data-f="cargo"></strong></div>
       <div class="tile"><span><?= $this->te('map.mass') ?></span><strong data-f="mass"></strong></div>
-      <div class="tile"><span><?= $this->te('jobs.pay') ?></span><strong data-f="pay"></strong></div>
+      <div class="tile"><span><?= $this->te('jobs.freight') ?></span><strong data-f="pay"></strong></div>
       <div class="tile"><span><?= $this->te('map.speed') ?></span><strong data-f="speed"></strong></div>
       <div class="tile"><span><?= $this->te('jobs.deadline') ?></span><strong data-f="deadline"></strong></div>
       <div class="tile"><span><?= $this->te('map.time_left') ?></span><strong data-f="left"></strong></div>
