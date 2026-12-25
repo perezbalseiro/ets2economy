@@ -29,7 +29,6 @@ namespace Ets2Economy
             Text = "ETS2 Economy: " + T.L("tacógrafo", "tachograph");
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
-            TopMost = true;
             DoubleBuffered = true;
             StartPosition = FormStartPosition.Manual;
             BackColor = Dashboard.Back;
@@ -48,7 +47,8 @@ namespace Ets2Economy
             get
             {
                 var p = base.CreateParams;
-                p.ExStyle |= 0x08000000 | 0x80 | 0x8; // NOACTIVATE, TOOLWINDOW (fuera de Alt+Tab), TOPMOST
+                // NOACTIVATE, TOOLWINDOW (fuera de Alt+Tab) y TOPMOST. Con la propiedad TopMost, WinForms sí le quitaría el foco al juego.
+                p.ExStyle |= 0x08000000 | 0x80 | 0x8;
                 return p;
             }
         }

@@ -316,6 +316,7 @@ public static class Tests
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr window, int index);
 
     private static void Wait(int ms)
     {
@@ -342,10 +343,11 @@ public static class Tests
         game.Activate();
         Wait(300);
         var front = GetForegroundWindow();
+        Check(front == game.Handle, "el juego tiene el foco");
         tracker.ShowOverlay();
         Wait(1500);
         var overlay = System.Windows.Forms.Application.OpenForms.OfType<OverlayForm>().Single();
-        Check(overlay.Visible && overlay.TopMost, "el tacógrafo se ve");
+        Check(overlay.Visible && (GetWindowLong(overlay.Handle, -20) & 8) != 0, "el tacógrafo se ve");
         Check(GetForegroundWindow() == front, "y no le quita el foco al juego");
         Check(!System.Windows.Forms.Application.OpenForms.OfType<TrackerForm>().Any(w => w.Visible), "el tracker se convierte en tacógrafo");
         Capture(shots, "win-overlay");
