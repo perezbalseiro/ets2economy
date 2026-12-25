@@ -1,4 +1,5 @@
 <?php /** @var \Ets2Economy\Web\View $this */ ?>
+<?php if ($loan): ?><p class="muted small"><?= $this->te('bank.lien_note') ?></p><?php else: ?>
 <details class="sell">
   <summary class="btn btn--small btn--ghost"><?= $this->te('fleet.list') ?></summary>
   <form class="form" method="post"><?= $this->csrf() ?>
@@ -8,11 +9,12 @@
     <button class="btn btn--small" type="submit"><?= $this->te('fleet.list') ?></button>
   </form>
 </details>
+<?php endif ?>
 <details class="sell">
   <summary class="btn btn--small btn--ghost"><?= $this->te('fleet.sell_dealer') ?></summary>
   <form method="post"><?= $this->csrf() ?>
     <input type="hidden" name="action" value="sell_dealer"><input type="hidden" name="vehicle" value="<?= (int) $v['id'] ?>">
-    <p class="muted small"><?= $this->te('fleet.sell_confirm', ['amount' => $this->money($offer)]) ?></p>
+    <p class="muted small"><?= $this->te('fleet.sell_confirm', ['amount' => $this->money($offer)]) ?><?= $loan ? ' ' . $this->te('bank.sale_note') : '' ?></p>
     <button class="btn btn--small btn--danger" type="submit"><?= $this->te('fleet.sell_dealer') ?></button>
   </form>
 </details>

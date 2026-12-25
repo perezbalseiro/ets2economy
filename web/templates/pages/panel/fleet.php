@@ -25,13 +25,14 @@ $this->meta = ['title' => $this->t('panel.fleet') . ' · ETS2 Economy'];
           <div><dt><?= $this->te('vehicle.where') ?></dt><dd><?= $this->e($v['city'] ? $this->name($v, 'city') : '—') ?></dd></div>
           <div><dt><?= $this->te('vehicle.new_value') ?></dt><dd><?= $this->money($v['new_value_cents']) ?></dd></div>
           <div><dt><?= $this->te('fleet.dealer_offer') ?></dt><dd><?= $this->money($v['dealer_offer']) ?></dd></div>
+          <?php if ($loan = $loans[$v['id']] ?? null): ?><div><dt><?= $this->te('bank.on_vehicle') ?></dt><dd><a href="<?= $this->url('panel.loan', ['slug' => $loan['id']]) ?>"><?= $this->money($loan['left_cents']) ?></a></dd></div><?php endif ?>
         </dl>
         <?php if ($v['listing_id']): ?>
           <p class="ok"><?= $this->te('fleet.listed', ['price' => $this->money($v['listing_price'])]) ?></p>
           <form method="post"><?= $this->csrf() ?><input type="hidden" name="action" value="withdraw"><input type="hidden" name="listing" value="<?= (int) $v['listing_id'] ?>">
             <button class="btn btn--small btn--ghost" type="submit"><?= $this->te('fleet.withdraw') ?></button></form>
         <?php else: ?>
-          <?= $this->include('partials/vehicle_sell', ['v' => $v, 'offer' => (int) $v['dealer_offer']]) ?>
+          <?= $this->include('partials/vehicle_sell', ['v' => $v, 'offer' => (int) $v['dealer_offer'], 'loan' => $loan]) ?>
         <?php endif ?>
         <p class="small"><a href="<?= $this->url('panel.vehicle', ['slug' => $v['id']]) ?>"><?= $this->te('fleet.workshop') ?> →</a></p>
       </article>

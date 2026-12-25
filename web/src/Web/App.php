@@ -13,6 +13,7 @@ use Ets2Economy\Domain\JobBoard;
 use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Licenses;
 use Ets2Economy\Domain\LiveMap;
+use Ets2Economy\Domain\Loans;
 use Ets2Economy\Domain\MapProjection;
 use Ets2Economy\Domain\Players;
 use Ets2Economy\Domain\Restart;
@@ -114,6 +115,8 @@ final class App
                 $this->player = (new Players($this->db()))->byUser($uid);
                 if (!$this->player) {
                     Session::logout();
+                } else {
+                    $this->collectLoans();
                 }
             }
         }
@@ -132,6 +135,26 @@ final class App
         } catch (NotFound) {
             $this->notFound();
         }
+    }
+
+    /** Cobra las cuotas que hayan vencido y avisa si alguna no se ha podido pagar. */
+    private function collectLoans(): void
+    {
+        $r = $this->loans()->collect((int) $this->player['id']);
+        if (array_sum($r) === 0) {
+            return;
+        }
+        $this->player = (new Players($this->db()))->byUser((int) $this->player['user_id']);
+        if ($r['seized']) {
+            Session::flash('error', 'flash.loan_seized');
+        } elseif ($r['missed']) {
+            Session::flash('error', 'flash.loan_missed');
+        }
+    }
+
+    private function loans(): Loans
+    {
+        return new Loans($this->db(), $this->ledger());
     }
 
     // ------------------------------------------------------------------ GET
@@ -410,6 +433,7 @@ final class App
             'home' => $this->city($p['residence_city']),
             'dlcs' => $players->dlcs((int) $p['id']),
             'feed' => (new Activity($this->db()))->recentDeliveries(5, (int) $p['id']),
+            'loans' => array_filter($this->loans()->all((int) $p['id']), static fn ($l) => $l['status'] !== 'paid'),
         ]);
     }
 
@@ -496,9 +520,49 @@ final class App
         ]);
     }
 
+    /** Banco: préstamos del jugador y, con ?config= o ?listing=, el estudio de una compra. */
+    private function pagePanelBank(View $v): string
+    {
+        $id = (int) $this->player['id'];
+        $loans = $this->loans();
+        $history = $loans->history($this->player);
+        $offer = null;
+        $type = isset($_GET['config']) ? 'config' : (isset($_GET['listing']) ? 'listing' : null);
+        if ($type !== null) {
+            $get = static fn (string $k): string => is_string($_GET[$k] ?? null) ? $_GET[$k] : '';
+            try {
+                $asset = $loans->asset($type, (int) $get($type));
+            } catch (GameError) {
+                throw new NotFound();
+            }
+            $down = $get('down') !== '' ? self::cents($get('down')) : Loans::minDown($asset);
+            $studies = [];
+            foreach (Loans::terms($asset['used']) as $months) {
+                $studies[$months] = Loans::study($asset, $history, $down, $months);
+            }
+            // Si no se elige plazo, el más corto que se aprueba; si no hay ninguno, el más largo
+            $approved = array_keys(array_filter($studies, static fn ($s) => !$s['reasons']));
+            $term = (int) $get('term');
+            $offer = ['asset' => $asset, 'studies' => $studies, 'study' => $studies[$term] ?? $studies[$approved[0] ?? array_key_last($studies)]];
+        }
+        return $v->render('panel/bank', ['loans' => $loans->all($id), 'history' => $history, 'offer' => $offer]);
+    }
+
+    private function pagePanelLoan(View $v): string
+    {
+        $loans = $this->loans();
+        $slug = $this->params['slug'];
+        $loan = (ctype_digit($slug) && strlen($slug) < 19 ? $loans->find((int) $this->player['id'], (int) $slug) : null) ?? throw new NotFound();
+        return $v->render('panel/loan', [
+            'loan' => $loan, 'rows' => $loans->installments((int) $loan['id']),
+            'payoff' => $loan['status'] === 'paid' ? null : $loans->payoff($loan, (int) $this->player['game_time_min']),
+        ]);
+    }
+
     private function pagePanelFleet(View $v): string
     {
         return $v->render('panel/fleet', [
+            'loans' => array_column(array_filter($this->loans()->all((int) $this->player['id']), static fn ($l) => $l['status'] === 'active'), null, 'vehicle_id'),
             'fleet' => $this->market()->fleet((int) $this->player['id']),
             'cash' => $this->ledger()->balance($this->ledger()->account('player', (int) $this->player['id'], 'cash')),
         ]);
@@ -533,6 +597,7 @@ final class App
             'listed' => (int) $listed->fetchColumn() > 0,
             'offer' => VehicleMarket::dealerOffer((int) $veh['new_value_cents'], (int) $veh['odometer_km'], VehicleMarket::wear($veh)),
             'history' => $history->fetchAll(),
+            'loan' => ($loan = $this->loans()->onVehicle((int) $veh['id'])) ? $this->loans()->find((int) $this->player['id'], (int) $loan['id']) : null,
             'cash' => $this->ledger()->balance($this->ledger()->account('player', (int) $this->player['id'], 'cash')),
         ]);
     }
@@ -721,6 +786,23 @@ final class App
                             break;
                         default:
                             throw new NotFound();
+                    }
+                    break;
+                case 'panel.bank':
+                    $type = isset($in['config']) ? 'config' : 'listing';
+                    $asset = (int) ($in[$type] ?? 0);
+                    $back .= '?' . http_build_query([$type => $asset, 'down' => (string) ($in['down'] ?? ''), 'term' => (int) ($in['term'] ?? 0)]);
+                    $loan = $this->loans()->buy($p, $type, $asset, self::cents((string) ($in['down'] ?? '')), (int) ($in['term'] ?? 0));
+                    Session::flash('ok', 'flash.loan_signed');
+                    $back = $this->url('panel.loan', ['slug' => $loan]);
+                    break;
+                case 'panel.loan':
+                    if (($in['action'] ?? '') === 'cancel') {
+                        $this->loans()->cancel($p, (int) $this->params['slug']);
+                        Session::flash('ok', 'flash.loan_cancelled');
+                    } else {
+                        $this->loans()->amortize($p, (int) $this->params['slug'], self::cents((string) ($in['amount'] ?? '')), ($in['mode'] ?? '') === 'term');
+                        Session::flash('ok', 'flash.loan_amortized');
                     }
                     break;
                 case 'panel.licenses':

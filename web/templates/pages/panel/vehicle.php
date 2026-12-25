@@ -33,12 +33,13 @@ foreach ($options as $slot => $list) {
           <div><dt><?= $this->te('vehicle.new_value') ?></dt><dd><?= $this->money($veh['new_value_cents']) ?></dd></div>
           <div><dt><?= $this->te('fleet.paid') ?></dt><dd><?= $veh['purchase_price_cents'] !== null ? $this->money($veh['purchase_price_cents']) : '—' ?></dd></div>
           <div><dt><?= $this->te('fleet.dealer_offer') ?></dt><dd><?= $this->money($offer) ?></dd></div>
+          <?php if ($loan): ?><div><dt><?= $this->te('bank.on_vehicle') ?></dt><dd><a href="<?= $this->url('panel.loan', ['slug' => $loan['id']]) ?>"><?= $this->money($loan['left_cents']) ?></a></dd></div><?php endif ?>
         </dl>
       </article>
       <article class="card">
         <?php if ($listed): ?><p class="muted small"><?= $this->te('fleet.listed_lock') ?></p>
           <p><a href="<?= $this->url('panel.fleet') ?>"><?= $this->te('panel.fleet') ?> →</a></p>
-        <?php else: ?><?= $this->include('partials/vehicle_sell', ['v' => $veh, 'offer' => $offer]) ?><?php endif ?>
+        <?php else: ?><?= $this->include('partials/vehicle_sell', ['v' => $veh, 'offer' => $offer, 'loan' => $loan]) ?><?php endif ?>
       </article>
     </div>
 

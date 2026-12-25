@@ -8,6 +8,9 @@ $owned = array_values(array_filter($licenses, static fn ($l) => $l['owned']));
   <?= $this->include('partials/panel_nav') ?>
   <div class="panel__main">
     <?= $this->include('partials/player_bar') ?>
+    <?php foreach ($loans as $l): if ((int) $l['overdue_n'] === 0) { continue; } ?>
+    <p class="notice"><strong><?= $this->e($l['vehicle_name']) ?>:</strong> <?= $this->te('bank.status.overdue', ['n' => (int) $l['overdue_n']]) ?>. <a href="<?= $this->url('panel.loan', ['slug' => $l['id']]) ?>"><?= $this->te('bank.see') ?> →</a></p>
+    <?php endforeach ?>
     <div class="grid grid--kpi">
       <div class="kpi"><span><?= $this->te('panel.cash') ?></span><strong class="<?= $cash < 0 ? 'neg' : '' ?>"><?= $this->money($cash) ?></strong></div>
       <div class="kpi"><span><?= $this->te('panel.location') ?></span><strong><?= $this->e($this->name($city)) ?></strong><small class="muted"><?= $this->e($this->name($city, 'country')) ?></small></div>

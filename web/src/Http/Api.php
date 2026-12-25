@@ -10,6 +10,7 @@ use Ets2Economy\Domain\JobBoard;
 use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Licenses;
 use Ets2Economy\Domain\LiveMap;
+use Ets2Economy\Domain\Loans;
 use Ets2Economy\Domain\Players;
 use Ets2Economy\Domain\Trips;
 use Ets2Economy\Game\JobOffers;
@@ -414,6 +415,8 @@ final class Api
             $this->db->rollBack();
             throw $x;
         }
+        // La entrega adelanta el reloj: se cobran las cuotas del banco que hayan vencido
+        (new Loans($this->db, $this->ledger))->collect((int) $player['id']);
         if ($sample !== null) {
             $trips->sample((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));
             (new LiveMap($this->db))->record((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));

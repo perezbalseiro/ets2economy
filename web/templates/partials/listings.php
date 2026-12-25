@@ -23,6 +23,7 @@ $buy ??= $this->player !== null;
     <form method="post" action="<?= $this->url('market') ?>"><?= $this->csrf() ?>
       <input type="hidden" name="action" value="buy_listing"><input type="hidden" name="listing" value="<?= (int) $l['id'] ?>">
       <button class="btn btn--small" type="submit"><?= $this->te('market.buy') ?></button>
+      <a class="btn btn--small btn--ghost" href="<?= $this->url('panel.bank') ?>?listing=<?= (int) $l['id'] ?>"><?= $this->te('bank.finance') ?></a>
     </form>
     <?php elseif ($mine): ?><p class="muted small"><?= $this->te('market.your_listing') ?></p><?php endif ?>
   </article>

@@ -211,16 +211,44 @@ final class VehicleMarket
             if ($offer <= 0) {
                 throw new GameError('err.vehicle_no_value');
             }
+            $now = (int) $player['game_time_min'];
             $cash = $this->ledger->account('player', (int) $player['id'], 'cash');
-            $this->ledger->post($this->label($vehicleId), [$this->dealerAccount() => -$offer, $cash => $offer], 'vehicle_buyback',
-                $vehicleId, (int) $player['game_time_min']);
-            $this->db->prepare("UPDATE vehicles SET owner_type = 'dealer', owner_id = NULL WHERE id = ?")->execute([$vehicleId]);
-            $this->transfer($vehicleId, 'dealer_buyback', 'player', (int) $player['id'], 'dealer', null, $offer, (int) $v['odometer_km']);
-            $this->db->prepare('INSERT INTO vehicle_listings (vehicle_id, seller_type, seller_id, city_code, price_cents) VALUES (?, ?, NULL, ?, ?)')
-                ->execute([$vehicleId, 'system', $v['garage_city'] ?? $player['current_city'],
-                    self::dealerPrice((int) $v['new_value_cents'], (int) $v['odometer_km'], self::wear($v))]);
+            $balance = $this->ledger->balanceForUpdate($cash);
+            $this->ledger->post($this->label($vehicleId), [$this->dealerAccount() => -$offer, $cash => $offer], 'vehicle_buyback', $vehicleId, $now);
+            // Si está financiado, el préstamo se cancela con lo cobrado (y con la caja si no llega)
+            $loans = new Loans($this->db, $this->ledger);
+            if ($loan = $loans->onVehicle($vehicleId)) {
+                if ($balance + $offer < $loans->payoff($loan, $now)['total']) {
+                    throw new GameError('err.loan_sale_short');
+                }
+                $loans->settle($loan, $cash, $now);
+            }
+            $this->toDealer($v, 'dealer_buyback', (int) $player['id'], $offer, $v['garage_city'] ?? $player['current_city']);
             return $offer;
         });
+    }
+
+    /** El banco embarga el vehículo de un jugador y el concesionario se lo queda. Devuelve lo que paga por él; el apunte es de quien llama. */
+    public function repossess(int $vehicleId, int $playerId): int
+    {
+        $q = $this->db->prepare('SELECT v.*, p.residence_city FROM vehicles v JOIN players p ON p.id = ? WHERE v.id = ? FOR UPDATE');
+        $q->execute([$playerId, $vehicleId]);
+        $v = $q->fetch();
+        $value = self::dealerOffer((int) $v['new_value_cents'], (int) $v['odometer_km'], self::wear($v));
+        $this->db->prepare("UPDATE vehicle_listings SET status = 'withdrawn', closed_at = NOW() WHERE vehicle_id = ? AND status = 'active'")
+            ->execute([$vehicleId]);
+        $this->toDealer($v, 'bank', $playerId, $value, $v['garage_city'] ?? $v['residence_city']);
+        return $value;
+    }
+
+    /** El concesionario pasa a ser el dueño y lo pone a la venta como usado. */
+    private function toDealer(array $v, string $kind, int $playerId, int $paid, string $city): void
+    {
+        $id = (int) $v['id'];
+        $this->db->prepare("UPDATE vehicles SET owner_type = 'dealer', owner_id = NULL WHERE id = ?")->execute([$id]);
+        $this->transfer($id, $kind, 'player', $playerId, 'dealer', null, $paid, (int) $v['odometer_km']);
+        $this->db->prepare('INSERT INTO vehicle_listings (vehicle_id, seller_type, seller_id, city_code, price_cents) VALUES (?, ?, NULL, ?, ?)')
+            ->execute([$id, 'system', $city, self::dealerPrice((int) $v['new_value_cents'], (int) $v['odometer_km'], self::wear($v))]);
     }
 
     /** Publica el vehículo en el mercado entre jugadores con el precio que elija. */
@@ -231,6 +259,9 @@ final class VehicleMarket
         }
         return $this->tx(function () use ($player, $vehicleId, $priceCents, $description) {
             $v = $this->own($player, $vehicleId, true);
+            if ((new Loans($this->db, $this->ledger))->onVehicle($vehicleId)) {
+                throw new GameError('err.loan_lien');
+            }
             $desc = trim(preg_replace('/\s+/u', ' ', strip_tags($description)) ?? '');
             $this->db->prepare('INSERT INTO vehicle_listings (vehicle_id, seller_type, seller_id, city_code, price_cents, description)
                                 VALUES (?, ?, ?, ?, ?, ?)')

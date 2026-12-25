@@ -85,6 +85,7 @@ Los ficheros se envían con `Content-Type: application/octet-stream` y se admite
 - El SDK de SCS es de solo lectura: la web controla el juego editando el guardado y con un mod propio; la telemetría sirve para validar.
 - El juego carga guardados en texto, así que el servidor siempre devuelve texto.
 - El dinero solo cambia con asientos de doble entrada (`ledger_*`).
+- Préstamos (`web/src/Domain/Loans.php`): interés fijo y cuota constante, con el vehículo como garantía. Las cuotas vencen con el reloj del jugador (`players.game_time_min`) y las cobra `Loans::collect()`, que se llama al recibir telemetría y al abrir cualquier página con la sesión iniciada; con un porte en marcha espera a la entrega. La deuda es el saldo negativo de la cuenta `loan` del jugador.
 - Hay hasta 50 garajes por ciudad, uno por empresa. `cities.garage_price_cents` es el precio del pequeño (3 plazas) y sigue el de las naves industriales reales; la fórmula está en `web/migrations/0016_precios_garajes.sql`. Al añadir ciudades hay que darles precio, porque el valor por defecto de la columna es el del juego.
 
 ## Despliegue (OVH)
