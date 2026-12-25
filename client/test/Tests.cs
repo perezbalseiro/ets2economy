@@ -218,7 +218,7 @@ public static class Tests
         }
     }
 
-    /// <summary>El examen del CAP se resuelve con la siguiente entrega. Lo paga fuera ETS2E_TEST_EXAM, una orden que lo deja en curso.</summary>
+    /// <summary>El examen del CAP se resuelve con la siguiente entrega. El primero lo paga el programa; los demás, ETS2E_TEST_EXAM, una orden que añade el dinero y lo deja en curso.</summary>
     private static void Exams(WebApi api)
     {
         string? pay = Environment.GetEnvironmentVariable("ETS2E_TEST_EXAM");
@@ -233,8 +233,11 @@ public static class Tests
         Check(Cap() == "none", "examen: sin pagar");
         Send("job_started", Start); Send("job_delivered", Done("0.0"));
         Check(Cap() == "none", "examen: una entrega sin pagar no cuenta");
-        Pay();
-        Check(Cap() == "exam", "examen: tasa pagada");
+        int Money(Dictionary<string, object> me) => Convert.ToInt32(((Dictionary<string, object>)me["state"])["money"]);
+        var unpaid = api.Me();
+        var paid = api.PayExam();
+        Check((string)paid["cap"] == "exam" && Money(paid) == Money(unpaid) - Convert.ToInt32(unpaid["cap_fee"]), "examen: tasa pagada desde el programa");
+        Check(Money(api.PayExam()) == Money(paid), "examen: repetir el pago no cobra dos veces");
         Send("job_started", Start); Send("fine", Crash); Send("job_started", Start); Send("job_delivered", Done("0.0"));
         Check(Cap() == "none", "examen: suspende con un accidente, aunque se reabra el juego");
         Pay();
@@ -243,6 +246,7 @@ public static class Tests
         Pay();
         Send("fine", Crash); Send("job_started", Start); Send("fine", "\"fine.offence\":\"speeding\""); Send("job_delivered", Done("0.09"));
         Check(Cap() == "owned" && (string)api.Me()["current_city"] == "madrid", "examen: aprobado, y el jugador queda en el destino");
+        Check(Money(api.PayExam()) == Money(api.Me()) && Cap() == "owned", "examen: con el CAP no se cobra");
     }
 
     private static void EndToEnd(string tmp, WebApi api)

@@ -5,12 +5,13 @@
     <TargetFramework>net48</TargetFramework>
     <AssemblyName>ETS2Economy</AssemblyName>
     <RootNamespace>Ets2Economy</RootNamespace>
-    <Version>0.6.0</Version>
+    <Version>0.7.0</Version>
     <Product>ETS2 Economy</Product>
     <LangVersion>10</LangVersion>
     <Nullable>enable</Nullable>
     <PlatformTarget>x64</PlatformTarget>
     <DebugType>none</DebugType>
+    <ApplicationIcon>icon.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <NoWarn>$(NoWarn);CS8600;CS8601;CS8602;CS8603;CS8604</NoWarn>
@@ -21,6 +22,7 @@
     <Compile Include="src/**/*.cs" />
     <EmbeddedResource Include="../plugin/build/ets2economy.dll" LogicalName="plugin.dll" />
     <EmbeddedResource Include="src/start_game.sii.txt" LogicalName="start_game.sii" />
+    <EmbeddedResource Include="icon.ico" LogicalName="icon.ico" />
     <EmbeddedResource Include="../plugin/sdk/sdk_license.txt" LogicalName="sdk_license.txt" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />

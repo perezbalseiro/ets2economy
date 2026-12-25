@@ -19,14 +19,16 @@ namespace Ets2Economy
         private GameProfile? _profile;
         private readonly Timer _timer = new Timer { Interval = 5000 };
         private readonly TextBox _token = new TextBox { UseSystemPasswordChar = true };
-        private readonly Label _account = Status(), _dlc = Status(), _save = Status(), _plugin = Status(), _live = Status(), _version = Status();
-        private readonly Button _connect, _play, _install, _download;
+        private readonly Label _account = Status(), _dlc = Status(), _save = Status(), _plugin = Status(), _live = Status(), _version = Status(), _exam = Status();
+        private readonly Button _connect, _play, _install, _download, _pay;
+        private readonly Control _examCard, _tripCard;
         private WebApi? _api;
         private Dictionary<string, object> _state = new Dictionary<string, object>();
         private bool _cityMissing;
         private string _owner = "";
         private int _career;
         private string _cap = ""; // owned, exam (tasa pagada) o none
+        private int _fee; // tasa del examen del CAP, en v€
         private string _homeCity = "", _name = "", _userRoot = GameProfiles.UserRoot;
         private int _playerId;
         private bool _pumping;
@@ -36,6 +38,7 @@ namespace Ets2Economy
         public MainForm(bool updated = false)
         {
             Text = "ETS2 Economy " + Updater.Version;
+            using (var icon = new MemoryStream(GameInstall.Resource("icon.ico"))) Icon = new Icon(icon);
             Font = new Font("Segoe UI", 9.75f);
             AutoScaleMode = AutoScaleMode.Dpi;
             AutoScaleDimensions = new SizeF(96, 96);
@@ -49,6 +52,7 @@ namespace Ets2Economy
             _connect = MakeButton(T.L("Conectar", "Connect"), async () => await Connect());
             _install = MakeButton(T.L("Elegir la carpeta de ETS2…", "Choose the ETS2 folder…"), async () => await ChooseGame());
             _play = MakeButton(T.L("Jugar", "Play"), async () => await Play());
+            _pay = MakeButton("", async () => await PayExam());
             _download = MakeButton(T.L("Descargar la nueva versión", "Download the new version"), () => Process.Start(_settings.Url.TrimEnd('/') + T.L("/es/panel/configuracion/api-tracker", "/en/dashboard/settings/api-tracker"))?.Dispose());
             _download.Visible = false;
             var stack = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14, 12, 14, 8), AutoScroll = true };
@@ -57,13 +61,19 @@ namespace Ets2Economy
             stack.Controls.Add(_download);
             stack.Controls.Add(Card(T.L("1. Tu cuenta", "1. Your account"),
                 T.L("Crea un token en la web, en Configuración › API - Tracker, y pégalo aquí.", "Create a token on the website, under Settings › API - Tracker, and paste it here."), Row(_token, 380, _connect), _account, _dlc));
+            _examCard = Card(T.L("Antes de jugar: el examen del CAP", "Before you play: the CPC exam"),
+                T.L("Sin el CAP no puedes trabajar. ETS2 empieza siempre con una entrega obligatoria: paga aquí la tasa y esa entrega será tu examen. Suspendes si tienes un accidente o si la carga llega con un 10 % de daños o más, y habría que volver a pagar.",
+                    "You cannot work without the CPC. ETS2 always starts with a mandatory delivery: pay the fee here and that delivery will be your exam. You fail if you have an accident or if the cargo arrives with 10% damage or more, and you would have to pay again."),
+                _pay, _exam);
+            _examCard.Visible = false;
+            stack.Controls.Add(_examCard);
             stack.Controls.Add(Card(T.L("2. Jugar", "2. Play"),
                 T.L("«Jugar» abre ETS2 con un perfil solo para la web, con tu ciudad, tu dinero y tus carnets. Entra siempre desde aquí. Para tus partidas normales, cierra ETS2 y ábrelo desde Steam como siempre: no hay que deshacer nada.",
                     "“Play” opens ETS2 with a profile just for the website, with your city, money and licences. Always start from here. For your normal games, close ETS2 and open it from Steam as usual: there is nothing to undo."),
                 _play, _save));
             var licenses = new LinkLabel { Text = T.L("Licencias", "Licences"), AutoSize = true, LinkColor = Muted, Margin = new Padding(6, 0, 0, 0) };
             licenses.LinkClicked += (_, _) => MessageBox.Show(this, Encoding.UTF8.GetString(GameInstall.Resource("sdk_license.txt")), "SCS SDK");
-            stack.Controls.Add(Card(T.L("3. Tu viaje en la web", "3. Your trip on the website"),
+            stack.Controls.Add(_tripCard = Card(T.L("3. Tu viaje en la web", "3. Your trip on the website"),
                 T.L("El plugin lee el viaje mientras conduces. Se pone al pulsar «Jugar» y se quita al cargar, así que no está en tus partidas normales. Al abrir el juego, ETS2 avisará de que se usan funciones avanzadas del SDK: acéptalo.",
                     "The plugin reads your trip while you drive. It is added when you press “Play” and removed once loaded, so it is never in your normal games. When the game starts, ETS2 will warn that advanced SDK features are in use: accept it."),
                 Row(_install), _plugin, _live));
@@ -129,21 +139,15 @@ namespace Ets2Economy
             {
                 var api = new WebApi(_settings.Url, token);
                 var me = await Task.Run(() => api.Me());
-                var state = (Dictionary<string, object>)me["state"];
                 _api = api;
-                _state = state;
-                _homeCity = Convert.ToString(me["residence_name"]);
-                _name = Convert.ToString(me["display_name"]);
                 _playerId = Convert.ToInt32(me["player_id"]);
-                _cap = Cap(me);
                 _career = me.TryGetValue("career", out var n) ? Convert.ToInt32(n) : 0; // reinicios de la cuenta
                 api.Career = _career;
                 _owner = GameProfiles.OwnerId(_playerId, _career);
                 _settings.SetToken(token);
                 _userRoot = me["game_profile_path"] is string p && Directory.Exists(GameProfiles.NormalizeRoot(p)) ? GameProfiles.NormalizeRoot(p) : GameProfiles.UserRoot;
                 _settings.Save();
-                Set(_account, T.L($"Conectado como {me["display_name"]}. Saldo {state["money"]:N0} v€, residencia en {_homeCity}.",
-                    $"Connected as {me["display_name"]}. Balance v€{state["money"]:N0}, home in {_homeCity}."), Good);
+                Apply(me);
             }
             catch (Exception e)
             {
@@ -153,6 +157,18 @@ namespace Ets2Economy
             await SendDlcs();
             PrepareProfile();
             _connect.Enabled = true;
+        }
+
+        private void Apply(Dictionary<string, object> me)
+        {
+            _state = (Dictionary<string, object>)me["state"];
+            _homeCity = Convert.ToString(me["residence_name"]);
+            _name = Convert.ToString(me["display_name"]);
+            // La web no envía estos dos hasta que se publica esta versión
+            _cap = me.TryGetValue("cap", out var c) ? Convert.ToString(c) : "";
+            _fee = me.TryGetValue("cap_fee", out var f) ? Convert.ToInt32(f) : 0;
+            Set(_account, T.L($"Conectado como {_name}. Saldo {_state["money"]:N0} v€, residencia en {_homeCity}.",
+                $"Connected as {_name}. Balance v€{_state["money"]:N0}, home in {_homeCity}."), Good);
         }
 
         /// <summary>Al conectar, la web recibe los DLC instalados para ofrecer solo zonas y vehículos que el jugador tiene.</summary>
@@ -207,23 +223,43 @@ namespace Ets2Economy
 
         private void RefreshSave()
         {
-            _play.Enabled = _profile != null && !_cityMissing;
+            bool pay = _profile != null && !_cityMissing && MustPay;
+            _play.Enabled = _profile != null && !_cityMissing && !pay;
+            _pay.Text = T.L($"Pagar el examen del CAP ({_fee:N0} v€)", $"Pay for the CPC exam (v€{_fee:N0})");
+            if (!pay) Set(_exam, "", Muted);
+            _examCard.Visible = pay;
+            _tripCard.Visible = !pay; // No cabe todo, y hasta jugar no hace falta
             if (_profile == null) Set(_save, T.L("Conecta primero tu cuenta.", "Connect your account first."), Muted);
             else if (_cityMissing) Set(_save, T.L($"Tu residencia es {_homeCity} y no tienes instalado el DLC de esa ciudad: ETS2 no puede empezar ahí.",
                 $"Your home is {_homeCity} and the DLC for that city is not installed: ETS2 cannot start there."), Bad);
+            else if (pay) Set(_save, T.L("Paga primero el examen del CAP, aquí arriba.", "Pay for the CPC exam first, just above."), Accent);
             else
             {
                 string text = T.L($"Todo listo. Empiezas en {_homeCity}.", $"All set. You start in {_homeCity}.");
                 if (_cap == "none" || _cap == "exam") text += T.L(" El garaje que tienes ahí es cedido, no tuyo: ETS2 obliga a tener uno.", " The garage you have there is on loan, not yours: ETS2 requires one.");
                 if (_cap == "exam") text += T.L(" Tu próxima entrega es el examen del CAP.", " Your next delivery is the CPC exam.");
-                if (_cap == "none") text += T.L(" Antes de jugar, paga el examen del CAP en la autoescuela de la web: así tu primera entrega cuenta como examen.",
-                    " Before you play, pay for the CPC exam at the driving school on the website, so that your first delivery counts as the exam.");
+                if (_cap == "none") text += T.L(" No te llega el saldo para el examen del CAP, así que tu próxima entrega no contará. Puedes empezar de cero en la web, en Configuración.",
+                    " Your balance does not cover the CPC exam, so your next delivery will not count. You can start over on the website, under Settings.");
                 Set(_save, text, _cap == "none" ? Accent : Good);
             }
         }
 
-        /// <summary>La web no lo envía hasta que se publica esta versión.</summary>
-        private static string Cap(Dictionary<string, object> me) => me.TryGetValue("cap", out var c) ? Convert.ToString(c) : "";
+        /// <summary>ETS2 obliga a hacer la primera entrega: no se juega sin pagar antes el examen, salvo que no llegue el saldo.</summary>
+        private bool MustPay => _cap == "none" && _fee > 0 && Convert.ToInt64(_state["money"]) >= _fee;
+
+        private async Task PayExam()
+        {
+            var api = _api;
+            if (api == null) return;
+            _pay.Enabled = _connect.Enabled = false;
+            Set(_exam, T.L("Pagando…", "Paying…"), Muted);
+            string error = "";
+            try { Apply(await Task.Run(() => api.PayExam())); }
+            catch (Exception e) { error = Explain(e); }
+            RefreshSave();
+            if (error != "") Set(_exam, error, Bad);
+            _pay.Enabled = _connect.Enabled = true;
+        }
 
         private async Task Play()
         {
@@ -237,7 +273,7 @@ namespace Ets2Economy
             await Connect();
             var api = _api;
             var profile = _profile;
-            if (api == null || profile == null || _cityMissing) return;
+            if (api == null || profile == null || _cityMissing || MustPay) return;
             _play.Enabled = _connect.Enabled = false;
             Set(_save, T.L("Preparando la partida…", "Preparing the save…"), Muted);
             try
@@ -260,7 +296,7 @@ namespace Ets2Economy
         }
 
         private string ExamNote() => _cap == "exam" ? T.L("\n4. Tu próxima entrega es el examen del CAP: sin accidentes y con la carga intacta.", "\n4. Your next delivery is the CPC exam: no accidents and the cargo intact.")
-            : _cap == "none" ? T.L("\nNo has pagado el examen del CAP: esta entrega no contará. Puedes pagarlo en la web antes de terminarla.", "\nYou have not paid for the CPC exam: this delivery will not count. You can pay for it on the website before you finish it.") : "";
+            : _cap == "none" ? T.L("\nNo has pagado el examen del CAP: esta entrega no contará.", "\nYou have not paid for the CPC exam: this delivery will not count.") : "";
 
         // --- 3. Del juego a la web
 

@@ -22,7 +22,7 @@ return [
     'manual.update' => 'The program updates itself when you open it. An old version cannot be used to play. The version is in the file name and at the top of its window.',
     'manual.play_t' => 'Play with the website profile',
     'manual.play1_t' => 'Pay for the CPC exam and press “Play”',
-    'manual.play1' => 'The first time, pay the CPC fee at the driving school on the website before you start, so that your first delivery counts as the exam. ETS2 has to be closed. The program prepares the save with your city, money and licences, and opens the game.',
+    'manual.play1' => 'The first time, the program asks you to pay the CPC exam fee from your account balance, so that your first delivery counts as the exam. You can also pay it at the driving school on the website. ETS2 has to be closed. The program prepares the save with your city, money and licences, and opens the game.',
     'manual.play2_t' => 'Check that you are in “ETS2 Economy”',
     'manual.play2' => 'The name is at the top right of the menu. If it is another one, choose it in “Change Career”. Profiles you keep in the Steam cloud may show there too: do not open them from here, they are your usual ones.',
     'manual.play3_t' => 'Press “Start Career”',
