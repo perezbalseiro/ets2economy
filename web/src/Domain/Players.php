@@ -11,7 +11,7 @@ final class Players
     }
 
     /**
-     * Crea usuario, jugador (carnets de inicio, residencia = sede) y cuenta de caja con los fondos iniciales.
+     * Crea usuario, jugador (carnet de inicio, residencia = sede) y cuenta de caja con los fondos iniciales.
      * @throws GameError
      */
     public function register(string $email, string $password, string $name, string $city, int $startingCash, string $locale = 'es',
@@ -63,10 +63,7 @@ final class Players
     public function grantStart(int $playerId, int $startingCash): void
     {
         $ledger = new Ledger($this->db);
-        $license = $this->db->prepare('INSERT INTO player_licenses (player_id, license_code) VALUES (?, ?)');
-        foreach (Licenses::START as $code) {
-            $license->execute([$playerId, $code]);
-        }
+        $this->db->prepare('INSERT INTO player_licenses (player_id, license_code) VALUES (?, ?)')->execute([$playerId, Licenses::START]);
         $cash = $ledger->account('player', $playerId, 'cash');
         if ($startingCash > 0) {
             $ledger->post('Fondos iniciales', [$ledger->account('system', null, 'grants') => -$startingCash, $cash => $startingCash], 'grant', $playerId, 0);

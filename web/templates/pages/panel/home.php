@@ -68,7 +68,7 @@ $owned = array_values(array_filter($licenses, static fn ($l) => $l['owned']));
       <p class="muted small"><?= $this->te('career.lead') ?></p>
       <div class="tracks">
         <?php $licName = array_column(array_map(fn ($x) => ['c' => $x['code'], 'n' => $this->name($x)], $licenses), 'n', 'c');
-        foreach ($licenses as $i => $l): if (in_array($l['code'], \Ets2Economy\Domain\Licenses::START, true)) { continue; }
+        foreach ($licenses as $i => $l): if ($l['code'] === \Ets2Economy\Domain\Licenses::START) { continue; }
             $min = max(1, (int) $l['min_km']);
             $pct = $l['owned'] ? 100 : (int) floor(min(1, (int) $p['driven_km'] / $min) * 100);
             if (!$l['owned'] && (int) $l['min_km'] === 0) { $pct = $l['blocked_by'] ? 0 : 100; } ?>
