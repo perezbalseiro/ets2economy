@@ -30,20 +30,20 @@ $own = $this->player && $l['seller_type'] === 'player' && (int) $l['seller_id'] 
     </article>
   </div>
 
-  <section class="card">
-    <h2><?= $this->te('listing.log') ?></h2>
+  <section class="section">
+    <h2 class="section__title"><?= $this->te('listing.log') ?></h2>
     <?= $this->include('partials/vehicle_log', ['log' => $log]) ?>
   </section>
-  <section class="card">
-    <h2><?= $this->te('listing.owners') ?></h2>
+  <section class="section">
+    <h2 class="section__title"><?= $this->te('listing.owners') ?></h2>
     <?php if ($history): ?>
     <div class="table-wrap"><table><tbody>
       <?php foreach ($history as $h): ?><tr><td><?= $this->e(substr($h['created_at'], 0, 10)) ?></td><td><?= $this->te('transfer.' . $h['kind']) ?></td><td class="num"><?= $this->num($h['odometer_km']) ?> km</td></tr><?php endforeach ?>
     </tbody></table></div>
     <?php else: ?><p class="muted"><?= $this->te('listing.no_owners') ?></p><?php endif ?>
   </section>
-  <section class="card">
-    <h2><?= $this->te('fleet.installed') ?></h2>
+  <section class="section">
+    <h2 class="section__title"><?= $this->te('fleet.installed') ?></h2>
     <div class="table-wrap"><table><tbody>
       <?php foreach ($installed as $slot => $p): ?><tr><td class="muted small"><?= $this->e($this->slotName($slot)) ?></td><td><?= $this->e($this->name($p)) ?></td></tr><?php endforeach ?>
     </tbody></table></div>

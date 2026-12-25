@@ -27,7 +27,7 @@ $this->meta = ['title' => $this->t('panel.fleet') . ' · ETS2 Economy'];
           <?php if (!$v['rental_id']): ?><div><dt><?= $this->te('fleet.dealer_offer') ?></dt><dd><?= $this->money($v['dealer_offer']) ?></dd></div><?php endif ?>
         </dl>
         <?php if ($v['rental_id']): ?>
-          <?= $this->include('partials/rental_box', ['rental' => ['id' => $v['rental_id']] + $v, 'mine' => (int) $v['renter_player_id'] === (int) $this->player['id'], 'owner' => $v['owner_name']]) ?>
+          <?= $this->include('partials/rental_box', ['asset' => 'vehicle', 'rental' => ['id' => $v['rental_id']] + $v, 'mine' => (int) $v['renter_player_id'] === (int) $this->player['id'], 'owner' => $v['owner_name']]) ?>
         <?php elseif ($v['listing_id']): ?>
           <p class="ok"><?= $this->te('rental.listed') ?></p>
           <?= $this->include('partials/asking', ['sale' => $v['listing_price'], 'rent' => $v['listing_rent'], 'id' => (int) $v['listing_id'], 'to' => '', 'own' => true]) ?>

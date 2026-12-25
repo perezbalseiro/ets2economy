@@ -1,11 +1,11 @@
 <?php
 /** @var \Ets2Economy\Web\View $this */
-// $rental: contrato en vigor (id, rent_cents, paid_until_game_min, notice, renter_name). $mine: lo alquila este jugador. $owner: nombre del dueño o null si es del sistema.
+// $rental: contrato en vigor (id, rent_cents, paid_until_game_min, notice, renter_name). $mine: lo alquila este jugador. $owner: nombre del dueño o null si es del sistema. $asset: vehicle o garage.
 $until = $this->i18n->gameTime((int) $rental['paid_until_game_min']);
 ?>
 <div class="rental">
   <?php if ($mine): ?>
-  <p><strong><?= $this->te('rental.from', ['owner' => $owner ?? $this->t('rental.system')]) ?></strong><br>
+  <p><strong><?= $owner === null ? $this->te('rental.of_' . $asset) : $this->te('rental.of', ['owner' => $owner]) ?></strong><br>
     <?= $this->te('rental.terms', ['rent' => $this->money($rental['rent_cents'])]) ?></p>
   <p class="muted small"><?= $this->te($rental['notice'] ? 'rental.ends' : 'rental.renews', ['date' => $until]) ?></p>
   <details class="sell">

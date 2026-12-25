@@ -277,6 +277,10 @@ final class JobBoard
                 [$this->ledger->account('player', (int) $player['id'], 'cash') => $pay, $this->ledger->account('system', null, 'jobs') => -$pay],
                 'job', (int) $job['id'], $arrival
             );
+            if ($addKm) {
+                // Entrega simulada: los vehículos del jugador también hacen el viaje
+                (new VehicleState($this->db))->travel((int) $player['id'], (int) $job['distance_km']);
+            }
             if ($own) {
                 $this->db->commit();
             }

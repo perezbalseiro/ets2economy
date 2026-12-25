@@ -37,7 +37,7 @@ $atHome = in_array($home['code'], array_column($garages, 'city_code'), true);
           <?php if ($mine): ?><div><dt><?= $this->te('garage.value') ?></dt><dd><?= $this->money($value) ?></dd></div><?php endif ?>
         </dl>
         <?php if ($g['rental']): ?>
-          <?= $this->include('partials/rental_box', ['rental' => $g['rental'], 'mine' => !$mine, 'owner' => $g['owner_name']]) ?>
+          <?= $this->include('partials/rental_box', ['asset' => 'garage', 'rental' => $g['rental'], 'mine' => !$mine, 'owner' => $g['owner_name']]) ?>
         <?php elseif ($g['listing_id']): ?>
           <p class="ok"><?= $this->te('rental.listed') ?></p>
           <?= $this->include('partials/asking', ['sale' => $g['sale_cents'], 'rent' => $g['rent_cents'], 'id' => (int) $g['listing_id'], 'to' => '', 'own' => true]) ?>

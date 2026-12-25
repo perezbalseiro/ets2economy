@@ -117,8 +117,8 @@ final class App
                 $this->player = (new Players($this->db()))->byUser($uid);
                 if (!$this->player) {
                     Session::logout();
-                } else {
-                    $this->rentals()->settle((int) $this->player['id']);
+                } elseif ($this->rentals()->settle((int) $this->player['id'])) {
+                    $this->player = (new Players($this->db()))->byUser($uid); // ha cambiado su dinero
                 }
             }
         }
@@ -538,16 +538,18 @@ final class App
     {
         $id = (int) $this->player['id'];
         $players = new Players($this->db());
+        $garages = $this->garages()->ofPlayer($id);
+        $taken = array_column($garages, 'city_code');
         $cities = [];
         foreach ($this->citySelect(true) as $country => $list) {
-            if ($list = array_filter($list, static fn ($c) => $players->canUseDlc($id, $c['dlc']))) {
+            if ($list = array_filter($list, static fn ($c) => !in_array($c['code'], $taken, true) && $players->canUseDlc($id, $c['dlc']))) {
                 $cities[$country] = $list;
             }
         }
         return $v->render('panel/garages', [
-            'garages' => $this->garages()->ofPlayer($id),
+            'garages' => $garages,
             'places' => $this->garages()->places($id),
-            'listings' => $this->garages()->listings(),
+            'listings' => array_filter($this->garages()->listings(), static fn ($l) => (int) $l['owner_player_id'] !== $id),
             'cities' => $cities,
             'home' => $this->city($this->player['residence_city']),
             'cash' => $this->ledger()->balance($this->ledger()->account('player', $id, 'cash')),

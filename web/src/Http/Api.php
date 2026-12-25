@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Ets2Economy\Http;
 
 use Ets2Economy\Domain\ClientRelease;
+use Ets2Economy\Domain\Damages;
 use Ets2Economy\Domain\Dlcs;
 use Ets2Economy\Domain\GameError;
 use Ets2Economy\Domain\JobBoard;
@@ -13,6 +14,7 @@ use Ets2Economy\Domain\LiveMap;
 use Ets2Economy\Domain\Players;
 use Ets2Economy\Domain\Rentals;
 use Ets2Economy\Domain\Trips;
+use Ets2Economy\Domain\VehicleState;
 use Ets2Economy\Game\JobOffers;
 use Ets2Economy\Game\SaveState;
 use Ets2Economy\Security\Auth;
@@ -392,12 +394,19 @@ final class Api
                 $eventId = (int) $this->db->lastInsertId();
                 $trip = $trips->record((int) $player['id'], $eventId, $e['type'], $e['game_time'], $data);
                 $job = in_array($e['type'], ['job_started', 'job_delivered', 'job_cancelled'], true) ? $board->matching((int) $player['id'], $data) : null;
+                $payCents = 0;
                 if ($job !== null && $e['type'] === 'job_delivered') {
                     $paid = $board->deliver((new Players($this->db))->byUser((int) $player['user_id']), max(0, (int) ($data['delivery.time'] ?? 0)),
                         $trips->cargoDamage($trip), false);
-                    $trips->markPaid($trip, (int) $job['id'], $paid['pay_cents']);
+                    $trips->markPaid($trip, (int) $job['id'], $payCents = $paid['pay_cents']);
                 } elseif ($job !== null) {
                     $board->setStarted((int) $job['id'], $e['type'] === 'job_started');
+                }
+                if ($e['type'] === 'job_delivered' || $e['type'] === 'job_cancelled') {
+                    (new Damages($this->db, $this->ledger))->settle((int) $player['id'], $trip, $payCents, $e['game_time']);
+                } elseif ($e['type'] === 'fine') {
+                    (new VehicleState($this->db))->fine((int) $player['id'], $trip, $e['game_time'], is_string($data['fine.offence'] ?? null) ? $data['fine.offence'] : '',
+                        (int) round(max(0, min(1e6, is_numeric($data['fine.amount'] ?? null) ? (float) $data['fine.amount'] : 0)) * 100));
                 }
                 if ($e['type'] === 'job_delivered') {
                     // La experiencia cuenta conduzca lo que conduzca: también la entrega con la que empieza ETS2
@@ -417,6 +426,7 @@ final class Api
         }
         if ($sample !== null) {
             $trips->sample((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));
+            (new VehicleState($this->db))->sample((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));
             (new LiveMap($this->db))->record((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));
         }
         (new Rentals($this->db, $this->ledger))->settle((int) $player['id']);

@@ -116,8 +116,10 @@ final class Rentals
     /**
      * Cobra los meses vencidos de lo que alquila el jugador y termina lo que toque. También recupera lo de quien lleva
      * IDLE_DAYS sin jugar. Se llama al abrir la web y con lo que manda el programa.
+     *
+     * @return bool si había algo pendiente
      */
-    public function settle(?int $playerId = null): void
+    public function settle(int $playerId): bool
     {
         $q = $this->db->prepare(
             "SELECT r.id FROM rentals r JOIN players p ON p.id = r.renter_player_id
@@ -125,9 +127,15 @@ final class Rentals
                                             OR r.last_paid_at < NOW() - INTERVAL " . self::IDLE_DAYS . ' DAY) ORDER BY r.paid_until_game_min'
         );
         $q->execute([$playerId]);
-        foreach ($q->fetchAll(\PDO::FETCH_COLUMN) as $id) {
-            $this->tx(fn () => $this->settleOne((int) $id));
+        $due = $q->fetchAll(\PDO::FETCH_COLUMN);
+        foreach ($due as $id) {
+            try {
+                $this->tx(fn () => $this->settleOne((int) $id));
+            } catch (GameError) {
+                // Va de viaje con él en ETS2: termina cuando pare
+            }
         }
+        return $due !== [];
     }
 
     /** Termina ya todo lo que alquila un jugador que reinicia la cuenta. */
@@ -221,10 +229,14 @@ final class Rentals
 
     private function setRenter(string $asset, int $id, ?int $renter): void
     {
+        $state = new VehicleState($this->db);
         if ($asset === 'vehicle') {
-            (new VehicleState($this->db))->release($id);
+            $state->release($id);
         }
         $this->db->prepare('UPDATE ' . ($asset === 'vehicle' ? 'vehicles' : 'garages') . ' SET renter_player_id = ? WHERE id = ?')->execute([$renter, $id]);
+        if ($asset === 'vehicle' && $renter !== null) {
+            $state->adopt($renter, $id);
+        }
     }
 
     private function odometer(string $asset, int $id): ?int

@@ -29,10 +29,12 @@ final class VehicleMarket
     public const PRIVATE_MAX_CENTS = 1000000000;
 
     private VehicleCatalog $catalog;
+    private VehicleState $state;
 
     public function __construct(private readonly \PDO $db, private readonly Ledger $ledger)
     {
         $this->catalog = new VehicleCatalog($db);
+        $this->state = new VehicleState($db);
     }
 
     // ------------------------------------------------------------------ valoración
@@ -57,10 +59,11 @@ final class VehicleMarket
         return min($p, (int) floor($newValueCents * 0.95));
     }
 
+    /** Desgaste medio de sus piezas. */
     public static function wear(array $v): float
     {
-        $cols = ['wear_engine', 'wear_transmission', 'wear_cabin', 'wear_chassis', 'wear_wheels'];
-        return array_sum(array_map(static fn ($c) => (float) ($v[$c] ?? 0), $cols)) / count($cols);
+        $wear = array_column(VehicleState::wear($v), 'wear');
+        return array_sum($wear) / count($wear);
     }
 
     // ------------------------------------------------------------------ consultas
@@ -98,7 +101,7 @@ final class VehicleMarket
         }
         $q = $this->db->prepare(
             "SELECT l.*, ve.kind, ve.model, ve.model_code, ve.plate, ve.odometer_km, ve.new_value_cents,
-                    ve.wear_engine, ve.wear_transmission, ve.wear_cabin, ve.wear_chassis, ve.wear_wheels,
+                    ve.wear_engine, ve.wear_transmission, ve.wear_cabin, ve.wear_body, ve.wear_chassis, ve.wear_wheels,
                     m.name AS model_name, m.name_en AS model_name_en, m.slug AS model_slug, m.dlc,
                     c.name AS city, c.name_en AS city_en, c.slug AS city_slug,
                     COALESCE(u.display_name, co.name) AS seller_name
@@ -209,6 +212,7 @@ final class VehicleMarket
             $this->ledger->post($this->label($id), [$cash => -$price, $this->dealerAccount() => $price], 'vehicle_new', $id,
                 (int) $player['game_time_min']);
             $this->transfer($id, 'new', 'dealer', null, 'player', (int) $player['id'], $price, 0);
+            $this->state->adopt((int) $player['id'], $id);
             return $id;
         });
     }
@@ -231,9 +235,9 @@ final class VehicleMarket
             $this->closeListing($listingId, 'sold', (int) $player['id']);
             $this->db->prepare("UPDATE vehicles SET owner_type = 'player', owner_id = ?, purchase_price_cents = ?,
                                 acquisition = 'used' WHERE id = ?")->execute([$player['id'], $price, $vid]);
-            (new VehicleState($this->db))->release($vid);
             $this->transfer($vid, $private ? 'private' : 'dealer_used', $private ? $l['seller_type'] : 'dealer',
                 $private ? (int) $l['seller_id'] : null, 'player', (int) $player['id'], $price, (int) $l['odometer_km']);
+            $this->state->adopt((int) $player['id'], $vid);
             return $vid;
         });
     }
@@ -285,6 +289,7 @@ final class VehicleMarket
     {
         return $this->tx(function () use ($player, $vehicleId) {
             $v = $this->own($player, $vehicleId, true);
+            $this->state->release($vehicleId);
             $offer = self::dealerOffer((int) $v['new_value_cents'], (int) $v['odometer_km'], self::wear($v));
             if ($offer <= 0) {
                 throw new GameError('err.vehicle_no_value');
@@ -294,7 +299,6 @@ final class VehicleMarket
                 $vehicleId, (int) $player['game_time_min']);
             $this->db->prepare("UPDATE vehicles SET owner_type = 'dealer', owner_id = NULL WHERE id = ?")->execute([$vehicleId]);
             $this->transfer($vehicleId, 'dealer_buyback', 'player', (int) $player['id'], 'dealer', null, $offer, (int) $v['odometer_km']);
-            (new VehicleState($this->db))->release($vehicleId);
             $this->putInDealerStock($vehicleId);
             return $offer;
         });
@@ -339,6 +343,7 @@ final class VehicleMarket
         [$sale, $rent] = self::askingPrices($priceCents, $rentCents);
         return $this->tx(function () use ($player, $vehicleId, $sale, $rent, $description) {
             $v = $this->own($player, $vehicleId, true);
+            $this->state->release($vehicleId);
             $this->db->prepare('INSERT INTO vehicle_listings (vehicle_id, seller_type, seller_id, city_code, price_cents, rent_cents, description)
                                 VALUES (?, ?, ?, ?, ?, ?, ?)')
                 ->execute([$vehicleId, 'player', $player['id'], $v['garage_city'] ?? $player['current_city'], $sale, $rent, self::cleanText($description)]);
@@ -387,6 +392,9 @@ final class VehicleMarket
             }
             $this->db->prepare('REPLACE INTO vehicle_installed_parts (vehicle_id, slot, part_id) VALUES (?, ?, ?)')
                 ->execute([$vehicleId, $part['slot'], $partId]);
+            if (in_array($part['slot'], ['engine', 'transmission', 'cabin', 'body', 'chassis'], true)) {
+                $this->state->renew($vehicleId, $part['slot']);
+            }
             $this->refreshValue($vehicleId);
         });
     }
@@ -436,12 +444,18 @@ final class VehicleMarket
     /** Crea un vehículo con sus piezas montadas. Su valor a nuevo es la suma de las piezas. */
     private function create(array $model, array $parts, string $ownerType, ?int $ownerId, string $city, string $acq, int $km, float $wear, ?int $gameTime): int
     {
-        $this->db->prepare(
-            'INSERT INTO vehicles (kind, model, model_code, plate, owner_type, owner_id, garage_city, odometer_km,
-                                   wear_engine, wear_transmission, wear_cabin, wear_chassis, wear_wheels, acquisition, built_game_time_min)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-        )->execute([$model['kind'], $model['name'], $model['code'], $this->plate(), $ownerType, $ownerId, $city, $km,
-            $wear, $wear * 0.8, $wear * 0.6, $wear * 0.7, min(1, $wear * 1.5), $acq, $gameTime]);
+        $columns = ['kind' => $model['kind'], 'model' => $model['name'], 'model_code' => $model['code'], 'plate' => $this->plate(), 'owner_type' => $ownerType, 'owner_id' => $ownerId,
+            'garage_city' => $city, 'odometer_km' => $km, 'last_service_km' => $km - $km % VehicleState::SERVICE_KM, 'acquisition' => $acq, 'built_game_time_min' => $gameTime];
+        // Unas piezas se gastan más que otras, y parte de su desgaste ya no se repara
+        $share = ['engine' => 1.0, 'transmission' => 0.8, 'cabin' => 0.6, 'body' => 0.6, 'chassis' => 0.7, 'wheels' => 1.5];
+        foreach (VehicleState::parts($model) as $part) {
+            $columns['wear_' . $part] = min(1, $wear * $share[$part]);
+            if ($part !== 'wheels') {
+                $columns['wear_' . $part . '_unfixable'] = $columns['wear_' . $part] * VehicleState::PERMANENT;
+            }
+        }
+        $this->db->prepare('INSERT INTO vehicles (' . implode(', ', array_keys($columns)) . ') VALUES (' . implode(', ', array_fill(0, count($columns), '?')) . ')')
+            ->execute(array_values($columns));
         $id = (int) $this->db->lastInsertId();
         $ins = $this->db->prepare('INSERT INTO vehicle_installed_parts (vehicle_id, slot, part_id) VALUES (?, ?, ?)');
         foreach ($parts as $p) {
@@ -503,11 +517,16 @@ final class VehicleMarket
         return $v ? $v['model'] . ' (' . $v['plate'] . ')' : '#' . $vehicleId;
     }
 
-    /** Matrícula ficticia: 4 cifras y 3 consonantes, como las españolas. */
+    /** Matrícula ficticia libre: 4 cifras y 3 consonantes, como las españolas. */
     private function plate(): string
     {
         $l = 'BCDFGHJKLMNPRSTVWXYZ';
-        return sprintf('%04d %s%s%s', random_int(0, 9999), $l[random_int(0, 19)], $l[random_int(0, 19)], $l[random_int(0, 19)]);
+        $taken = $this->db->prepare('SELECT 1 FROM vehicles WHERE plate = ?');
+        do {
+            $plate = sprintf('%04d %s%s%s', random_int(0, 9999), $l[random_int(0, 19)], $l[random_int(0, 19)], $l[random_int(0, 19)]);
+            $taken->execute([$plate]);
+        } while ($taken->fetchColumn());
+        return $plate;
     }
 
     private function tx(callable $fn): mixed

@@ -23,7 +23,6 @@ final class Restart
             foreach ($this->column('SELECT id FROM companies WHERE owner_player_id = ? FOR UPDATE', $playerId) as $company) {
                 $this->deleteCompany((int) $company);
             }
-            (new Rentals($this->db, $this->ledger))->endAllOf($playerId);
             (new Garages($this->db, $this->ledger))->surrender($playerId);
             $this->deleteVehicles('player', $playerId);
             $this->closeAccounts('player', $playerId);
@@ -42,8 +41,9 @@ final class Restart
             foreach (['player_trips', 'player_licenses', 'telemetry_events', 'trips', 'player_live', 'game_profiles'] as $table) {
                 $this->exec("DELETE FROM {$table} WHERE player_id = ?", $playerId);
             }
+            (new Rentals($this->db, $this->ledger))->endAllOf($playerId);
             $this->exec("UPDATE players SET residence_city = ?, current_city = ?, stage = 'employee', reputation = 0, game_time_min = 0,
-                         driven_km = 0, deliveries = 0, career = career + 1 WHERE id = ?", $city, $city, $playerId);
+                         driven_km = 0, deliveries = 0, active_truck_id = NULL, active_trailer_id = NULL, career = career + 1 WHERE id = ?", $city, $city, $playerId);
             (new Players($this->db))->grantStart($playerId, $startingCash);
             $this->db->commit();
         } catch (\Throwable $e) {
