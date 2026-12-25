@@ -6,7 +6,7 @@ return [
     'client.step2' => 'Create a token below and paste it into the program.',
     'client.step3' => 'On connecting, the program creates an “ETS2 Economy” profile in ETS2 just for the website; your other profiles are not touched. Play with it, set the headquarters in {city} and close the game.',
     'client.step4' => 'In the program, press “Get my web status” and load the “ETS2 Economy” save in the game.',
-    'client.smartscreen' => 'Windows may say it does not recognise the program because it is not signed yet: “More info”, then “Run anyway”.',
+    'client.smartscreen' => 'Windows may say it does not recognise the program because it is not signed yet: “More info”, then “Run anyway”. Keep it in a fixed folder. If Windows does not let it write to Documents, allow it under ransomware protection in Windows Security; the program tells you how.',
     'dlc.auto' => 'Detected by the tracker in your ETS2 installation ({when}). They are updated every time it connects.',
     'dlc.group_vehicle' => 'Vehicle, trailer and cargo DLCs',
     'link.title' => 'Game connection',

@@ -51,7 +51,7 @@ namespace Ets2Economy
             }
             // Si ya hay un perfil con ese nombre que no es nuestro, se usa otro nombre
             string free = BaseName;
-            for (int n = 2; Directory.Exists(Path.Combine(dir, EncodeName(free))); n++) free = BaseName + " " + n;
+            for (int n = 2; Taken(Path.Combine(dir, EncodeName(free))); n++) free = BaseName + " " + n;
             string folder = Path.Combine(dir, EncodeName(free));
             Directory.CreateDirectory(folder);
             File.WriteAllText(Path.Combine(folder, Marker), owner);
@@ -59,6 +59,16 @@ namespace Ets2Economy
             created = true;
             return new GameProfile(folder, free);
         }
+
+        /// <summary>Una carpeta vacía con nuestro nombre es de un intento que se quedó a medias: se aprovecha.</summary>
+        private static bool Taken(string folder) => Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any();
+
+        /// <summary>
+        /// La protección contra ransomware de Windows no deja escribir en Documentos a programas que no conoce. Al bloquear,
+        /// responde "archivo no encontrado" o "acceso denegado" aunque la carpeta exista.
+        /// </summary>
+        public static bool IsWriteBlocked(string root, Exception e) =>
+            (e is FileNotFoundException || e is UnauthorizedAccessException) && Directory.Exists(root);
 
         private static string? Owner(string folder)
         {
