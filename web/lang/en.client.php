@@ -30,5 +30,5 @@ return [
     'link.ev.ferry' => 'Ferry',
     'link.ev.train' => 'Train',
     'link.ev.refuel' => 'Refuel',
-    'link.note' => 'In this version, game events only count for the CPC exam: they do not pay or charge your account yet.',
+    'link.note' => 'Job board jobs are paid when you deliver them in ETS2. The kilometres of all your deliveries count towards your licences.',
 ];

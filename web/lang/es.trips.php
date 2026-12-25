@@ -42,8 +42,6 @@ return [
     'trips.status.delivered' => 'Terminado',
     'trips.status.cancelled' => 'Cancelado',
     'trips.status.abandoned' => 'Sin terminar',
-    'trips.exam_passed' => 'Examen del CAP aprobado',
-    'trips.exam_failed' => 'Examen del CAP suspendido',
     'trips.late' => 'Tarde',
     'trips.n_fine' => '{n} multa',
     'trips.n_fines' => '{n} multas',

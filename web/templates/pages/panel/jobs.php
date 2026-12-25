@@ -37,9 +37,6 @@ $this->meta = ['title' => $this->t('panel.jobs') . ' · ETS2 Economy'];
       <p class="muted"><?= $this->te('jobs.lead') ?></p>
     </header>
 
-    <?php if (!$has_cap): ?>
-    <p class="notice"><?= $this->te('jobs.cap_banner') ?> <a href="<?= $this->url('panel.licenses') ?>"><?= $this->te('mission.cap_go') ?> →</a></p>
-    <?php endif ?>
     <div class="offers">
       <?php foreach ($offers as $o): ?>
       <article class="offer<?= $o['locked'] ? ' offer--locked' : '' ?>">
@@ -49,7 +46,7 @@ $this->meta = ['title' => $this->t('panel.jobs') . ' · ETS2 Economy'];
         </div>
         <div class="offer__cargo">
           <span><?= $this->e($this->name($o, 'cargo_name')) ?></span>
-          <span class="muted small"><?= $this->num($o['mass_kg'] / 1000, 1) ?> t · <span class="tag"><?= $this->e($o['required_license']) ?></span> · <?= $this->te('jobs.issuer_' . $o['issuer_type']) ?></span>
+          <span class="muted small"><?= $this->num($o['mass_kg'] / 1000, 1) ?> t · <span class="tag"><?= $this->e($this->name($o, 'license_name')) ?></span> · <?= $this->te('jobs.issuer_' . $o['issuer_type']) ?></span>
         </div>
         <div class="offer__pay">
           <strong><?= $this->money($o['reward_cents']) ?></strong>
@@ -57,7 +54,7 @@ $this->meta = ['title' => $this->t('panel.jobs') . ' · ETS2 Economy'];
         </div>
         <div class="offer__act">
           <?php if ($o['locked']): ?>
-            <span class="muted small"><?= $this->te('jobs.locked_' . $o['locked'], ['code' => $o['required_license']]) ?></span>
+            <span class="muted small"><?= $this->te('jobs.locked_' . $o['locked'], ['code' => $this->name($o, 'license_name')]) ?></span>
           <?php elseif (!$job): ?>
             <form method="post"><?= $this->csrf() ?><input type="hidden" name="action" value="accept"><input type="hidden" name="job" value="<?= (int) $o['id'] ?>">
               <button class="btn btn--small" type="submit"><?= $this->te('jobs.accept') ?></button></form>

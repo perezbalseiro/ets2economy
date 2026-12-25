@@ -42,8 +42,6 @@ return [
     'trips.status.delivered' => 'Completed',
     'trips.status.cancelled' => 'Cancelled',
     'trips.status.abandoned' => 'Unfinished',
-    'trips.exam_passed' => 'CPC exam passed',
-    'trips.exam_failed' => 'CPC exam failed',
     'trips.late' => 'Late',
     'trips.n_fine' => '{n} fine',
     'trips.n_fines' => '{n} fines',

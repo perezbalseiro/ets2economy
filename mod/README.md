@@ -10,13 +10,13 @@
 | Euro mostrado como `v€` | `def/economy_data.sii` |
 | Textos que remiten a la web y explican las pausas de 15, 30 y 45 minutos | `locale/*/local.override.sii` |
 
-«Trabajo rápido» se queda: por ahí se coge el trabajo aceptado en la web y el examen del CAP.
+«Trabajo rápido» se queda: por ahí se coge el trabajo aceptado en la web y la primera entrega que exige ETS2.
 
 ## Lo que un mod no puede cambiar
 
 - La pantalla de descanso salta horas enteras; ese paso está en el ejecutable del juego. Las pausas cortas se hacen paradas, y las cuenta el tacógrafo.
 - Se puede entrar en un concesionario o en una empresa conduciendo hasta ella. Lo que se haga ahí no llega a la web.
-- Combustible, peajes, reparaciones y multas restan dinero en el juego. Las multas no se ponen a 0 porque el examen del CAP depende de que el juego avise de ellas.
+- Combustible, peajes, reparaciones y multas restan dinero en el juego. Las multas no se ponen a 0 para que el juego siga avisando de ellas: salen en el registro de cada viaje.
 
 ## Compilar y comprobar
 

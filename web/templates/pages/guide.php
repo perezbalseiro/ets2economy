@@ -59,10 +59,11 @@ $toc = ['pillars', 'stages', 'licenses', 'world', 'jobs', 'money', 'time', 'mult
           <table>
             <thead><tr><th><?= $this->te('lic.name') ?></th><th><?= $this->te('lic.requires') ?></th><th class="num"><?= $this->te('lic.min_km') ?></th><th class="num"><?= $this->te('lic.price') ?></th></tr></thead>
             <tbody>
-            <?php foreach ($licenses as $l): ?>
+            <?php $licName = array_column(array_map(fn ($x) => ['c' => $x['code'], 'n' => $this->name($x)], $licenses), 'n', 'c');
+            foreach ($licenses as $l): ?>
               <tr>
                 <td><strong><?= $this->e($this->name($l)) ?></strong><br><span class="muted small"><?= $this->te('lic.desc.' . $l['code']) ?></span></td>
-                <td><?= $l['requires'] ? $this->e($l['requires']) : '—' ?></td>
+                <td><?= $l['requires'] ? $this->e($licName[$l['requires']] ?? $l['requires']) : '—' ?></td>
                 <td class="num"><?= $this->num($l['min_km']) ?> km</td>
                 <td class="num"><?= (float) $l['price_eur'] > 0 ? $this->money((int) round($l['price_eur'] * 100)) : $this->te('lic.free') ?></td>
               </tr>

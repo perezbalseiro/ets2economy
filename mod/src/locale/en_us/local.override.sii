@@ -3,7 +3,7 @@ SiiNunit
 localization_db : .localization
 {
 	key[]: "quick_job_desc"
-	val[]: "Here you will find the job you accepted on the website, or the ones for your CPC exam. The website decides the pay."
+	val[]: "Here you will find the job you accepted on the website. The website decides the pay."
 
 	key[]: "desktop_tut_job"
 	val[]: "Here is the job you accepted on the website."
