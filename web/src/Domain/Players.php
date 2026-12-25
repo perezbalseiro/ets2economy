@@ -26,11 +26,7 @@ final class Players
             throw new GameError('err.name');
         }
         \Ets2Economy\Security\Passwords::check($password, (string) $email, $name, $pwnedCheck);
-        $q = $this->db->prepare('SELECT 1 FROM cities WHERE code = ?');
-        $q->execute([$city]);
-        if (!$q->fetchColumn()) {
-            throw new GameError('err.city_unknown');
-        }
+        $this->checkResidence($city);
 
         $this->db->beginTransaction();
         try {
@@ -50,6 +46,17 @@ final class Players
             throw $e;
         }
         return ['user_id' => $userId, 'player_id' => $playerId, 'residence_city' => $city];
+    }
+
+    /** ETS2 solo deja empezar en una ciudad con garaje. @throws GameError */
+    public function checkResidence(string $city): void
+    {
+        $q = $this->db->prepare('SELECT has_garage FROM cities WHERE code = ?');
+        $q->execute([$city]);
+        $garage = $q->fetchColumn();
+        if (!$garage) {
+            throw new GameError($garage === false ? 'err.city_unknown' : 'err.city_no_garage');
+        }
     }
 
     /** Lo que recibe un jugador al empezar, al registrarse o al reiniciar la cuenta. Va dentro de la transacción de quien llama. */

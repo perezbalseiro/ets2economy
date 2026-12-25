@@ -84,7 +84,7 @@ final class Licenses
             return null;
         }
         // El trayecto real sustituye al de la simulación. Si la web no conoce una ciudad, el jugador se queda donde estaba
-        $city = $this->db->prepare('SELECT code FROM cities WHERE code = ?');
+        $city = $this->db->prepare('SELECT code FROM cities WHERE game_code = ?');
         foreach (['from_city' => 'source.city.id', 'to_city' => 'destination.city.id'] as $column => $key) {
             $city->execute([is_string($delivery[$key] ?? null) ? $delivery[$key] : '']);
             $real[$column] = $city->fetchColumn() ?: $exam['from_city'];

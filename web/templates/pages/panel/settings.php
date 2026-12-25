@@ -74,6 +74,7 @@ $home = $this->old['residence_city'] ?? $p['residence_city'];
           </optgroup>
           <?php endforeach ?>
         </select>
+        <small><?= $this->te('form.residence_help') ?></small>
       </label>
       <label><?= $this->te('settings.password_current') ?>
         <input type="password" name="password" required autocomplete="current-password">

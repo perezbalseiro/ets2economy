@@ -332,7 +332,7 @@ final class App
 
     private function pageRegister(View $v): string
     {
-        return $v->render('register', ['cities' => $this->citySelect()]);
+        return $v->render('register', ['cities' => $this->citySelect(true)]);
     }
 
     private function pageLogin(View $v): string
@@ -580,7 +580,7 @@ final class App
 
     private function pagePanelSettings(View $v): string
     {
-        return $v->render('panel/settings', ['cities' => $this->citySelect()]);
+        return $v->render('panel/settings', ['cities' => $this->citySelect(true)]);
     }
 
     // ------------------------------------------------------------------ POST
@@ -934,12 +934,13 @@ final class App
     }
 
     /** Ciudades agrupadas por país (nombre localizado), para selectores. */
-    private function citySelect(): array
+    /** @param bool $home solo las que valen como residencia: ETS2 no deja empezar donde no hay garaje */
+    private function citySelect(bool $home = false): array
     {
         $en = $this->i18n->lang === 'en';
         $rows = $this->db()->query(
             'SELECT c.code, c.name, c.name_en, c.dlc, c.lat, c.lon, co.name AS country, co.name_en AS country_en
-             FROM cities c JOIN countries co ON co.code = c.country_code'
+             FROM cities c JOIN countries co ON co.code = c.country_code' . ($home ? ' WHERE c.has_garage = 1' : '')
         )->fetchAll();
         $coll = $this->collator();
         usort($rows, static fn ($a, $b) => $coll->compare($en ? $a['country_en'] : $a['country'], $en ? $b['country_en'] : $b['country'])
