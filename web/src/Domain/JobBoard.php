@@ -243,9 +243,9 @@ final class JobBoard
 
     /**
      * Liquida la entrega que confirma la telemetría del cliente. En la alpha también se puede simular desde la web (tiempo de
-     * viaje a velocidad media, sin daños). Devuelve el pago en céntimos. Si ya hay una transacción abierta, trabaja dentro de ella.
+     * viaje a velocidad media, sin daños); solo entonces suma los km del trabajo, porque los reales los apunta la telemetría. Devuelve el pago en céntimos. Si ya hay una transacción abierta, trabaja dentro de ella.
      */
-    public function deliver(array $player, int $durationMin, float $cargoDamage = 0.0): array
+    public function deliver(array $player, int $durationMin, float $cargoDamage = 0.0, bool $addKm = true): array
     {
         $job = $this->active((int) $player['id']) ?? throw new GameError('err.job_none');
         $arrival = (int) $player['game_time_min'] + $durationMin;
@@ -262,7 +262,7 @@ final class JobBoard
             $this->db->prepare(
                 'UPDATE players SET current_city = ?, game_time_min = ?, driven_km = driven_km + ?, deliveries = deliveries + 1,
                  reputation = reputation + ? WHERE id = ?'
-            )->execute([$job['to_city'], $arrival, $job['distance_km'], $late ? -1 : 1, $player['id']]);
+            )->execute([$job['to_city'], $arrival, $addKm ? $job['distance_km'] : 0, $late ? -1 : 1, $player['id']]);
             $this->ledger->post(
                 "Porte #{$job['id']} {$job['from_city']} → {$job['to_city']}",
                 [$this->ledger->account('player', (int) $player['id'], 'cash') => $pay, $this->ledger->account('system', null, 'jobs') => -$pay],

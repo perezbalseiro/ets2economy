@@ -3,8 +3,21 @@
 Un único `ETS2Economy.exe` (.NET Framework 4.8, que ya viene con Windows) con el plugin dentro. La lógica económica está en el servidor.
 
 1. **Cuenta**: el jugador pega un token creado en Configuración > API - Tracker. Se guarda cifrado con su cuenta de Windows (DPAPI). Al conectar envía los DLC instalados (`dlc_*.scs` de la carpeta del juego).
-2. **De la web al juego**: sin el CAP, el programa pide pagar la tasa del examen (`POST /api/v1/cap-exam`) antes de dejar jugar, para que la primera entrega sea el examen; si el saldo no llega, deja jugar sin él. «Jugar» abre ETS2 por Steam con `-homedir %LOCALAPPDATA%\ETS2Economy\game`, donde el programa crea un perfil «ETS2 Economy» con los ajustes gráficos del jugador. En Documentos solo lee: los perfiles normales quedan aparte y la protección contra ransomware de Windows no interviene. Sube `info.sii` y `game.sii` de su partida más reciente y escribe la respuesta como partida nueva. Si el jugador guarda encima de la nuestra, la siguiente va a otra carpeta.
+2. **De la web al juego**: «Jugar» abre ETS2 por Steam con `-homedir %LOCALAPPDATA%\ETS2Economy\game`, donde el programa crea un perfil «ETS2 Economy» con los ajustes gráficos del jugador. En Documentos solo lee: los perfiles normales quedan aparte y la protección contra ransomware de Windows no interviene. Sube `info.sii` y `game.sii` de su partida más reciente y escribe la respuesta como partida nueva. Si el jugador guarda encima de la nuestra, la siguiente va a otra carpeta.
 3. **Del juego a la web**: «Jugar» pone el [plugin](../plugin) en la carpeta del juego y el plugin se aparta solo al cargarse. No puede quedarse ahí: con el acceso controlado a carpetas de Windows activo, el juego no puede guardar en Documentos si lleva dentro una DLL desconocida. El programa envía cada 5 s lo jugado con ese perfil, que el plugin apunta en `%LOCALAPPDATA%\ETS2Economy\telemetry`. Sin conexión, lo pendiente se envía después.
+
+«Jugar» instala además el [mod](../mod) y lo activa en el perfil de la web. Si el perfil no lo tenía, reescribe `profile.sii` y deja el anterior en `profile.ets2economy.sii`.
+
+## Poner el juego al día sin cerrarlo
+
+ETS2 no deja cambiar el dinero ni los trabajos en memoria, así que `GameSync.cs` lo hace con sus guardados. La web da en `sync` una huella de lo que impone a la partida; si no coincide con la de la última que se preparó (`ets2economy.sync`, en el perfil) o acaba de terminar un trabajo:
+
+1. Espera a que no haya trabajo en curso y el camión esté parado.
+2. Toma un guardado posterior a lo último conducido. ETS2 guarda solo tras cada entrega; además, el programa pide un guardado rápido.
+3. Lo pasa por la web, lo escribe como partida de la web y en `save/quicksave`, y pide una carga rápida.
+4. Busca `Loading save.` en `game.log.txt`. Si no aparece en 12 s, pide al jugador que la cargue él en «Cargar partida».
+
+Las pulsaciones las da el plugin, con el dispositivo de entrada del SDK. **Sin probar todavía en el juego real**: si ETS2 atiende a esos botones en el menú que sale tras un trabajo rápido.
 
 ## Tracker y tacógrafo
 
@@ -18,18 +31,19 @@ Sube `<Version>` en `ETS2Economy.csproj` con cada cambio del programa o del plug
 
 ## Límites de esta versión
 
-- Los eventos se guardan y se muestran, pero no liquidan trabajos ni mueven dinero.
-- Las ofertas de la bolsa de trabajo aún no se escriben en la partida.
+- Solo mueven dinero en la web las entregas de trabajos de la bolsa. Las multas, el combustible y los peajes se guardan, pero no se cobran.
+- Los vehículos y garajes comprados en la web no se escriben en la partida, ni se quitan los comprados en el juego.
 - La partida inicial (`src/start_game.sii.txt`) es mínima y se salta la creación de partida del juego (`new_game: false`). Lleva un garaje de una plaza en la sede porque ETS2 no admite que falte («Economy reset - missing HQ garage»): para la web es cedido, no del jugador.
 - Si `career` de `GET /api/v1/me` cambia (cuenta reiniciada), el programa aparta el perfil anterior en `ets2economy_old`, descarta su telemetría pendiente y crea otro. Si no llega, vale 0. Lo envía en `X-Career` para que un viaje de la partida anterior no cuente en la nueva.
 
 ## Compilar y probar (Linux)
 
 ```bash
+python3 mod/build.py
 sudo apt install g++-mingw-w64-x86-64 dotnet-sdk-8.0 mono-runtime libmono-system-web-extensions4.0-cil
 plugin/build.sh
 dotnet build -c Release client/ETS2Economy.csproj -o out/app
 dotnet build -c Release client/test/Test.csproj -o out/test && mono out/test/Test.exe
 ```
 
-Con `ETS2E_TEST_URL`, `ETS2E_TEST_TOKEN`, `ETS2E_TEST_SAVE` (un `game.sii`) y `ETS2E_TEST_TELEMETRY` (un `.jsonl` del plugin) la prueba hace el recorrido completo contra una web local. Para usar el programa con otra web, cambia `Url` en `%LOCALAPPDATA%\ETS2Economy\settings.json`.
+Con `ETS2E_TEST_URL`, `ETS2E_TEST_TOKEN`, `ETS2E_TEST_SAVE` (un `game.sii`) y `ETS2E_TEST_TELEMETRY` (un `.jsonl` del plugin) la prueba hace el recorrido completo contra una web local. Con `ETS2E_TEST_REAL` (un `game.sii` con empresas) y `ETS2E_TEST_JOB` (un script PHP que acepta un trabajo y escribe `carga|origen|destino|importe`) comprueba también un trabajo de la bolsa, de la oferta al cobro. Para usar el programa con otra web, cambia `Url` en `%LOCALAPPDATA%\ETS2Economy\settings.json`.

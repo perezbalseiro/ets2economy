@@ -12,3 +12,6 @@ web/config/config.php
 /client/**/obj/
 /out/
 tools/freight/cargo_types.sql
+/mod/build/
+!/mod/**/*.sii
+!/mod/**/*.sui

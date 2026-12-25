@@ -69,6 +69,8 @@ def main(defs, es, en, saves):
             if cls != 'company':
                 continue
             _, _, company, city = uid.split('.')
+            if city.startswith('x_'):
+                continue  # lugares internos del juego, no ciudades
             cities[city].add(company)
             for k, v in attr.items():
                 offer = by[v][2] if k.startswith('job_offer[') else None

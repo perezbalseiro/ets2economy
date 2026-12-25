@@ -31,7 +31,7 @@ return [
     'manual.play4' => 'Así tu viaje se ve en la web en directo. Si lo cierras, lo pendiente se envía la próxima vez que lo abras.',
     'manual.jobs_t' => 'Hacer los trabajos de la bolsa',
     'manual.jobs1_t' => 'Acepta un trabajo en la web',
-    'manual.jobs1' => 'Está en Bolsa de trabajo. Necesitas el CAP y el carnet que pida la carga.',
+    'manual.jobs1' => 'Está en Bolsa de trabajo. Necesitas el carnet que pida la carga.',
     'manual.jobs2_t' => 'Cógelo en ETS2',
     'manual.jobs2' => 'Pulsa «Jugar» y ve a «Mercado de trabajo › Trabajo rápido»: solo sale ese. Si ya tenías ETS2 abierto y sin ningún trabajo en curso, el programa vuelve a cargar la partida para que aparezca.',
     'manual.jobs3_t' => 'Entrégalo',

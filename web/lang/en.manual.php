@@ -31,7 +31,7 @@ return [
     'manual.play4' => 'That way your trip shows live on the website. If you close it, anything pending is sent the next time you open it.',
     'manual.jobs_t' => 'Doing jobs from the job board',
     'manual.jobs1_t' => 'Accept a job on the website',
-    'manual.jobs1' => 'Go to the Job board. You need the CPC and the licence the cargo requires.',
+    'manual.jobs1' => 'Go to the Job board. You need the licence the cargo requires.',
     'manual.jobs2_t' => 'Take it in ETS2',
     'manual.jobs2' => 'Press “Play” and go to “Job Market › Quick Job”: it is the only one there. If ETS2 was already open with no job in progress, the program reloads the save so that it shows up.',
     'manual.jobs3_t' => 'Deliver it',
