@@ -6,6 +6,8 @@ Un único `ETS2Economy.exe` (.NET Framework 4.8, que ya viene con Windows) con e
 2. **De la web al juego**: sin el CAP, el programa pide pagar la tasa del examen (`POST /api/v1/cap-exam`) antes de dejar jugar, para que la primera entrega sea el examen; si el saldo no llega, deja jugar sin él. «Jugar» abre ETS2 por Steam con `-homedir %LOCALAPPDATA%\ETS2Economy\game`, donde el programa crea un perfil «ETS2 Economy» con los ajustes gráficos del jugador. En Documentos solo lee: los perfiles normales quedan aparte y la protección contra ransomware de Windows no interviene. Sube `info.sii` y `game.sii` de su partida más reciente y escribe la respuesta como partida nueva. Si el jugador guarda encima de la nuestra, la siguiente va a otra carpeta.
 3. **Del juego a la web**: «Jugar» pone el [plugin](../plugin) en la carpeta del juego y el plugin se aparta solo al cargarse. No puede quedarse ahí: con el acceso controlado a carpetas de Windows activo, el juego no puede guardar en Documentos si lleva dentro una DLL desconocida. El programa envía cada 5 s lo jugado con ese perfil, que el plugin apunta en `%LOCALAPPDATA%\ETS2Economy\telemetry`. Sin conexión, lo pendiente se envía después.
 
+«Jugar» instala además el [mod](../mod) y lo activa en el perfil de la web. Si el perfil no lo tenía, reescribe `profile.sii` y deja el anterior en `profile.ets2economy.sii`.
+
 ## Tracker y tacógrafo
 
 `Tracker.cs` lee cuatro veces por segundo la memoria compartida del plugin y reparte los datos entre la ventana para la segunda pantalla (`TrackerForm`) y el tacógrafo sobre el juego (`OverlayForm`), que dibuja `Dashboard.cs`. El overlay es una ventana normal siempre encima que no toma el foco; no se inyecta nada en el juego. En pantalla completa exclusiva no se vería, así que en la copia de `config.cfg` de la web se pone `r_fullscreen_borderless "1"` si estaba en automático.
@@ -26,6 +28,7 @@ Sube `<Version>` en `ETS2Economy.csproj` con cada cambio del programa o del plug
 ## Compilar y probar (Linux)
 
 ```bash
+python3 mod/build.py
 sudo apt install g++-mingw-w64-x86-64 dotnet-sdk-8.0 mono-runtime libmono-system-web-extensions4.0-cil
 plugin/build.sh
 dotnet build -c Release client/ETS2Economy.csproj -o out/app
