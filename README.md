@@ -37,7 +37,7 @@ php -S 127.0.0.1:8080 -t web/public web/public/index.php
 - Rutas traducidas en `web/src/Web/Routes.php` (`/es/ciudades` ↔ `/en/cities`). `/` redirige según `Accept-Language`.
 - Textos en `web/lang/es.php` y `web/lang/en.php`; los tests comprueban que tengan las mismas claves.
 - Zona pública indexable y renderizada en servidor; el panel, el registro y el acceso van con `noindex`.
-- `alpha_simulation` en `config.php` permite simular la entrega de un trabajo mientras no existe el cliente de escritorio.
+- `alpha_simulation` en `config.php` permite simular la entrega de un trabajo sin conducirlo.
 
 ## Tests
 
@@ -57,14 +57,14 @@ php web/bin/sii2txt.php ruta/a/game.sii salida.txt
 | --- | --- | --- |
 | `POST /api/v1/register` | ninguna | Crea cuenta y jugador. JSON: `email`, `password`, `display_name`, `residence_city` |
 | `POST /api/v1/client-tokens` | email + contraseña en JSON (+ `otp` si la cuenta tiene 2FA) | Devuelve un token para el cliente de escritorio. Sin `otp` en una cuenta con 2FA: 401 con `"otp_required": true`. Demasiados fallos: 429 |
-| `GET /api/v1/me` | `Authorization: Bearer <token>` | Estado que la web impone al perfil. `career` sube en 1 cada vez que el jugador reinicia la cuenta. `cap_failed` dice por qué se suspendió el último examen del CAP |
+| `GET /api/v1/me` | `Authorization: Bearer <token>` | Estado que la web impone al perfil. `career` sube en 1 cada vez que el jugador reinicia la cuenta. `cap_failed` dice por qué se suspendió el último examen del CAP. `job` es el trabajo aceptado y `sync`, la huella de lo que la web impone a la partida |
 | `POST /api/v1/cap-exam` | Bearer | Paga la tasa del examen del CAP y devuelve lo mismo que `/me`. Si ya está pagada o el jugador tiene el CAP, no cobra |
 | `POST /api/v1/profile/dlcs` | Bearer | JSON `{"files":["dlc_iberia.scs", ...]}`: sustituye los DLC del jugador por los instalados |
 | `GET /api/v1/client` | — | Versión publicada del programa: `version`, `file` (en `/downloads/`) y `sha256`. El resto de rutas con Bearer exige esa versión o una posterior en `X-Client-Version`; si no, 426 |
 | `POST /api/v1/profile/info` | Bearer | Cuerpo: `info.sii` tal cual. Devuelve en `save_info` la ficha para la partida preparada |
-| `POST /api/v1/profile/save` | Bearer | Cuerpo: `game.sii` tal cual. Devuelve el guardado en texto con el dinero y los carnets de la web. 422 si la sede del perfil no es la residencia del jugador. Si la residencia no tiene garaje en ETS2, pasa a serlo la sede elegida en el juego |
+| `POST /api/v1/profile/save` | Bearer | Cuerpo: `game.sii` tal cual. Devuelve el guardado en texto con el dinero y los carnets de la web. 422 si la sede del perfil no es la residencia del jugador. Si la residencia no tiene garaje en ETS2, pasa a serlo la sede elegida en el juego. Vacía las ofertas de carga y escribe solo el trabajo aceptado en la bolsa (`web/src/Game/JobOffers.php`) |
 | `GET /api/v1/live/es`, `/live/en` | ninguna | Camiones del mapa en directo: posición, recorrido, ruta que queda y carga. Lo piden la portada y el mapa cada 10 s. Un camión sin muestras desde hace 60 s sale apagado, y a las 24 h desaparece |
-| `POST /api/v1/telemetry` | Bearer | Los eventos y las muestras montan el historial de viajes (`web/src/Domain/Trips.php`). `tacho_infringement` lleva `code`, `text_es` y `text_en`; `tacho_summary`, `drive_min`, `work_min`, `rest_min` e `infringements` del trabajo. JSON `{"events":[{"type","game_time","data","uid"?}]}`, hasta 500 por lote. `uid` evita duplicados al reintentar. De las muestras (`sample`) solo se guardan la última y el recorrido del porte en curso. Con un examen del CAP en curso, la siguiente `job_delivered` lo aprueba o lo suspende (multa `crash` o daños del 10 % o más) |
+| `POST /api/v1/telemetry` | Bearer | Los eventos y las muestras montan el historial de viajes (`web/src/Domain/Trips.php`). `tacho_infringement` lleva `code`, `text_es` y `text_en`; `tacho_summary`, `drive_min`, `work_min`, `rest_min` e `infringements` del trabajo. JSON `{"events":[{"type","game_time","data","uid"?}]}`, hasta 500 por lote. `uid` evita duplicados al reintentar. De las muestras (`sample`) solo se guardan la última y el recorrido del porte en curso. Con un examen del CAP en curso, la siguiente `job_delivered` lo aprueba o lo suspende (multa `crash` o daños del 10 % o más). La `job_delivered` que coincide en carga y ciudades con el trabajo aceptado lo liquida con el importe de la web. Responde también `sync` |
 
 `/profile/info`, `/profile/save` y `/telemetry` admiten la cabecera `X-Career` con la carrera de la partida. Si no es la actual, responden 409 con `"code": "career_changed"` y no guardan nada.
 

@@ -3,6 +3,8 @@
 // El juego lo carga desde bin\win_x64\plugins. Solo lee datos del SDK oficial de SCS y los apunta como líneas JSON en
 // %LOCALAPPDATA%\ETS2Economy\telemetry\<fecha>-<pid>.jsonl. No usa la red: el cliente de escritorio las envía a la web.
 // Al ir a fichero no se pierde ninguna entrega aunque el cliente esté cerrado o no haya conexión.
+// También registra un dispositivo de entrada con dos botones, guardado rápido y carga rápida, que pulsa cuando lo pide el cliente:
+// así el juego vuelve a cargar la partida con el dinero y el trabajo de la web sin cerrarse.
 // Para el tracker y el tacógrafo, además, deja el estado actual en memoria compartida diez veces por segundo.
 #ifndef WINVER
 #define WINVER 0x0601
@@ -16,6 +18,7 @@
 #include <ctime>
 #include <string>
 
+#include "scssdk_input.h"
 #include "scssdk_telemetry.h"
 #include "eurotrucks2/scssdk_eut2.h"
 #include "eurotrucks2/scssdk_telemetry_eut2.h"
@@ -50,6 +53,63 @@ scs_log_t gameLog = nullptr;
 void log(const char *msg)
 {
     if (gameLog) gameLog(SCS_LOG_TYPE_message, msg);
+}
+
+// --- Guardado y carga rápidos
+
+/** Botón del dispositivo. El nombre es el del control del juego: el SDK los une sin que el jugador configure nada. */
+struct Button {
+    const char *name, *label;
+    const wchar_t *event;
+    HANDLE request;
+    ULONGLONG asked; // cuándo lo pidió el cliente; 0 si no hay nada pendiente
+    bool down;
+};
+Button buttons[] = {
+    {"quicksave", "Quick save", L"Local\\ETS2EconomySave", nullptr, 0, false},
+    {"quickload", "Quick load", L"Local\\ETS2EconomyLoad", nullptr, 0, false},
+};
+const ULONGLONG REQUEST_MS = 2000;
+bool inputReady = false;
+
+/**
+ * Recoge lo que pida el cliente. Si el juego no atiende a los mandos en ese momento, la petición caduca: una carga rápida que
+ * saltara minutos después haría perder lo conducido. Con un trabajo en marcha no se carga nunca.
+ */
+void readRequests()
+{
+    if (!inputReady) return;
+    for (Button &b : buttons) {
+        if (b.request && WaitForSingleObject(b.request, 0) == WAIT_OBJECT_0) {
+            const bool allowed = &b == &buttons[0] || st.jobKey.empty();
+            b.asked = allowed ? GetTickCount64() : 0;
+            log((std::string("[ETS2 Economy] pedido ") + b.name + (allowed ? "" : ", rechazado: hay un trabajo en marcha")).c_str());
+        }
+    }
+}
+
+/** El juego la llama en cada fotograma hasta que no quedan eventos. Cada botón se pulsa en uno y se suelta en el siguiente. */
+SCSAPI_RESULT onInput(scs_input_event_t *const event, const scs_u32_t flags, const scs_context_t)
+{
+    static bool sent = false; // ya se ha dado el cambio de este fotograma
+    if (sent) { sent = false; return SCS_RESULT_not_found; }
+    if (flags & SCS_INPUT_EVENT_CALLBACK_FLAG_first_after_activation) for (Button &b : buttons) b.down = false;
+    for (scs_u32_t i = 0; i < 2; ++i) {
+        Button &b = buttons[i];
+        if (!b.down) {
+            if (!b.asked) continue;
+            const bool late = GetTickCount64() - b.asked > REQUEST_MS;
+            b.asked = 0;
+            if (late) continue;
+            log((std::string("[ETS2 Economy] pulsado ") + b.name).c_str());
+        }
+        b.down = !b.down;
+        event->input_index = i;
+        event->value_bool.value = b.down ? 1 : 0;
+        sent = true;
+        return SCS_RESULT_ok;
+    }
+    return SCS_RESULT_not_found;
 }
 
 std::string quote(const char *s)
@@ -273,6 +333,7 @@ SCSAPI_VOID onPause(const scs_event_t event, const void *const, const scs_contex
 SCSAPI_VOID onFrameEnd(const scs_event_t, const void *const, const scs_context_t)
 {
     const ULONGLONG now = GetTickCount64();
+    readRequests();
     if (now - lastLive >= LIVE_MS) {
         lastLive = now;
         writeLive();
@@ -426,4 +487,45 @@ SCSAPI_VOID scs_telemetry_shutdown(void)
     if (out) fclose(out);
     out = nullptr;
     gameLog = nullptr;
+}
+
+SCSAPI_RESULT scs_input_init(const scs_u32_t version, const scs_input_init_params_t *const params)
+{
+    if (version != SCS_INPUT_VERSION_1_00) return SCS_RESULT_unsupported;
+    const auto *p = static_cast<const scs_input_init_params_v100_t *>(params);
+    // Solo en las partidas abiertas con «Jugar»
+    if (strcmp(p->common.game_id, SCS_GAME_ID_EUT2) != 0 || webHome().empty()) return SCS_RESULT_unsupported;
+    scs_input_device_input_t inputs[2] = {};
+    for (int i = 0; i < 2; ++i) {
+        inputs[i].name = buttons[i].name;
+        inputs[i].display_name = buttons[i].label;
+        inputs[i].value_type = SCS_VALUE_TYPE_bool;
+    }
+    scs_input_device_t device = {};
+    device.name = "ets2economy";
+    device.display_name = "ETS2 Economy";
+    device.type = SCS_INPUT_DEVICE_TYPE_semantical;
+    device.input_count = 2;
+    device.inputs = inputs;
+    device.input_event_callback = onInput;
+    if (p->register_device(&device) != SCS_RESULT_ok) {
+        if (p->common.log) p->common.log(SCS_LOG_TYPE_message, "[ETS2 Economy] sin guardado ni carga rapidos");
+        return SCS_RESULT_generic_error;
+    }
+    for (Button &b : buttons) {
+        b.asked = 0;
+        b.down = false;
+        b.request = CreateEventW(nullptr, FALSE, FALSE, b.event);
+    }
+    inputReady = true;
+    return SCS_RESULT_ok;
+}
+
+SCSAPI_VOID scs_input_shutdown(void)
+{
+    inputReady = false;
+    for (Button &b : buttons) {
+        if (b.request) CloseHandle(b.request);
+        b.request = nullptr;
+    }
 }

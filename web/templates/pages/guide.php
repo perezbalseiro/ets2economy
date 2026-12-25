@@ -107,7 +107,7 @@ $toc = ['pillars', 'stages', 'licenses', 'world', 'jobs', 'money', 'time', 'mult
             <thead><tr><th><?= $this->te('jobs.cargo') ?></th><th><?= $this->te('jobs.license') ?></th><th class="num"><?= $this->te('guide.rate') ?></th></tr></thead>
             <tbody>
             <?php foreach ($cargos as $c): ?>
-              <tr><td><?= $this->e($this->name($c)) ?></td><td><?= $this->e($c['required_license']) ?></td><td class="num"><?= $this->money($c['rate_cents_km']) ?>/km</td></tr>
+              <tr><td><?= $this->te('guide.cargo_group', ['n' => $c['n'], 'list' => $this->name($c)]) ?></td><td><?= $this->e($c['required_license']) ?></td><td class="num"><?= $this->money($c['rate_min']) ?> - <?= $this->money($c['rate_max']) ?>/km</td></tr>
             <?php endforeach ?>
             </tbody>
           </table>

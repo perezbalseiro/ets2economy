@@ -37,6 +37,7 @@ public static class Tests
             Tacho(Path.Combine(tmp, "tacho"));
             Device();
             Live();
+            Sync(Path.Combine(tmp, "sync"));
             Log(Path.Combine(tmp, "log"));
             Render(Environment.GetEnvironmentVariable("ETS2E_TEST_RENDER") ?? Path.Combine(tmp, "render"));
             if (Environment.OSVersion.Platform == PlatformID.Win32NT) Windows(Environment.GetEnvironmentVariable("ETS2E_TEST_RENDER"));
@@ -603,6 +604,55 @@ public static class Tests
         File.WriteAllText(file, string.Concat(Enumerable.Repeat(E, 450)));
         r.Pump(sent.Add);
         Check(sent.Count == 5, "telemetría: lotes de 200");
+
+        File.WriteAllText(file, E + E.Replace("tollgate", "job_delivered") + E.Replace("tollgate", "job_cancelled"));
+        r.Pump(sent.Add);
+        Check(r.JobsEnded == 2, "telemetría: cuenta los trabajos terminados");
+    }
+
+    /// <summary>Puesta al día con el juego abierto: hace de juego y de web.</summary>
+    private static void Sync(string home)
+    {
+        var profile = GameProfiles.Ensure(home, home + "-no", "7", "X", out _);
+        string log = Path.Combine(home, "Euro Truck Simulator 2", "game.log.txt"), quick = Path.Combine(profile.Folder, "save", "quicksave", "game.sii");
+        File.WriteAllText(log, "00:00:01.000 : Loading save. Type: 5\n");
+        var now = DateTime.UtcNow;
+        var pressed = new List<string>();
+        int prepared = 0;
+        bool jobInSave = false;
+        var sync = new GameSync(home, profile, true, b => { pressed.Add(b); return true; }, save =>
+        {
+            prepared++;
+            return jobInSave ? null : GameProfiles.WriteWebSave(profile, save, Encoding.ASCII.GetBytes("web " + prepared), Encoding.ASCII.GetBytes("info"));
+        }, () => now);
+        var driving = new LiveFrame { Speed = 60, Job = new LiveJob() };
+        var parked = new LiveFrame();
+        bool Step(LiveFrame? f, bool needed, double seconds = 1) { now = now.AddSeconds(seconds); return sync.Step(f, needed); }
+
+        MakeSave(profile.Folder, "autosave", "antes de entregar", now.AddMinutes(-1));
+        Check(!Step(null, true) && sync.State == SyncState.Done && !Step(parked, false, 10) && pressed.Count == 0, "al día: sin juego o sin cambios no hace nada");
+        Check(!Step(driving, true) && sync.State == SyncState.Waiting && !Step(parked, true) && sync.State == SyncState.Waiting && pressed.Count == 0, "al día: espera a que acabe el trabajo");
+        Check(!Step(parked, true, 3) && pressed.SequenceEqual(new[] { "Save" }) && prepared == 0, "al día: un guardado anterior no vale y pide otro");
+        Step(parked, true);
+        Check(pressed.Count == 1, "al día: no repite la petición enseguida");
+        jobInSave = true;
+        MakeSave(profile.Folder, "autosave_job", "con trabajo", now.AddSeconds(-0.5));
+        Check(!Step(parked, true, 0.5) && prepared == 0, "al día: espera a que el guardado esté completo");
+        Check(!Step(parked, true, 3) && !Step(parked, true) && prepared == 1, "al día: descarta el que tiene un trabajo en curso y no lo reenvía");
+        jobInSave = false;
+        MakeSave(profile.Folder, "autosave", "después de entregar", now);
+        Check(Step(parked, true, 3) && File.ReadAllText(quick) == "web 2" && pressed.Last() == "Load" && sync.State == SyncState.Working, "al día: prepara la partida y pide cargarla");
+        File.AppendAllText(log, "00:10:00.000 : Loading save. Type: 2\n");
+        Check(!Step(parked, false) && sync.State == SyncState.Done, "al día: reconoce que el juego la ha cargado");
+        Check(Step(parked, true, 3) && prepared == 3 && pressed.Count(p => p == "Save") == 1, "al día: si no se ha movido, un cambio en la web usa la misma partida");
+        Step(parked, false, 13);
+        Check(sync.State == SyncState.LoadByHand && !Step(parked, false) && sync.State == SyncState.LoadByHand, "al día: si el juego no responde, avisa");
+        File.AppendAllText(log, "00:11:00.000 : Loading save. Type: 1\n");
+        Check(!Step(parked, false) && sync.State == SyncState.Done, "al día: quita el aviso cuando el jugador la carga");
+        Check(!File.Exists(Path.Combine(profile.Folder, "save", "quicksave", "ets2economy.txt")) && Directory.GetDirectories(Path.Combine(profile.Folder, "save")).Length == 4, "al día: un solo hueco de la web");
+        Check(GameProfiles.Applied(profile) == "", "al día: sin huella al principio");
+        GameProfiles.SetApplied(profile, "abc");
+        Check(GameProfiles.Applied(profile) == "abc", "al día: recuerda la huella");
     }
 
     private static void Install(string game)
@@ -649,36 +699,41 @@ public static class Tests
         }
     }
 
-    /// <summary>El examen del CAP se resuelve con la siguiente entrega. El primero lo paga el programa; los demás, ETS2E_TEST_EXAM, una orden que añade el dinero y lo deja en curso.</summary>
-    private static void Exams(WebApi api)
+    /// <summary>
+    /// Un trabajo de la bolsa, de la web al juego y vuelta. ETS2E_TEST_JOB es una orden que acepta uno y escribe su carga y sus ciudades.
+    /// Sin ETS2E_TEST_REAL (un game.sii de verdad, con empresas) no se mira la partida.
+    /// </summary>
+    private static void Board(WebApi api, string tmp)
     {
-        string? pay = Environment.GetEnvironmentVariable("ETS2E_TEST_EXAM");
-        if (string.IsNullOrEmpty(pay)) return;
-        int n = 0;
-        void Send(string type, string data) => api.SendEvents("{\"events\":[{\"uid\":\"examen-" + Guid.NewGuid().ToString("N") + ":" + n++ + "\",\"type\":\"" + type + "\",\"game_time\":700,\"data\":{" + data + "}}]}");
-        void Pay() { using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("php", pay) { UseShellExecute = false }); p!.WaitForExit(); }
-        string Cap() => (string)api.Me()["cap"];
-        object Why(string key) => ((Dictionary<string, object>)api.Me()["cap_failed"])[key];
-        const string Start = "\"cargo.id\":\"apples\"", Crash = "\"fine.offence\":\"crash\",\"fine.amount\":400";
-        string Done(string damage) => "\"cargo.damage\":" + damage + ",\"distance.km\":120.4,\"source.city.id\":\"valencia\",\"destination.city.id\":\"madrid\"";
-
-        Check(Cap() == "none", "examen: sin pagar");
-        Send("job_started", Start); Send("job_delivered", Done("0.0"));
-        Check(Cap() == "none", "examen: una entrega sin pagar no cuenta");
+        string? accept = Environment.GetEnvironmentVariable("ETS2E_TEST_JOB"), real = Environment.GetEnvironmentVariable("ETS2E_TEST_REAL");
+        if (string.IsNullOrEmpty(accept) || string.IsNullOrEmpty(real)) return;
+        api.Me();
+        string before = api.Sync;
+        string[] job;
+        using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("php", accept) { UseShellExecute = false, RedirectStandardOutput = true })!) job = p.StandardOutput.ReadToEnd().Trim().Split('|');
         int Money(Dictionary<string, object> me) => Convert.ToInt32(((Dictionary<string, object>)me["state"])["money"]);
-        var unpaid = api.Me();
-        var paid = api.PayExam();
-        Check((string)paid["cap"] == "exam" && Money(paid) == Money(unpaid) - Convert.ToInt32(unpaid["cap_fee"]), "examen: tasa pagada desde el programa");
-        Check(Money(api.PayExam()) == Money(paid), "examen: repetir el pago no cobra dos veces");
-        Send("job_started", Start); Send("fine", Crash); Send("job_started", Start); Send("job_delivered", Done("0.0"));
-        Check(Cap() == "none" && Why("crashed") is true, "examen: suspende con un accidente, aunque se reabra el juego");
-        Pay();
-        Send("job_started", Start); Send("job_delivered", Done("0.10"));
-        Check(Cap() == "none" && Why("crashed") is false && Convert.ToDouble(Why("damage")) == 0.1, "examen: suspende con la carga dañada y dice cuánto");
-        Pay();
-        Send("fine", Crash); Send("job_started", Start); Send("fine", "\"fine.offence\":\"speeding\""); Send("job_delivered", Done("0.09"));
-        Check(Cap() == "owned" && (string)api.Me()["current_city"] == "madrid", "examen: aprobado, y el jugador queda en el destino");
-        Check(Money(api.PayExam()) == Money(api.Me()) && Cap() == "owned", "examen: con el CAP no se cobra");
+        var me = api.Me();
+        Check(api.Sync != before && me["job"] is Dictionary<string, object> j && j["started"] is false, "bolsa: aceptar un trabajo pide poner el juego al día");
+        string home = Path.Combine(tmp, "bolsa");
+        var profile = GameProfiles.Ensure(home, tmp, "1", "Prueba", out _);
+        string slot = MakeSave(profile.Folder, "autosave", "", DateTime.UtcNow);
+        File.Copy(real, Path.Combine(slot, "game.sii"), true);
+        string saved = File.ReadAllText(Path.Combine(SaveSync.Run(api, profile, slot, true)!, "game.sii"));
+        Check(saved.Contains(" cargo: cargo." + job[0] + "\n") && saved.Split(new[] { " cargo: cargo." }, StringSplitOptions.None).Length == 2, "bolsa: en la partida solo queda el trabajo de la web");
+        Check(GameProfiles.Applied(profile) == api.Sync && GameProfiles.Played(profile), "bolsa: huella apuntada");
+        int n = 0;
+        void Send(string type, string cargo, string data) => api.SendEvents("{\"events\":[{\"uid\":\"bolsa-" + Guid.NewGuid().ToString("N") + ":" + n++ + "\",\"type\":\"" + type + "\",\"game_time\":900,\"data\":{\"cargo.id\":\"" + cargo
+            + "\",\"source.city.id\":\"" + job[1] + "\",\"destination.city.id\":\"" + job[2] + "\"" + data + "}}]}");
+        Send("job_started", job[0], "");
+        Check(((Dictionary<string, object>)api.Me()["job"])["started"] is true && api.Sync == GameProfiles.Applied(profile), "bolsa: cogido en el juego");
+        Send("job_cancelled", job[0], "");
+        Check(((Dictionary<string, object>)api.Me()["job"])["started"] is false, "bolsa: cancelado en el juego, se puede volver a coger");
+        Send("job_delivered", "otra", ",\"cargo.damage\":0.0,\"delivery.time\":100,\"revenue\":9999");
+        Check(Money(api.Me()) == Money(me), "bolsa: otra entrega no cobra");
+        Send("job_delivered", job[0], ",\"cargo.damage\":0.5,\"delivery.time\":100,\"revenue\":9999");
+        var after = api.Me();
+        Check(after["job"] == null && Math.Abs(Money(after) - Money(me) - Convert.ToInt32(job[3]) / 2) <= 1 && api.Sync != GameProfiles.Applied(profile), "bolsa: al entregar cobra lo de la web menos los daños");
+        Check(File.ReadAllText(Path.Combine(SaveSync.Run(api, profile, slot, true)!, "game.sii")).Contains(" money_account: " + Money(after) + "\n"), "bolsa: el juego queda con el dinero de la web");
     }
 
     private static void EndToEnd(string tmp, WebApi api)
@@ -708,7 +763,7 @@ public static class Tests
         new TelemetryReader(tel, "ETS2 Economy").Pump(b => { body = b; api.SendEvents(b); });
         api.SendEvents(body!); // reintento: el servidor no debe duplicarlo
         Check(!File.Exists(Path.Combine(tel, "rechazados.log")) && body != null, "completo: la web acepta la telemetría del plugin");
-        Exams(api);
+        Board(api, tmp);
         int status = 0;
         try { new WebApi(Environment.GetEnvironmentVariable("ETS2E_TEST_URL"), new string('0', 64)).Me(); } catch (ApiException e) { status = e.Status; }
         Check(status == 401, "completo: token desconocido");

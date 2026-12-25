@@ -60,6 +60,12 @@ final class Trips
         $this->db->prepare('UPDATE trips SET exam = ? WHERE id = ?')->execute([$passed ? 'passed' : 'failed', $tripId]);
     }
 
+    /** La entrega ha liquidado un trabajo de la bolsa. */
+    public function markPaid(int $tripId, int $jobId, int $cents): void
+    {
+        $this->db->prepare('UPDATE trips SET job_id = ?, paid_cents = ? WHERE id = ?')->execute([$jobId, $cents, $tripId]);
+    }
+
     /** Actualiza el viaje en curso con una muestra del programa (llega una cada 5 s). */
     public function sample(int $playerId, int $gameTime, array $data): void
     {

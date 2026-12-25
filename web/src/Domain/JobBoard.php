@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Ets2Economy\Domain;
 
+use Ets2Economy\Game\Freight;
+
 /**
  * Bolsa de trabajos del sistema. Cada ciudad mantiene unas cuantas ofertas abiertas que caducan;
  * el jugador solo ve las de la ciudad donde está y dentro de sus DLC.
@@ -16,6 +18,8 @@ final class JobBoard
     public const LATE_PENALTY = 0.20;
     /** Con el carnet C (rígidos) los portes son cortos. */
     public const C_MAX_KM = 600;
+    /** Cuando no se conocen las empresas de la ciudad. */
+    public const ANY_COMPANY = 'system';
     /** Peso de cada carnet al sortear la carga: la mayoría de ofertas son accesibles para quien empieza. */
     private const LICENSE_WEIGHT = ['C' => 6, 'CE' => 4];
 
@@ -60,14 +64,14 @@ final class JobBoard
         if (!$o) {
             return;
         }
-        $cities = $this->db->query('SELECT code, lat, lon FROM cities WHERE lat IS NOT NULL')->fetchAll();
-        $cargos = $this->db->query('SELECT * FROM cargo_types')->fetchAll();
+        $cities = $this->db->query('SELECT code, game_code, lat, lon FROM cities WHERE lat IS NOT NULL')->fetchAll();
+        $cargos = $this->db->query('SELECT * FROM cargo_types WHERE active = 1')->fetchAll(\PDO::FETCH_UNIQUE);
         // destinos entre 80 y 1.600 km, con preferencia por los cercanos (al principio se hacen trabajos cortos)
         $dest = [];
         foreach ($cities as $c) {
             $km = Geo::between($o, $c);
             if ($c['code'] !== $from && $km >= 80 && $km <= 1600) {
-                $dest[] = [$c['code'], $km];
+                $dest[] = [$c['code'], $km, $c['game_code']];
             }
         }
         if (!$dest) {
@@ -82,21 +86,56 @@ final class JobBoard
             'INSERT INTO job_legs (job_id, seq, from_company, from_city, to_company, to_city, distance_km) VALUES (?, 1, ?, ?, ?, ?, ?)'
         );
         $short = array_values(array_filter($dest, static fn ($d) => $d[1] <= self::C_MAX_KM)) ?: [$dest[0]];
+        // Lo que sale de las empresas de la ciudad, por carnet. Si no se conocen, vale cualquier carga y la empresa se elige en la partida.
+        $senders = [];
+        foreach (Freight::companies($o['game_code']) as $company) {
+            foreach (Freight::sends($company) as $code) {
+                $senders[$code][] = $company;
+            }
+        }
+        $byLicense = [];
+        foreach ($cargos as $code => $c) {
+            if (!$senders || isset($senders[$code])) {
+                $byLicense[$c['required_license']][] = $code;
+            }
+        }
+        if (!$byLicense) {
+            return;
+        }
         $bag = [];
-        foreach ($cargos as $c) {
-            $bag = array_merge($bag, array_fill(0, self::LICENSE_WEIGHT[$c['required_license']] ?? 1, $c));
+        foreach (array_keys($byLicense) as $license) {
+            $bag = array_merge($bag, array_fill(0, self::LICENSE_WEIGHT[$license] ?? 1, $license));
         }
         for ($i = 0; $i < $n; $i++) {
-            $cargo = $bag[array_rand($bag)];
-            $pool = $cargo['required_license'] === 'C' ? $short : $dest;
-            // sesgo hacia los destinos cercanos: índice cuadrático
-            [$to, $km] = $pool[(int) floor((mt_rand() / mt_getrandmax()) ** 2 * count($pool))];
-            $mass = random_int((int) $cargo['mass_min_kg'], (int) $cargo['mass_max_kg']);
+            $license = $bag[array_rand($bag)];
+            $code = $byLicense[$license][array_rand($byLicense[$license])];
+            $cargo = $cargos[$code];
+            $sender = isset($senders[$code]) ? $senders[$code][array_rand($senders[$code])] : self::ANY_COMPANY;
+            [$to, $km, $receiver] = $this->destination($license === 'C' ? $short : $dest, $code);
+            $mass = (int) $cargo['mass_max_kg'];
             $reward = (int) round($km * (int) $cargo['rate_cents_km'] * (0.9 + mt_rand(0, 20) / 100) / 100) * 100;
-            $jobIns->execute([$cargo['code'], $mass, $cargo['required_license'], max(5000, $reward), self::allowedMinutes($km)]);
+            $jobIns->execute([$code, $mass, $cargo['required_license'], max(5000, $reward), self::allowedMinutes($km)]);
             $id = (int) $this->db->lastInsertId();
-            $legIns->execute([$id, 'system', $from, 'system', $to, $km]);
+            $legIns->execute([$id, $sender, $from, $receiver, $to, $km]);
         }
+    }
+
+    /**
+     * Destino con sesgo hacia los cercanos (índice cuadrático), a ser posible con una empresa que reciba esa carga.
+     *
+     * @param list<array{0:string, 1:int, 2:string}> $pool por distancia: [ciudad, km, código del juego]
+     * @return array{0:string, 1:int, 2:string} [ciudad, km, empresa]
+     */
+    private function destination(array $pool, string $cargo): array
+    {
+        for ($try = 0; $try < 30; $try++) {
+            [$to, $km, $game] = $pool[min(count($pool) - 1, (int) floor((mt_rand() / mt_getrandmax()) ** 2 * count($pool)))];
+            $takers = array_values(array_filter(Freight::companies($game), static fn (string $c) => in_array($cargo, Freight::receives($c), true)));
+            if ($takers) {
+                return [$to, $km, $takers[array_rand($takers)]];
+            }
+        }
+        return [$to, $km, Freight::companies($game)[0] ?? self::ANY_COMPANY];
     }
 
     /** Plazo: conducción a velocidad media + pausas de 45 min cada 4 h 30 + descanso de 11 h cada 9 h + 25 % de margen. */
@@ -111,7 +150,8 @@ final class JobBoard
     public function active(int $playerId): ?array
     {
         $q = $this->db->prepare(
-            "SELECT j.*, l.from_city, l.to_city, l.distance_km, c.name AS cargo_name, c.name_en AS cargo_name_en,
+            "SELECT j.*, l.from_city, l.to_city, l.from_company, l.to_company, l.distance_km, c.name AS cargo_name, c.name_en AS cargo_name_en,
+                    f.game_code AS from_game, t.game_code AS to_game,
                     f.name AS from_name, f.name_en AS from_name_en, t.name AS to_name, t.name_en AS to_name_en
              FROM jobs j JOIN job_legs l ON l.job_id = j.id AND l.seq = 1 JOIN cargo_types c ON c.code = j.cargo
              JOIN cities f ON f.code = l.from_city JOIN cities t ON t.code = l.to_city
@@ -163,6 +203,32 @@ final class JobBoard
         }
     }
 
+    /**
+     * Trabajo activo si es el que dice el evento de telemetría: misma carga y mismas ciudades. Lo demás que se transporte en el juego
+     * no lo ha dado la web y no cuenta.
+     */
+    public function matching(int $playerId, array $event): ?array
+    {
+        $job = $this->active($playerId);
+        return $job !== null
+            && ($event['cargo.id'] ?? null) === $job['cargo']
+            && ($event['source.city.id'] ?? null) === $job['from_game']
+            && ($event['destination.city.id'] ?? null) === $job['to_game'] ? $job : null;
+    }
+
+    /** El jugador lo ha cogido en ETS2 (in_progress) o lo ha cancelado allí y puede volver a cogerlo (assigned). */
+    public function setStarted(int $jobId, bool $started): void
+    {
+        $this->db->prepare("UPDATE jobs SET status = ? WHERE id = ? AND status IN ('assigned', 'in_progress')")
+            ->execute([$started ? 'in_progress' : 'assigned', $jobId]);
+    }
+
+    /** Apunta las empresas en las que ha quedado escrito en la partida. */
+    public function setCompanies(int $jobId, string $from, string $to): void
+    {
+        $this->db->prepare('UPDATE job_legs SET from_company = ?, to_company = ? WHERE job_id = ? AND seq = 1')->execute([$from, $to, $jobId]);
+    }
+
     /** Renunciar a un trabajo aceptado: vuelve a la bolsa y cuesta reputación. */
     public function abandon(array $player): void
     {
@@ -176,16 +242,19 @@ final class JobBoard
     }
 
     /**
-     * Liquida la entrega. En producción la confirmará la telemetría del cliente; en la alpha se puede simular
-     * desde la web (tiempo de viaje a velocidad media, sin daños). Devuelve el pago en céntimos.
+     * Liquida la entrega que confirma la telemetría del cliente. En la alpha también se puede simular desde la web (tiempo de
+     * viaje a velocidad media, sin daños); solo entonces suma los km del trabajo, porque los reales los apunta la telemetría. Devuelve el pago en céntimos. Si ya hay una transacción abierta, trabaja dentro de ella.
      */
-    public function deliver(array $player, int $durationMin, float $cargoDamage = 0.0): array
+    public function deliver(array $player, int $durationMin, float $cargoDamage = 0.0, bool $addKm = true): array
     {
         $job = $this->active((int) $player['id']) ?? throw new GameError('err.job_none');
         $arrival = (int) $player['game_time_min'] + $durationMin;
         $late = $arrival > (int) $job['deadline_game_time_min'];
         $pay = (int) round((int) $job['reward_cents'] * ($late ? 1 - self::LATE_PENALTY : 1) * (1 - min(1.0, $cargoDamage)));
-        $this->db->beginTransaction();
+        $own = !$this->db->inTransaction();
+        if ($own) {
+            $this->db->beginTransaction();
+        }
         try {
             $this->db->prepare("UPDATE jobs SET status = 'delivered' WHERE id = ?")->execute([$job['id']]);
             $this->db->prepare('UPDATE job_legs SET delivered_game_time_min = ?, cargo_damage = ? WHERE job_id = ? AND seq = 1')
@@ -193,15 +262,19 @@ final class JobBoard
             $this->db->prepare(
                 'UPDATE players SET current_city = ?, game_time_min = ?, driven_km = driven_km + ?, deliveries = deliveries + 1,
                  reputation = reputation + ? WHERE id = ?'
-            )->execute([$job['to_city'], $arrival, $job['distance_km'], $late ? -1 : 1, $player['id']]);
+            )->execute([$job['to_city'], $arrival, $addKm ? $job['distance_km'] : 0, $late ? -1 : 1, $player['id']]);
             $this->ledger->post(
                 "Porte #{$job['id']} {$job['from_city']} → {$job['to_city']}",
                 [$this->ledger->account('player', (int) $player['id'], 'cash') => $pay, $this->ledger->account('system', null, 'jobs') => -$pay],
                 'job', (int) $job['id'], $arrival
             );
-            $this->db->commit();
+            if ($own) {
+                $this->db->commit();
+            }
         } catch (\Throwable $e) {
-            $this->db->rollBack();
+            if ($own) {
+                $this->db->rollBack();
+            }
             throw $e;
         }
         return ['pay_cents' => $pay, 'late' => $late, 'job' => $job];

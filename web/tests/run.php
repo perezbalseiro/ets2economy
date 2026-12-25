@@ -296,6 +296,45 @@ foreach (['Players.php', 'Accounts.php'] as $f) {
     check(!str_contains((string) file_get_contents(__DIR__ . '/../src/Domain/' . $f), 'PASSWORD_DEFAULT'), "contraseña: {$f} usa Passwords::hash");
 }
 
+// Datos de carga de ETS2: coinciden con la migración y con las ciudades de la web
+use Ets2Economy\Game\Freight;
+use Ets2Economy\Game\JobOffers;
+$freight = require __DIR__ . '/../src/Game/data/freight.php';
+preg_match_all("/^ \\('(\\w+)', /m", (string) file_get_contents(__DIR__ . '/../migrations/0023_cargas_del_juego.sql'), $inserted);
+check($inserted[1] === Freight::cargos(), 'cargas: la migración y los datos del juego tienen las mismas');
+$badTrailer = array_filter($freight['cargos'], static fn ($c) => $c[0] < 1 || array_filter($c[1], static fn ($t) => !str_starts_with($t[0], 'scs_') || !str_starts_with($t[1], 'scs.')));
+check($badTrailer === [], 'cargas: solo remolques del juego base');
+$orphans = [];
+foreach ($freight['cities'] as $c => $_) {
+    $sends = array_merge(...array_map(Freight::sends(...), Freight::companies($c)));
+    if (!$sends || array_diff($sends, Freight::cargos())) {
+        $orphans[] = $c;
+    }
+}
+check($orphans === [], 'cargas: todas las ciudades tienen algo que enviar: ' . implode(', ', $orphans));
+check(Freight::companies('no_existe') === [] && Freight::companyName('acc') === 'ACC' && Freight::cargo('no_existe') === null, 'cargas: lo desconocido no falla');
+
+// Ofertas en la partida
+$offer = static fn (string $id, string $cargo, int $time) => "job_offer_data : {$id} {\n target: \"otra.lyon\"\n expiration_time: {$time}\n urgency: 1\n shortest_distance_km: 9\n ferry_time: 1\n ferry_price: 1\n cargo: {$cargo}\n"
+    . " company_truck: \"x\"\n trailer_variant: trailer.x\n trailer_definition: trailer_def.x\n units_count: 3\n fill_ratio: 1\n trailer_place: 0\n}\n";
+$event = static fn (string $id, int $time, string $company, int $n) => "economy_event : {$id} {\n time: {$time}\n unit_link: company.volatile.{$company}\n param: {$n}\n}\n";
+$company = static fn (string $id, string $offers) => "company : company.volatile.{$id} {\n{$offers} discovered: false\n}\n";
+$game = SiiDocument::parse("SiiNunit\n{\neconomy : e {\n event_queue: q\n game_time: 1000\n}\n"
+    . $company('acc.murcia', " job_offer: 2\n job_offer[0]: o0\n job_offer[1]: o1\n") . $company('otra.lyon', " job_offer: 1\n job_offer[0]: o2\n")
+    . $offer('o0', 'cargo.a', 1100) . $offer('o1', 'cargo.b', 1200) . $offer('o2', 'cargo.c', 1300)
+    . $event('v0', 1100, 'acc.murcia', 0) . $event('v1', 1200, 'acc.murcia', 1) . $event('v2', 1300, 'otra.lyon', 0)
+    . "economy_event_queue : q {\n data: 3\n data[0]: v0\n data[1]: v1\n data[2]: v2\n}\n}\n");
+$offers = new JobOffers($game);
+check($offers->known(), 'ofertas: la partida tiene empresas');
+$offers->clear();
+check($game->get('o1', 'cargo') === 'null' && $game->get('o1', 'expiration_time') === '4294967295' && $game->get('o1', 'fill_ratio') === '1', 'ofertas: vaciadas como las deja el juego');
+$job = ['id' => 5, 'cargo' => 'corks', 'from_city' => 'murcia', 'from_company' => 'no_instalada', 'to_city' => 'lyon', 'to_company' => 'otra', 'distance_km' => 404];
+check($offers->put($job) === ['from' => 'acc', 'to' => 'otra'], 'ofertas: si la empresa no está, usa otra de la ciudad');
+check($game->get('o0', 'cargo') === 'cargo.corks' && $game->get('o0', 'target') === '"otra.lyon"' && $game->get('o0', 'units_count') === (string) Freight::cargo('corks')['units'], 'ofertas: trabajo escrito');
+check($game->get('v0', 'time') === $game->get('o0', 'expiration_time') && $game->get('q', 'data') === ['v1', 'v2', 'v0'], 'ofertas: el evento de caducidad cambia de sitio en la cola');
+check($offers->put(['to_city' => 'sin_empresas'] + $job) === null, 'ofertas: sin empresas en el destino no se escribe');
+check(!(new JobOffers(SiiDocument::parse("SiiNunit\n{\n}\n")))->known(), 'ofertas: la partida inicial no tiene empresas');
+
 // Precios de los garajes: todos los países del mapa tienen precio y ninguna ciudad está mal escrita ni repetida
 $sql = (string) file_get_contents(__DIR__ . '/../migrations/0016_precios_garajes.sql');
 $tsv = array_map(static fn (string $l) => explode('|', $l), array_slice(file(__DIR__ . '/../../tools/mapgen/cities.tsv', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES), 1));

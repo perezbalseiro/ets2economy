@@ -200,7 +200,10 @@ final class App
         return $v->render('guide', [
             'licenses' => (new Licenses($this->db(), $this->ledger()))->catalog(),
             'dlcs' => $this->db()->query('SELECT d.*, (SELECT COUNT(*) FROM cities c WHERE c.dlc = d.code) AS cities FROM dlcs d ORDER BY name')->fetchAll(),
-            'cargos' => $this->db()->query('SELECT * FROM cargo_types ORDER BY rate_cents_km')->fetchAll(),
+            'cargos' => $this->db()->query("SELECT required_license, COUNT(*) AS n, MIN(rate_cents_km) AS rate_min, MAX(rate_cents_km) AS rate_max,
+                                             SUBSTRING_INDEX(GROUP_CONCAT(name ORDER BY CRC32(code) SEPARATOR ', '), ', ', 5) AS name,
+                                             SUBSTRING_INDEX(GROUP_CONCAT(name_en ORDER BY CRC32(code) SEPARATOR ', '), ', ', 5) AS name_en
+                                             FROM cargo_types WHERE active = 1 GROUP BY required_license ORDER BY MIN(rate_cents_km)")->fetchAll(),
         ]);
     }
 
