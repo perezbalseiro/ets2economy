@@ -71,7 +71,7 @@ $steps = ['install' => 3, 'play' => 4];
           <table>
             <thead><tr><th><?= $this->te('manual.problem') ?></th><th><?= $this->te('manual.solution') ?></th></tr></thead>
             <tbody>
-            <?php foreach ([1, 2, 3, 4, 5] as $i): ?>
+            <?php foreach ([1, 2, 3, 4, 5, 6, 7] as $i): ?>
               <tr><td><?= $this->te("manual.help{$i}_t") ?></td><td><?= $this->te("manual.help{$i}") ?></td></tr>
             <?php endforeach ?>
             </tbody>

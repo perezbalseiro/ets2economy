@@ -42,6 +42,17 @@ namespace Ets2Economy
             }
         }
 
+        /// <summary>Da por enviado lo pendiente: es de una partida anterior al reinicio de la cuenta.</summary>
+        public static void Discard(string dir)
+        {
+            if (!Directory.Exists(dir)) return;
+            foreach (string file in Directory.GetFiles(dir, "*.jsonl"))
+            {
+                File.WriteAllText(PosFile(file), new FileInfo(file).Length.ToString());
+                DeleteIfFinished(file);
+            }
+        }
+
         /// <returns>true si queda más por leer en el fichero</returns>
         private bool PumpFile(string file, Action<string> send)
         {

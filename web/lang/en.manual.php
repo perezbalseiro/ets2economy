@@ -56,4 +56,8 @@ return [
     'manual.help4' => 'Close the game and open it again with “Play”, not from Steam.',
     'manual.help5_t' => 'You do not have the DLC for your city',
     'manual.help5' => 'ETS2 cannot start in a city you do not have. Install that DLC and connect again.',
+    'manual.help6_t' => 'I have a garage in the game that I did not buy',
+    'manual.help6' => 'ETS2 does not let you play without a garage in your home city. It belongs to someone else, who lends you one slot: it is not yours and does not count as property on the website. Garages you buy or upgrade inside the game do not count either.',
+    'manual.help7_t' => 'I want to start from scratch',
+    'manual.help7' => 'Reset your account on the website, close ETS2 and press “Play”. The program creates a new save and sets the old one aside.',
 ];

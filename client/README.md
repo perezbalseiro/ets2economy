@@ -14,7 +14,8 @@ Sube `<Version>` en `ETS2Economy.csproj` con cada cambio del programa o del plug
 
 - Los eventos se guardan y se muestran, pero no liquidan trabajos ni mueven dinero.
 - Las ofertas de la bolsa de trabajo aún no se escriben en la partida.
-- La partida inicial (`src/start_game.sii.txt`) es mínima y se salta la creación de partida del juego (`new_game: false`).
+- La partida inicial (`src/start_game.sii.txt`) es mínima y se salta la creación de partida del juego (`new_game: false`). Lleva un garaje de una plaza en la sede porque ETS2 no admite que falte («Economy reset - missing HQ garage»): para la web es cedido, no del jugador.
+- Si `career` de `GET /api/v1/me` cambia (cuenta reiniciada), el programa aparta el perfil anterior en `ets2economy_old`, descarta su telemetría pendiente y crea otro. Si no llega, vale 0. Lo envía en `X-Career` para que un viaje de la partida anterior no cuente en la nueva.
 
 ## Compilar y probar (Linux)
 
