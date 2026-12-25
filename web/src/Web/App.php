@@ -514,6 +514,7 @@ final class App
             'licenses' => $lic->catalog($this->player),
             'exam' => $lic->activeExam($pid),
             'exam_history' => array_combine(Licenses::EXAM_LICENSES, array_map(fn ($c) => $lic->examHistory($pid, $c), Licenses::EXAM_LICENSES)),
+            'failure' => $lic->lastFailure($pid),
             'simulate' => !empty($this->cfg['alpha_simulation']),
             'cash' => $this->ledger()->balance($this->ledger()->account('player', (int) $this->player['id'], 'cash')),
         ]);
