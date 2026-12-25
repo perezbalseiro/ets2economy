@@ -12,7 +12,7 @@
     <Compile Include="Tests.cs" />
     <Compile Include="../src/WebApi.cs;../src/GameProfiles.cs;../src/Telemetry.cs;../src/GameInstall.cs;../src/Settings.cs;../src/Texts.cs;../src/StartSave.cs" />
     <EmbeddedResource Include="../../plugin/build/ets2economy.dll" LogicalName="plugin.dll" />
-    <EmbeddedResource Include="../src/start_game.sii" LogicalName="start_game.sii" />
+    <EmbeddedResource Include="../src/start_game.sii.txt" LogicalName="start_game.sii" />
     <Reference Include="System.Security" />
     <Reference Include="System.Web.Extensions" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />

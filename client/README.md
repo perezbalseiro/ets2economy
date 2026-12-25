@@ -10,7 +10,7 @@ Un único `ETS2Economy.exe` (.NET Framework 4.8, que ya viene con Windows) con e
 
 - Los eventos se guardan y se muestran, pero no liquidan trabajos ni mueven dinero.
 - Las ofertas de la bolsa de trabajo aún no se escriben en la partida.
-- La partida inicial (`src/start_game.sii`) es mínima y se salta la creación de partida del juego (`new_game: false`).
+- La partida inicial (`src/start_game.sii.txt`) es mínima y se salta la creación de partida del juego (`new_game: false`).
 
 ## Compilar y probar (Linux)
 
