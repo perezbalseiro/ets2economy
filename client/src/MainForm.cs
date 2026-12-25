@@ -321,6 +321,7 @@ namespace Ets2Economy
             {
                 string source = GameProfiles.LatestSave(profile)!;
                 await Task.Run(() => SaveSync.Run(api, profile, source));
+                GameMod.Install(GameProfiles.Home, profile, _name, GameInstall.Resource("mod.scs"));
                 GameInstall.InstallPlugin(_settings.GameDir);
                 _launched = DateTime.UtcNow;
                 GameInstall.Launch(GameProfiles.Home);

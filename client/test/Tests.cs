@@ -62,6 +62,10 @@ public static class Tests
     private static string Snapshot(string dir) => string.Join("\n", Directory.GetFiles(dir, "*", SearchOption.AllDirectories).OrderBy(f => f, StringComparer.Ordinal)
         .Select(f => f + "|" + File.GetLastWriteTimeUtc(f).Ticks + "|" + Convert.ToBase64String(File.ReadAllBytes(f))));
 
+    // profile.sii inventados con el cifrado del juego (ScsC)
+    private const string ProfileWithout = "U2NzQwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAECAwQFBgcICQoLDA0ODyIAAAAHINeC/ukDh1WZdon7MgedPFh4dl/pZxwwWXF32ZOcmI31JYt/K980RWphpzHARCs=";
+    private const string ProfileWith = "U2NzQwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAECAwQFBgcICQoLDA0ODz4AAAAHINeC/ukDh1WZdon7MgedPFh4dl/pZxwwWXF32ZOcmM38kBjc5cgirS2tP3SnH4mevdCOOM1TKFOwOEnliExw";
+
     private static void Profiles(string root)
     {
         bool threw;
@@ -101,6 +105,24 @@ public static class Tests
         Check(GameInstall.LaunchArguments(@"C:\x") == "-applaunch 227300 -nointro -homedir \"C:\\x\"", "juego: argumentos de Steam");
         Check(GameProfiles.NormalizeRoot(Path.Combine(root, "profiles") + Path.DirectorySeparatorChar) == root, "perfiles: acepta la carpeta profiles");
         Check(GameProfiles.LatestSave(profile) == null, "partida: perfil sin partidas");
+
+        // Mod: el juego reescribe profile.sii cifrado; estos dos imitan los suyos, sin el mod y con él
+        string scs = Path.Combine(home, "Euro Truck Simulator 2", "mod", "ets2economy.scs"), profileSii = Path.Combine(profile.Folder, "profile.sii");
+        Check(sii.Contains(" active_mods: 1\n active_mods[0]: \"ets2economy|ETS2 Economy\"\n"), "mod: activado en los perfiles nuevos");
+        GameMod.Install(home, profile, "Z", new byte[] { 1, 2 });
+        Check(File.ReadAllBytes(scs).Length == 2 && File.ReadAllText(profileSii) == sii, "mod: se copia y no toca un perfil que ya lo tiene");
+        byte[] without = Convert.FromBase64String(ProfileWithout), with = Convert.FromBase64String(ProfileWith);
+        Check(!GameMod.IsActive(without) && GameMod.IsActive(with), "mod: lo reconoce en un perfil cifrado");
+        File.WriteAllBytes(profileSii, with);
+        GameMod.Install(home, profile, "Z", new byte[] { 3 });
+        Check(File.ReadAllBytes(scs).Single() == 3 && File.ReadAllBytes(profileSii).SequenceEqual(with), "mod: se actualiza sin tocar el perfil");
+        File.WriteAllBytes(profileSii, without);
+        GameMod.Install(home, profile, "Z", new byte[] { 3 });
+        Check(GameMod.IsActive(File.ReadAllBytes(profileSii)) && File.ReadAllText(profileSii).Contains(" profile_name: \"ETS2 Economy\"\n")
+            && File.ReadAllBytes(Path.Combine(profile.Folder, "profile.ets2economy.sii")).SequenceEqual(without), "mod: se activa en un perfil anterior y guarda copia");
+        bool refused = false;
+        try { GameProfiles.Rewrite(new GameProfile(mine, "Camión Ñ"), "Z"); } catch (InvalidOperationException) { refused = true; }
+        Check(refused, "mod: se niega a tocar un perfil que no es nuestro");
         string p = profile.Folder;
 
         // Reinicio de la cuenta: el perfil anterior se aparta entero y el nuevo conserva el nombre

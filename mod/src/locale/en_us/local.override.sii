@@ -1,0 +1,42 @@
+SiiNunit
+{
+localization_db : .localization
+{
+	key[]: "quick_job_desc"
+	val[]: "Here you will find the job you accepted on the website, or the ones for your CPC exam. The website decides the pay."
+
+	key[]: "desktop_tut_job"
+	val[]: "Here is the job you accepted on the website."
+
+	key[]: "desktop_tut_company"
+	val[]: "You manage your company on the website. Here you only see the trucks and trailers you have in the game."
+
+	key[]: "job_income"
+	val[]: "Paid by website"
+
+	key[]: "base_reward"
+	val[]: "Paid on the website, not in the game"
+
+	key[]: "parking"
+	val[]: "Breaks of 15, 30 or 45 min: engine off or parking brake on, and the tachograph counts them.<br>To sleep (by the hour), press the following key:"
+
+	key[]: "park_nf"
+	val[]: "You do not need to sleep now.<br>For a 15, 30 or 45 min break, leave the engine off or the parking brake on: the tachograph counts it."
+
+	key[]: "bank_help"
+	val[]: "The website keeps your money. There are no loans in the game."
+
+	key[]: "bank_loan_unlock_requirement"
+	val[]: "The website keeps your money: there are no loans in the game."
+
+	key[]: "buy_garage_conf"
+	val[]: "Garages are managed on the website, not in the game."
+
+	key[]: "not_enough_money"
+	val[]: "Not enough money. Garages, vehicles and staff are managed on the website."
+
+	key[]: "real_estate_desc"
+	val[]: "Garages are managed on the website."
+
+}
+}

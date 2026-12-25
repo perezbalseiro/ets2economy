@@ -123,6 +123,18 @@ namespace Ets2Economy
             if (changed != text) File.WriteAllText(config, changed, new UTF8Encoding(false));
         }
 
+        /// <summary>
+        /// Vuelve a escribir profile.sii con el mod activado. Solo se pierden la foto y el logo elegidos dentro del juego: las partidas,
+        /// los controles y los ajustes están en otros ficheros. Queda una copia del anterior.
+        /// </summary>
+        public static void Rewrite(GameProfile profile, string company)
+        {
+            if (Owner(profile.Folder) == null) throw new InvalidOperationException("Ese perfil no lo creó ETS2 Economy");
+            string file = Path.Combine(profile.Folder, "profile.sii");
+            if (File.Exists(file)) File.Copy(file, Path.Combine(profile.Folder, "profile.ets2economy.sii"), true);
+            WriteProfile(profile.Folder, profile.Name, company);
+        }
+
         private static GameProfile? Find(string dir, string owner)
         {
             if (!Directory.Exists(dir)) return null;
@@ -154,7 +166,7 @@ namespace Ets2Economy
         {
             long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             string text = "SiiNunit\n{\nuser_profile : _nameless.1.0 {\n face: 1\n brand: volvo_fh16_2012\n map_path: \"/map/europe.mbd\"\n logo: logo_4\n"
-                + $" company_name: {Quote(company)}\n male: true\n cached_experience: 0\n cached_distance: 0\n user_data: 0\n active_mods: 0\n version: 6\n"
+                + $" company_name: {Quote(company)}\n male: true\n cached_experience: 0\n cached_distance: 0\n user_data: 0\n active_mods: 1\n active_mods[0]: {Quote(GameMod.Entry)}\n version: 6\n"
                 + $" online_user_name: \"\"\n online_password: \"\"\n profile_name: {Quote(name)}\n creation_time: {now}\n save_time: {now}\n}}\n\n}}\n";
             File.WriteAllText(Path.Combine(folder, "profile.sii"), text, new UTF8Encoding(false));
         }

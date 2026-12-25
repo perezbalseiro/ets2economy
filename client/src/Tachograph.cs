@@ -85,7 +85,7 @@ namespace Ets2Economy
             public int Minute { get; set; } = -1;
             public double Odometer { get; set; }
             public string Truck { get; set; } = "";
-            /// <summary>Infracciones ya enviadas a la web ("código@minuto"). Es null en los ficheros de antes de la 0.10.2.</summary>
+            /// <summary>Infracciones ya enviadas a la web ("código@minuto"). Es null en los ficheros de antes de la 0.13.0.</summary>
             public List<string>? Sent { get; set; }
             /// <summary>Trabajo en curso y minuto en que empezó.</summary>
             public string Job { get; set; } = "";

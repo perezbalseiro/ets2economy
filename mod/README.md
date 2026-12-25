@@ -1,0 +1,34 @@
+# Mod de ETS2
+
+`ets2economy.scs` deja en el juego solo lo que decide la web. Un mod de ETS2 lleva contenido, no programas: ni se conecta a internet ni sabe quién juega. Lo que es de cada jugador (dinero, carnets, trabajo aceptado) va en la partida que prepara el [programa](../client).
+
+| Qué | Cómo |
+| --- | --- |
+| Menús sin banco, concesionarios, inmobiliaria, agencia de empleo, conductores, garajes, correo, viaje rápido, registro de la trayectoria, catálogo ni mercados de cargas | `def/ui_*` |
+| Los trabajos del juego dan 0 v€ y 0 de experiencia. Cancelar o dañar la carga no resta | `def/economy_data.sii` |
+| Garajes y conductores a 99.999.999, para que no se puedan comprar aunque se llegue a su pantalla | `def/economy_data.sii` |
+| Euro mostrado como `v€` | `def/economy_data.sii` |
+| Textos que remiten a la web y explican las pausas de 15, 30 y 45 minutos | `locale/*/local.override.sii` |
+
+«Trabajo rápido» se queda: por ahí se coge el trabajo aceptado en la web y el examen del CAP.
+
+## Lo que un mod no puede cambiar
+
+- La pantalla de descanso salta horas enteras; ese paso está en el ejecutable del juego. Las pausas cortas se hacen paradas, y las cuenta el tacógrafo.
+- Se puede entrar en un concesionario o en una empresa conduciendo hasta ella. Lo que se haga ahí no llega a la web.
+- Combustible, peajes, reparaciones y multas restan dinero en el juego. Las multas no se ponen a 0 porque el examen del CAP depende de que el juego avise de ellas.
+
+## Compilar y comprobar
+
+```bash
+python3 mod/build.py                                  # mod/build/ets2economy.scs y mod/build/workshop/
+python3 mod/check.py <def extraído> <locale extraído>  # con cada versión nueva de ETS2 (ver tools/vehicles/README.md)
+```
+
+Los ficheros de `def/` sustituyen enteros a los del juego. Si `check.py` avisa de que SCS ha añadido campos, hay que rehacerlos sobre los nuevos y cambiar `compatible_versions` en `manifest.sii`.
+
+## Instalación
+
+El programa lleva el `.scs` dentro. Al pulsar «Jugar» lo copia a la carpeta de mods de su `-homedir` y lo activa en el perfil de la web (`client/src/GameMod.cs`). Los perfiles normales no lo ven.
+
+Para el Workshop, `mod/build/workshop/` es la carpeta que pide SCS Workshop Uploader y `mod/art/workshop_640x360.jpg` la imagen. Quien se suscriba sin el programa dejaría de ganar dinero en su perfil; la descripción lo avisa.

@@ -5,7 +5,7 @@
     <TargetFramework>net48</TargetFramework>
     <AssemblyName>ETS2Economy</AssemblyName>
     <RootNamespace>Ets2Economy</RootNamespace>
-    <Version>0.10.2</Version>
+    <Version>0.13.0</Version>
     <Product>ETS2 Economy</Product>
     <LangVersion>10</LangVersion>
     <Nullable>enable</Nullable>
@@ -21,6 +21,7 @@
   <ItemGroup>
     <Compile Include="src/**/*.cs" />
     <EmbeddedResource Include="../plugin/build/ets2economy.dll" LogicalName="plugin.dll" />
+    <EmbeddedResource Include="../mod/build/ets2economy.scs" LogicalName="mod.scs" />
     <EmbeddedResource Include="src/start_game.sii.txt" LogicalName="start_game.sii" />
     <EmbeddedResource Include="icon.ico" LogicalName="icon.ico" />
     <EmbeddedResource Include="../plugin/sdk/sdk_license.txt" LogicalName="sdk_license.txt" />
@@ -32,5 +33,6 @@
   </ItemGroup>
   <Target Name="CheckPlugin" BeforeTargets="BeforeBuild">
     <Error Condition="!Exists('../plugin/build/ets2economy.dll')" Text="Falta el plugin: ejecuta antes plugin/build.sh" />
+    <Error Condition="!Exists('../mod/build/ets2economy.scs')" Text="Falta el mod: ejecuta antes mod/build.py" />
   </Target>
 </Project>
