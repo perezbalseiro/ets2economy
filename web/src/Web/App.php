@@ -197,6 +197,11 @@ final class App
         ]);
     }
 
+    private function pageManual(View $v): string
+    {
+        return $v->render('manual');
+    }
+
     private function pageCities(View $v): string
     {
         $rows = $this->db()->query(
@@ -508,7 +513,6 @@ final class App
             'licenses' => $lic->catalog($this->player),
             'exam' => $lic->activeExam($pid),
             'exam_history' => array_combine(Licenses::EXAM_LICENSES, array_map(fn ($c) => $lic->examHistory($pid, $c), Licenses::EXAM_LICENSES)),
-            'exam_km' => $this->cfg['exam_km'] ?? Licenses::EXAM_KM,
             'simulate' => !empty($this->cfg['alpha_simulation']),
             'cash' => $this->ledger()->balance($this->ledger()->account('player', (int) $this->player['id'], 'cash')),
         ]);
@@ -543,10 +547,10 @@ final class App
         $q->execute([$this->player['user_id']]);
         $new = $_SESSION['new_token'] ?? null;
         unset($_SESSION['new_token']);
-        $exe = __DIR__ . '/../../public/downloads/ETS2Economy.exe';
+        $exe = (new \Ets2Economy\Domain\ClientRelease())->latest();
         return $v->render('panel/client', [
             'tokens' => $q->fetchAll(), 'newToken' => $new,
-            'download' => is_file($exe) ? ['url' => '/downloads/ETS2Economy.exe?v=' . filemtime($exe), 'kb' => (int) ceil(filesize($exe) / 1024)] : null,
+            'download' => $exe ? ['url' => '/downloads/' . $exe['file'], 'version' => $exe['version'], 'kb' => (int) ceil(filesize($exe['path']) / 1024)] : null,
             'home' => $this->city($this->player['residence_city']),
             'link' => (new GameLink($this->db()))->status((int) $this->player['id']),
         ]);

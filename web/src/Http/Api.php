@@ -3,9 +3,11 @@ declare(strict_types=1);
 
 namespace Ets2Economy\Http;
 
+use Ets2Economy\Domain\ClientRelease;
 use Ets2Economy\Domain\Dlcs;
 use Ets2Economy\Domain\GameError;
 use Ets2Economy\Domain\Ledger;
+use Ets2Economy\Domain\Licenses;
 use Ets2Economy\Domain\Players;
 use Ets2Economy\Game\SaveState;
 use Ets2Economy\Security\Auth;
@@ -31,6 +33,7 @@ final class Api
             return match ([$method, $path]) {
                 ['POST', '/api/v1/register'] => [201, $this->register($this->json($body))],
                 ['POST', '/api/v1/client-tokens'] => [201, $this->createClientToken($this->json($body))],
+                ['GET', '/api/v1/client'] => [200, $this->clientRelease()],
                 ['GET', '/api/v1/me'] => [200, $this->me($this->auth($headers))],
                 ['POST', '/api/v1/profile/dlcs'] => [200, $this->syncDlcs($this->auth($headers), $this->json($body))],
                 ['POST', '/api/v1/profile/info'] => [200, $this->syncInfo($this->auth($headers), $this->inflate($headers, $body))],
@@ -99,8 +102,19 @@ final class Api
         return ['token' => $token];
     }
 
+    /** Versión publicada del programa de escritorio, para que se actualice solo. */
+    private function clientRelease(): array
+    {
+        $r = (new ClientRelease())->latest() ?? throw new HttpError(404, 'No hay ninguna versión publicada');
+        return ['version' => $r['version'], 'file' => $r['file'], 'sha256' => hash_file('sha256', $r['path'])];
+    }
+
     private function auth(array $headers): array
     {
+        // Solo la última versión: las antiguas pueden estropear partidas (la 0.1 dejaba el plugin puesto en las normales)
+        if ((new ClientRelease())->outdated($headers['x-client-version'] ?? null)) {
+            throw new HttpError(426, 'Hay una versión nueva del programa. Descárgala de la web, en Configuración > API - Tracker, y borra esta.', ['code' => 'client_outdated']);
+        }
         $h = $headers['authorization'] ?? '';
         if (!preg_match('/^Bearer ([0-9a-f]{64})$/', $h, $m)) {
             throw new HttpError(401, 'Falta el token del cliente');
@@ -149,7 +163,10 @@ final class Api
         $name->execute([$player['user_id']]);
         $city = $this->db->prepare('SELECT name FROM cities WHERE code = ?');
         $city->execute([$player['residence_city']]);
-        return ['player_id' => (int) $player['id'], 'display_name' => $name->fetchColumn(), 'current_city' => $player['current_city'],
+        $id = (int) $player['id'];
+        $cap = in_array(Licenses::REQUIRED_FOR_JOBS, (new Players($this->db))->licenses($id), true) ? 'owned'
+            : ((new Licenses($this->db, $this->ledger))->activeExam($id) ? 'exam' : 'none');
+        return ['player_id' => $id, 'cap' => $cap, 'display_name' => $name->fetchColumn(), 'current_city' => $player['current_city'],
             'residence_name' => $city->fetchColumn(),
             'game_profile_path' => $path->fetchColumn() ?: null, 'state' => $this->serverState($player)];
     }
@@ -161,7 +178,11 @@ final class Api
         if (!is_array($files) || count($files) > 1000) {
             throw new HttpError(422, 'Se espera {"files": ["dlc_....scs"]}');
         }
-        return (new Dlcs($this->db))->sync((int) $player['id'], array_values($files));
+        $count = (new Dlcs($this->db))->sync((int) $player['id'], array_values($files));
+        // Sin el DLC de su ciudad de residencia, el juego no puede tener ahí la sede
+        $city = $this->db->prepare('SELECT dlc FROM cities WHERE code = ?');
+        $city->execute([$player['residence_city']]);
+        return $count + ['residence_ok' => (new Players($this->db))->canUseDlc((int) $player['id'], $city->fetchColumn() ?: null)];
     }
 
     /**
@@ -230,7 +251,7 @@ final class Api
     {
         if ($hq !== $residence && $doc->byId('garage.' . $residence) !== null) {
             throw new HttpError(422, "La sede de este perfil es {$hq}, pero tu residencia en la web es {$residence}. "
-                . 'Borra ese perfil en el juego, vuelve a conectar el programa y elige esa ciudad como sede.', ['code' => 'hq_mismatch']);
+                . 'Borra ese perfil en el juego y vuelve a conectar el programa: creará uno nuevo en esa ciudad.', ['code' => 'hq_mismatch']);
         }
     }
 
@@ -257,14 +278,25 @@ final class Api
              ON DUPLICATE KEY UPDATE client_uid = VALUES(client_uid)'
         );
         $sample = null;
-        $n = 0;
-        foreach ($events as $e) {
-            if ($e['type'] === 'sample') {
-                $sample = $e;
-            } else {
-                $ins->execute([$player['id'], $e['type'], $e['game_time'], json_encode((object) ($e['data'] ?? [])), $e['uid'] ?? null]);
+        // Evento y examen van juntos: si algo falla, el programa reenvía el lote y la entrega sigue contando
+        $this->db->beginTransaction();
+        try {
+            foreach ($events as $e) {
+                if ($e['type'] === 'sample') {
+                    $sample = $e;
+                    continue;
+                }
+                $data = (array) ($e['data'] ?? []);
+                $ins->execute([$player['id'], $e['type'], $e['game_time'], json_encode((object) $data), $e['uid'] ?? null]);
+                if ($e['type'] === 'job_delivered' && $ins->rowCount() === 1) {
+                    $crashed = $this->crashed((int) $player['id'], (int) $this->db->lastInsertId());
+                    (new Licenses($this->db, $this->ledger))->examDelivery((int) $player['id'], $data, $crashed);
+                }
             }
-            $n++;
+            $this->db->commit();
+        } catch (\Throwable $x) {
+            $this->db->rollBack();
+            throw $x;
         }
         if ($sample !== null) {
             $this->db->prepare(
@@ -272,7 +304,24 @@ final class Api
                  ON DUPLICATE KEY UPDATE game_time_min = VALUES(game_time_min), payload = VALUES(payload), updated_at = NOW()'
             )->execute([$player['id'], $sample['game_time'], json_encode((object) ($sample['data'] ?? []))]);
         }
-        return ['accepted' => $n];
+        return ['accepted' => count($events)];
+    }
+
+    /**
+     * ¿Hubo una multa por accidente en el trabajo de esta entrega? Cuenta desde que empezó: al reabrir el juego a mitad,
+     * el plugin vuelve a apuntar job_started, así que vale el primero que haya tras la entrega o cancelación anterior.
+     */
+    private function crashed(int $playerId, int $deliveryId): bool
+    {
+        $id = function (string $sql, array $args): int {
+            $q = $this->db->prepare($sql);
+            $q->execute($args);
+            return (int) $q->fetchColumn();
+        };
+        $previous = $id("SELECT MAX(id) FROM telemetry_events WHERE player_id = ? AND id < ? AND event_type IN ('job_delivered', 'job_cancelled')", [$playerId, $deliveryId]);
+        $start = $id("SELECT MIN(id) FROM telemetry_events WHERE player_id = ? AND id > ? AND event_type = 'job_started'", [$playerId, $previous]);
+        return $id("SELECT COUNT(*) FROM telemetry_events WHERE player_id = ? AND id > ? AND id < ? AND event_type = 'fine'
+            AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.\"fine.offence\"')) = 'crash'", [$playerId, max($previous, $start), $deliveryId]) > 0;
     }
 
     /** Lo llama el despliegue tras subir los ficheros. Desactivado si no hay migrate_token. */

@@ -1,12 +1,13 @@
 <?php
 // Textos del tracker y la conexión con el juego.
 return [
+    'client.version' => 'Versión',
     'client.test_version' => 'Versión de prueba',
     'client.step1' => 'Descarga el programa y ábrelo. No necesita instalación.',
     'client.step2' => 'Crea un token aquí abajo y pégalo en el programa.',
-    'client.step3' => 'Al conectar, el programa crea en ETS2 un perfil «ETS2 Economy» solo para la web; tus otros perfiles no se tocan. Entra con él, pon la sede en {city} y cierra el juego.',
-    'client.step4' => 'En el programa, pulsa «Traer mi estado de la web» y carga en el juego la partida «ETS2 Economy».',
-    'client.smartscreen' => 'Windows puede avisar de que no reconoce el programa porque todavía no está firmado: «Más información» y «Ejecutar de todas formas». Guárdalo en una carpeta fija. Si Windows no le deja escribir en Documentos, permítelo en la protección contra ransomware de Seguridad de Windows; el programa te dice cómo.',
+    'client.step3' => 'Pulsa «Jugar»: ETS2 se abre con un perfil «ETS2 Economy» solo para la web, que empieza en {city}. Entra siempre así.',
+    'client.step4' => 'Para tus partidas normales, abre ETS2 desde Steam como siempre.',
+    'client.smartscreen' => 'Windows puede avisar de que no reconoce el programa porque todavía no está firmado: «Más información» y «Ejecutar de todas formas».',
     'dlc.auto' => 'Detectados por el tracker en tu instalación de ETS2 ({when}). Se actualizan cada vez que se conecta.',
     'dlc.group_vehicle' => 'DLC de vehículos, remolques y carga',
     'link.title' => 'Conexión con el juego',
@@ -29,5 +30,5 @@ return [
     'link.ev.ferry' => 'Ferry',
     'link.ev.train' => 'Tren',
     'link.ev.refuel' => 'Repostaje',
-    'link.note' => 'En esta versión los eventos del juego solo se muestran: todavía no pagan ni cobran en tu cuenta.',
+    'link.note' => 'En esta versión los eventos del juego solo cuentan para el examen del CAP: todavía no pagan ni cobran en tu cuenta.',
 ];

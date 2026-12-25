@@ -21,6 +21,7 @@ final class Routes
         'home'          => ['es' => '',                 'en' => '',                  'sitemap' => true, 'cat' => 'explore'],
         'map'           => ['es' => 'mapa',             'en' => 'map',               'sitemap' => true, 'cat' => 'explore'],
         'guide'         => ['es' => 'guia',             'en' => 'guide',             'sitemap' => true, 'cat' => 'explore'],
+        'manual'        => ['es' => 'manual',           'en' => 'manual',            'sitemap' => true, 'cat' => 'explore'],
         'sitemap'       => ['es' => 'mapa-web',         'en' => 'site-map',          'sitemap' => true, 'cat' => 'explore'],
         'cities'        => ['es' => 'ciudades',         'en' => 'cities',            'sitemap' => true, 'cat' => 'world'],
         'city'          => ['es' => 'ciudades/{slug}',  'en' => 'cities/{slug}', 'cat' => 'world'],

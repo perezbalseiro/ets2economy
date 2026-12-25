@@ -19,16 +19,21 @@ namespace Ets2Economy
         private GameProfile? _profile;
         private readonly Timer _timer = new Timer { Interval = 5000 };
         private readonly TextBox _token = new TextBox { UseSystemPasswordChar = true };
-        private readonly Label _account = Status(), _dlc = Status(), _save = Status(), _plugin = Status(), _live = Status();
-        private readonly Button _connect, _sync, _install, _security;
+        private readonly Label _account = Status(), _dlc = Status(), _save = Status(), _plugin = Status(), _live = Status(), _version = Status();
+        private readonly Button _connect, _play, _install, _download;
         private WebApi? _api;
-        private string _homeCity = "", _name = "";
+        private Dictionary<string, object> _state = new Dictionary<string, object>();
+        private bool _cityMissing;
+        private string _cap = ""; // owned, exam (tasa pagada) o none
+        private string _homeCity = "", _name = "", _userRoot = GameProfiles.UserRoot;
         private int _playerId;
         private bool _pumping;
+        private DateTime _launched = DateTime.MinValue;
 
-        public MainForm()
+        /// <param name="updated">Esta copia acaba de sustituir a una versión anterior.</param>
+        public MainForm(bool updated = false)
         {
-            Text = "ETS2 Economy " + Application.ProductVersion.Split('+')[0];
+            Text = "ETS2 Economy " + Updater.Version;
             Font = new Font("Segoe UI", 9.75f);
             AutoScaleMode = AutoScaleMode.Dpi;
             AutoScaleDimensions = new SizeF(96, 96);
@@ -40,37 +45,74 @@ namespace Ets2Economy
             StartPosition = FormStartPosition.CenterScreen;
 
             _connect = MakeButton(T.L("Conectar", "Connect"), async () => await Connect());
-            _sync = MakeButton(T.L("Traer mi estado de la web", "Get my web status"), async () => await Sync());
-            _install = MakeButton(T.L("Instalar el plugin", "Install the plugin"), async () => await InstallPlugin());
-            _security = MakeButton(T.L("Abrir Seguridad de Windows", "Open Windows Security"), () => Process.Start("windowsdefender:"));
-            _security.Visible = false;
-            var folder = MakeButton(T.L("Carpeta…", "Folder…"), ChooseRoot);
+            _install = MakeButton(T.L("Elegir la carpeta de ETS2…", "Choose the ETS2 folder…"), async () => await ChooseGame());
+            _play = MakeButton(T.L("Jugar", "Play"), async () => await Play());
+            _download = MakeButton(T.L("Descargar la nueva versión", "Download the new version"), () => Process.Start(_settings.Url.TrimEnd('/') + T.L("/es/panel/configuracion/api-tracker", "/en/dashboard/settings/api-tracker"))?.Dispose());
+            _download.Visible = false;
             var stack = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14, 12, 14, 8), AutoScroll = true };
+            stack.Controls.Add(new Label { Text = T.L("Versión ", "Version ") + Updater.Version, AutoSize = true, ForeColor = Accent, Font = new Font("Segoe UI Semibold", 15f), Margin = new Padding(3, 0, 3, 0) });
+            stack.Controls.Add(_version);
+            stack.Controls.Add(_download);
             stack.Controls.Add(Card(T.L("1. Tu cuenta", "1. Your account"),
                 T.L("Crea un token en la web, en Configuración › API - Tracker, y pégalo aquí.", "Create a token on the website, under Settings › API - Tracker, and paste it here."), Row(_token, 380, _connect), _account, _dlc));
-            stack.Controls.Add(Card(T.L("2. De la web al juego", "2. From the website to the game"),
-                T.L("Al conectar se crea un perfil de ETS2 solo para la web. Ahí se prepara la partida con tu dinero y tus carnets. Tus otros perfiles no se tocan.",
-                    "Connecting creates an ETS2 profile just for the website. Your money and licences go into a save there. Your other profiles are not touched."),
-                Row(_sync, folder), _save, _security));
+            stack.Controls.Add(Card(T.L("2. Jugar", "2. Play"),
+                T.L("«Jugar» abre ETS2 con un perfil solo para la web, con tu ciudad, tu dinero y tus carnets. Entra siempre desde aquí. Para tus partidas normales, cierra ETS2 y ábrelo desde Steam como siempre: no hay que deshacer nada.",
+                    "“Play” opens ETS2 with a profile just for the website, with your city, money and licences. Always start from here. For your normal games, close ETS2 and open it from Steam as usual: there is nothing to undo."),
+                _play, _save));
             var licenses = new LinkLabel { Text = T.L("Licencias", "Licences"), AutoSize = true, LinkColor = Muted, Margin = new Padding(6, 0, 0, 0) };
             licenses.LinkClicked += (_, _) => MessageBox.Show(this, Encoding.UTF8.GetString(GameInstall.Resource("sdk_license.txt")), "SCS SDK");
-            stack.Controls.Add(Card(T.L("3. Del juego a la web", "3. From the game to the website"),
-                T.L("El plugin lee el viaje mientras conduces, solo con el perfil de la web. Al abrir el juego, ETS2 avisará de que se usan funciones avanzadas del SDK: acéptalo.",
-                    "The plugin reads your trip while you drive, only with the website profile. When the game starts, ETS2 will warn that advanced SDK features are in use: accept it."),
+            stack.Controls.Add(Card(T.L("3. Tu viaje en la web", "3. Your trip on the website"),
+                T.L("El plugin lee el viaje mientras conduces. Se pone al pulsar «Jugar» y se quita al cargar, así que no está en tus partidas normales. Al abrir el juego, ETS2 avisará de que se usan funciones avanzadas del SDK: acéptalo.",
+                    "The plugin reads your trip while you drive. It is added when you press “Play” and removed once loaded, so it is never in your normal games. When the game starts, ETS2 will warn that advanced SDK features are in use: accept it."),
                 Row(_install), _plugin, _live));
-            stack.Controls.Add(licenses);
+            var manual = new LinkLabel { Text = T.L("Manual de uso", "User manual"), AutoSize = true, LinkColor = Accent, Margin = new Padding(6, 0, 12, 0) };
+            manual.LinkClicked += (_, _) => Process.Start(_settings.Url.TrimEnd('/') + T.L("/es/manual", "/en/manual"))?.Dispose();
+            stack.Controls.Add(Row(manual, licenses));
             Controls.Add(stack);
 
-            _timer.Tick += async (_, _) => await Pump();
+            _timer.Tick += async (_, _) => { RemovePlugin(); await Pump(); };
             Shown += async (_, _) =>
             {
                 RefreshSave();
                 RefreshPlugin();
                 _token.Text = _settings.GetToken();
+                _timer.Start(); // También con una versión antigua, que retira el plugin que quede
+                if (!await CheckVersion(!updated)) return;
                 if (_token.Text != "") await Connect();
-                _timer.Start();
                 await Pump();
             };
+        }
+
+        // --- Versión
+
+        /// <summary>true si se puede seguir. Con una versión antigua se actualiza y se cierra o, si no puede, no deja jugar.</summary>
+        /// <param name="install">false: solo avisar, para no repetir una actualización que no ha servido.</param>
+        private async Task<bool> CheckVersion(bool install)
+        {
+            ClientRelease? latest;
+            var web = new WebApi(_settings.Url, "");
+            try { latest = await Task.Run(() => web.Latest()); }
+            catch (ApiException) { Set(_version, T.L("No se ha podido comprobar si es la última.", "Could not check whether it is the latest."), Muted); return true; }
+            if (latest == null) { Set(_version, "", Muted); return true; }
+            if (!Updater.IsNewer(latest.Version, Updater.Version)) { Set(_version, T.L("Es la última versión.", "This is the latest version."), Good); return true; }
+
+            _connect.Enabled = _play.Enabled = false;
+            string error = "";
+            if (install)
+            {
+                Set(_version, T.L($"Actualizando a la {latest.Version}…", $"Updating to {latest.Version}…"), Accent);
+                try
+                {
+                    await Task.Run(() => Updater.Install(web, latest));
+                    Application.Exit();
+                    return false;
+                }
+                catch (Exception e) { error = " " + Explain(e); }
+            }
+            _download.Visible = true;
+            Set(_version, T.L($"Hay una versión nueva, la {latest.Version}. Con esta no se puede jugar: descarga la nueva y borra esta.",
+                $"There is a new version, {latest.Version}. This one can no longer be used to play: download the new one and delete this one.") + error, Bad);
+            return false;
         }
 
         // --- 1. Cuenta
@@ -87,14 +129,13 @@ namespace Ets2Economy
                 var me = await Task.Run(() => api.Me());
                 var state = (Dictionary<string, object>)me["state"];
                 _api = api;
+                _state = state;
                 _homeCity = Convert.ToString(me["residence_name"]);
                 _name = Convert.ToString(me["display_name"]);
                 _playerId = Convert.ToInt32(me["player_id"]);
+                _cap = Cap(me);
                 _settings.SetToken(token);
-                if (_settings.Root == "" && me["game_profile_path"] is string p && Directory.Exists(GameProfiles.NormalizeRoot(p)))
-                {
-                    _settings.Root = GameProfiles.NormalizeRoot(p);
-                }
+                _userRoot = me["game_profile_path"] is string p && Directory.Exists(GameProfiles.NormalizeRoot(p)) ? GameProfiles.NormalizeRoot(p) : GameProfiles.UserRoot;
                 _settings.Save();
                 Set(_account, T.L($"Conectado como {me["display_name"]}. Saldo {state["money"]:N0} v€, residencia en {_homeCity}.",
                     $"Connected as {me["display_name"]}. Balance v€{state["money"]:N0}, home in {_homeCity}."), Good);
@@ -104,9 +145,9 @@ namespace Ets2Economy
                 _api = null;
                 Set(_account, Explain(e), Bad);
             }
-            _connect.Enabled = true;
-            PrepareProfile();
             await SendDlcs();
+            PrepareProfile();
+            _connect.Enabled = true;
         }
 
         /// <summary>Al conectar, la web recibe los DLC instalados para ofrecer solo zonas y vehículos que el jugador tiene.</summary>
@@ -119,6 +160,7 @@ namespace Ets2Economy
             try
             {
                 var n = await Task.Run(() => api.SendDlcs(GameInstall.DlcFiles(game)));
+                _cityMissing = n.TryGetValue("residence_ok", out var ok) && ok is false;
                 Set(_dlc, T.L($"DLC detectados: {n["maps"]} de mapas y {n["other"]} de vehículos, remolques y carga.", $"DLCs detected: {n["maps"]} map and {n["other"]} vehicle, trailer and cargo."), Good);
             }
             catch (Exception e) { Set(_dlc, T.L("DLC sin detectar. ", "DLCs not detected. ") + Explain(e), Bad); }
@@ -126,123 +168,118 @@ namespace Ets2Economy
 
         // --- 2. De la web al juego
 
-        private string Root => _settings.Root != "" ? _settings.Root : GameProfiles.DefaultRoot;
-
         /// <summary>La primera vez crea el perfil de la web; después lo encuentra por su marca.</summary>
         private void PrepareProfile()
         {
             _profile = null;
             _telemetry = null;
-            _security.Visible = false;
             if (_api != null)
             {
-                try
+                if (GameInstall.IsRunning() && !Directory.Exists(GameProfiles.Home))
                 {
-                    _profile = GameProfiles.Ensure(Root, _playerId, _name, out _);
-                    _telemetry = new TelemetryReader(TelemetryReader.DefaultDir, _profile.Name);
-                }
-                catch (DirectoryNotFoundException)
-                {
-                    _sync.Enabled = false;
-                    Set(_save, T.L("No encuentro la carpeta «Euro Truck Simulator 2» de Documentos. Abre ETS2 una vez o elígela con «Carpeta…».",
-                        "The “Euro Truck Simulator 2” folder in Documents was not found. Open ETS2 once or pick it with “Folder…”."), Bad);
+                    // El perfil de la versión 0.1 se copia de Documentos: no puede estar a medio guardar
+                    _play.Enabled = false;
+                    Set(_save, T.L("Cierra ETS2 y vuelve a pulsar «Conectar».", "Close ETS2 and press “Connect” again."), Bad);
                     return;
                 }
-                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { _sync.Enabled = false; SaveFailed(e); return; }
+                try
+                {
+                    _profile = GameProfiles.Ensure(GameProfiles.Home, _userRoot, _playerId, _name, out _);
+                    _telemetry = new TelemetryReader(TelemetryReader.DefaultDir, _profile.Name);
+                    if (GameProfiles.LatestSave(_profile) == null && !_cityMissing) StartSave.Write(_profile, _state);
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ApiException)
+                {
+                    _profile = null;
+                    _play.Enabled = false;
+                    Set(_save, Explain(e), Bad);
+                    return;
+                }
             }
             RefreshSave();
         }
 
-        private void SaveFailed(Exception e)
-        {
-            bool blocked = GameProfiles.IsWriteBlocked(Root, e);
-            _security.Visible = blocked;
-            Set(_save, !blocked ? Explain(e) : T.L(
-                "Windows no deja que este programa escriba en Documentos. En Protección antivirus y contra amenazas > Administrar la protección contra ransomware > Permitir que una aplicación acceda, añade ETS2Economy.exe y vuelve a pulsar Conectar. No hace falta desactivar el antivirus.",
-                "Windows is not letting this program write to Documents. Under Virus & threat protection > Manage ransomware protection > Allow an app through, add ETS2Economy.exe and press Connect again. There is no need to turn off the antivirus."), Bad);
-        }
-
         private void RefreshSave()
         {
-            _sync.Enabled = _profile != null;
+            _play.Enabled = _profile != null && !_cityMissing;
             if (_profile == null) Set(_save, T.L("Conecta primero tu cuenta.", "Connect your account first."), Muted);
-            else if (GameProfiles.LatestSave(_profile) == null) Set(_save, NoSave(), Accent);
-            else Set(_save, T.L($"Perfil «{_profile.Name}» listo.", $"Profile “{_profile.Name}” ready."), Good);
+            else if (_cityMissing) Set(_save, T.L($"Tu residencia es {_homeCity} y no tienes instalado el DLC de esa ciudad: ETS2 no puede empezar ahí.",
+                $"Your home is {_homeCity} and the DLC for that city is not installed: ETS2 cannot start there."), Bad);
+            else if (_cap == "none") Set(_save, T.L($"Todo listo. Empiezas en {_homeCity}. Antes de jugar, paga el examen del CAP en la autoescuela de la web: así tu primera entrega cuenta como examen.",
+                $"All set. You start in {_homeCity}. Before you play, pay for the CPC exam at the driving school on the website, so that your first delivery counts as the exam."), Accent);
+            else Set(_save, T.L($"Todo listo. Empiezas en {_homeCity}.", $"All set. You start in {_homeCity}.")
+                + (_cap == "exam" ? T.L(" Tu próxima entrega es el examen del CAP.", " Your next delivery is the CPC exam.") : ""), Good);
         }
 
-        // Es el paso siguiente, no un error: nunca en rojo
-        private string NoSave() => T.L(
-            $"Perfil «{_profile!.Name}» creado. Ahora te toca a ti:\n1. Abre ETS2 y entra con ese perfil.\n2. Pon la sede en {_homeCity} y, cuando estés dentro, cierra el juego.\n3. Vuelve aquí y pulsa «{_sync.Text}».",
-            $"Profile “{_profile!.Name}” created. Your turn now:\n1. Open ETS2 and play with that profile.\n2. Set the headquarters in {_homeCity} and, once inside, close the game.\n3. Come back here and press “{_sync.Text}”.");
+        /// <summary>La web no lo envía hasta que se publica esta versión.</summary>
+        private static string Cap(Dictionary<string, object> me) => me.TryGetValue("cap", out var c) ? Convert.ToString(c) : "";
 
-        private void ChooseRoot()
+        private async Task Play()
         {
-            using var d = new FolderBrowserDialog { SelectedPath = Root, Description = T.L("Carpeta «Euro Truck Simulator 2» de Documentos", "“Euro Truck Simulator 2” folder in Documents") };
-            if (d.ShowDialog(this) != DialogResult.OK) return;
-            _settings.Root = GameProfiles.NormalizeRoot(d.SelectedPath);
-            _settings.Save();
-            PrepareProfile();
-        }
-
-        private async Task Sync()
-        {
+            var api = _api;
             var profile = _profile;
-            if (_api == null || profile == null) return;
-            if (GameInstall.IsRunning()) { Set(_save, T.L("Cierra antes ETS2.", "Close ETS2 first."), Bad); return; }
-            string? source = GameProfiles.LatestSave(profile);
-            if (source == null)
-            {
-                Set(_save, NoSave(), Accent);
-                return;
-            }
-            _sync.Enabled = _security.Visible = false;
+            if (api == null || profile == null) return;
+            if (GameInstall.IsRunning()) { Set(_save, T.L("ETS2 ya está abierto. Ciérralo y vuelve a pulsar «Jugar».", "ETS2 is already open. Close it and press “Play” again."), Bad); return; }
+            if (_settings.GameDir == "") { Set(_plugin, NoGame(), Bad); return; }
+            _play.Enabled = _connect.Enabled = false;
+            // El programa puede llevar días abierto
+            if (!await CheckVersion(true)) return;
             Set(_save, T.L("Preparando la partida…", "Preparing the save…"), Muted);
             try
             {
-                var api = _api;
-                string dir = await Task.Run(() => SaveSync.Run(api, profile, source));
-                Set(_save, T.L($"Lista. En ETS2 entra con el perfil «{profile.Name}», pulsa Cargar y elige «ETS2 Economy» (carpeta {Path.GetFileName(dir)}).",
-                    $"Ready. In ETS2 open the “{profile.Name}” profile, press Load and choose “ETS2 Economy” (folder {Path.GetFileName(dir)})."), Good);
+                string source = GameProfiles.LatestSave(profile)!;
+                await Task.Run(() => SaveSync.Run(api, profile, source));
+                _cap = Cap(await Task.Run(() => api.Me())); // La tasa se puede haber pagado después de conectar
+                GameInstall.InstallPlugin(_settings.GameDir);
+                _launched = DateTime.UtcNow;
+                GameInstall.Launch(GameProfiles.Home);
+                Set(_save, T.L($"Abriendo ETS2. Dentro del juego:\n1. Acepta el aviso de funciones avanzadas del SDK.\n2. Arriba a la derecha tiene que poner «{profile.Name}». Si no, elígelo en «Cambiar trayectoria».\n3. Pulsa «Iniciar trayectoria» o, si ya has jugado, «Continuar trayectoria».{ExamNote()}",
+                    $"Opening ETS2. In the game:\n1. Accept the notice about advanced SDK features.\n2. The top right corner must say “{profile.Name}”. If not, choose it in “Change Career”.\n3. Press “Start Career” or, if you have already played, “Continue Career”.{ExamNote()}"), Accent);
             }
-            catch (Exception e) { SaveFailed(e); }
-            _sync.Enabled = true;
+            catch (Exception e)
+            {
+                Set(_save, Explain(e), Bad);
+                _launched = DateTime.MinValue;
+                RemovePlugin();
+            }
+            _play.Enabled = _connect.Enabled = true;
         }
+
+        private string ExamNote() => _cap == "exam" ? T.L("\n4. Tu próxima entrega es el examen del CAP: sin accidentes y con la carga intacta.", "\n4. Your next delivery is the CPC exam: no accidents and the cargo intact.")
+            : _cap == "none" ? T.L("\nNo has pagado el examen del CAP: esta entrega no contará. Puedes pagarlo en la web antes de terminarla.", "\nYou have not paid for the CPC exam: this delivery will not count. You can pay for it on the website before you finish it.") : "";
 
         // --- 3. Del juego a la web
 
         private void RefreshPlugin()
         {
-            try
-            {
-                if (_settings.GameDir == "" || !GameInstall.IsGame(_settings.GameDir)) _settings.GameDir = GameInstall.Find() ?? "";
-                bool? state = _settings.GameDir == "" ? null : GameInstall.PluginState(_settings.GameDir);
-                _install.Text = state == true ? T.L("Quitar el plugin", "Remove the plugin") : state == false ? T.L("Actualizar el plugin", "Update the plugin") : T.L("Instalar el plugin", "Install the plugin");
-                Set(_plugin, _settings.GameDir == "" ? T.L("No encuentro ETS2: al pulsar te pediré su carpeta.", "ETS2 not found: you will be asked for its folder.")
-                    : state == true ? T.L("Plugin instalado.", "Plugin installed.") : T.L("Plugin sin instalar.", "Plugin not installed."), state == true ? Good : Muted);
-            }
-            catch (Exception e) { Set(_plugin, Explain(e), Bad); }
+            if (_settings.GameDir == "" || !GameInstall.IsGame(_settings.GameDir)) _settings.GameDir = GameInstall.Find() ?? "";
+            _install.Visible = _settings.GameDir == "";
+            Set(_plugin, _settings.GameDir == "" ? NoGame() : T.L("ETS2 encontrado.", "ETS2 found."), _settings.GameDir == "" ? Muted : Good);
+            RemovePlugin();
         }
 
-        private async Task InstallPlugin()
+        private static string NoGame() => T.L("No encuentro ETS2: elige su carpeta.", "ETS2 not found: choose its folder.");
+
+        /// <summary>
+        /// El plugin se aparta solo al cargarse. Esto quita el que quede si el juego no llegó a abrirse o es de la versión 0.1:
+        /// con él puesto, la protección contra ransomware de Windows no deja al juego guardar los perfiles normales.
+        /// </summary>
+        private void RemovePlugin()
         {
-            if (GameInstall.IsRunning()) { Set(_plugin, T.L("Cierra antes ETS2.", "Close ETS2 first."), Bad); return; }
-            bool chosen = _settings.GameDir == "";
-            if (chosen)
-            {
-                using var d = new FolderBrowserDialog { Description = T.L("Carpeta donde está instalado Euro Truck Simulator 2", "Folder where Euro Truck Simulator 2 is installed") };
-                if (d.ShowDialog(this) != DialogResult.OK) return;
-                if (!GameInstall.IsGame(d.SelectedPath)) { Set(_plugin, T.L("En esa carpeta no está el juego.", "The game is not in that folder."), Bad); return; }
-                _settings.GameDir = d.SelectedPath;
-            }
-            try
-            {
-                if (GameInstall.PluginState(_settings.GameDir) == true) GameInstall.RemovePlugin(_settings.GameDir);
-                else GameInstall.InstallPlugin(_settings.GameDir);
-                _settings.Save();
-            }
-            catch (Exception e) { Set(_plugin, Explain(e), Bad); return; }
+            if (_settings.GameDir == "" || DateTime.UtcNow - _launched < TimeSpan.FromMinutes(3) || GameInstall.IsRunning()) return;
+            try { GameInstall.RemovePlugin(_settings.GameDir); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Set(_plugin, Explain(e), Bad); }
+        }
+
+        private async Task ChooseGame()
+        {
+            using var d = new FolderBrowserDialog { Description = T.L("Carpeta donde está instalado Euro Truck Simulator 2", "Folder where Euro Truck Simulator 2 is installed") };
+            if (d.ShowDialog(this) != DialogResult.OK) return;
+            if (!GameInstall.IsGame(d.SelectedPath)) { Set(_plugin, T.L("En esa carpeta no está el juego.", "The game is not in that folder."), Bad); return; }
+            _settings.GameDir = d.SelectedPath;
+            _settings.Save();
             RefreshPlugin();
-            if (chosen) await SendDlcs();
+            await SendDlcs();
         }
 
         private async Task Pump()
@@ -254,7 +291,9 @@ namespace Ets2Economy
             try
             {
                 await Task.Run(() => reader.Pump(api.SendEvents));
-                if (reader.OtherProfile) Set(_live, T.L("Estás jugando con otro perfil: ese viaje no se envía.", "You are playing another profile: that trip is not sent."), Muted);
+                if (GameInstall.IsRunning() && !GameInstall.IsWebGame(GameProfiles.Home)) Set(_live, T.L("ETS2 está abierto con tus partidas normales: no se envía nada a la web. Para jugar con la web, ciérralo y pulsa «Jugar».",
+                    "ETS2 is open with your normal games: nothing is sent to the website. To play with the website, close it and press “Play”."), Accent);
+                else if (reader.OtherProfile) Set(_live, T.L("Estás jugando sin el perfil de la web: ese viaje no se envía. Abre ETS2 con «Jugar».", "You are playing without the website profile: that trip is not sent. Open ETS2 with “Play”."), Muted);
                 else if (reader.LastSample == null) Set(_live, T.L("Esperando al juego.", "Waiting for the game."), Muted);
                 else Set(_live, Live(reader), Good);
             }

@@ -8,7 +8,7 @@
 #define _WIN32_WINNT 0x0601
 #endif
 #include <windows.h>
-#include <shlobj.h>
+#include <shellapi.h>
 #include <share.h>
 #include <cstdio>
 #include <cmath>
@@ -104,12 +104,13 @@ std::string text(const scs_named_value_t *a, const char *name)
     return v && v->value.type == SCS_VALUE_TYPE_string && v->value.value_string.value ? v->value.value_string.value : "";
 }
 
-std::wstring gameLogPath;
+std::wstring gameLogPath; // vacía si no se juega con la carpeta de la web
 long long gameLogPos = 0;
 std::string gameLogRest, profile;
 
 /**
  * El SDK no dice con qué perfil se juega, pero el juego lo apunta en game.log.txt: "New profile selected: 'Nombre'".
+ * Solo se lee el de la carpeta de la web; con cualquier otra el perfil queda vacío y el cliente no envía nada.
  * Lee lo añadido desde la última vez. Con el perfil en cada línea, el cliente envía solo los viajes del perfil de la web.
  */
 void readProfile()
@@ -234,6 +235,30 @@ SCSAPI_VOID storePlacement(const scs_string_t, const scs_u32_t, const scs_value_
     }
 }
 
+/** Carpeta que el cliente pasó al juego en -homedir, reconocible por su marca; vacía si el jugador abrió el juego por su cuenta. */
+std::wstring webHome()
+{
+    std::wstring home;
+    int n = 0;
+    LPWSTR *args = CommandLineToArgvW(GetCommandLineW(), &n);
+    for (int i = 1; args && i + 1 < n; ++i) if (_wcsicmp(args[i], L"-homedir") == 0) home = args[i + 1];
+    if (args) LocalFree(args);
+    return !home.empty() && GetFileAttributesW((home + L"\\ets2economy.txt").c_str()) != INVALID_FILE_ATTRIBUTES ? home : L"";
+}
+
+/**
+ * Aparta la DLL de la carpeta plugins en cuanto está cargada. Con el acceso controlado a carpetas de Windows activo, un juego que
+ * lleve dentro una DLL desconocida no puede guardar en Documentos, así que no debe quedar ahí para las partidas normales.
+ */
+void moveAside()
+{
+    HMODULE self = nullptr;
+    wchar_t path[MAX_PATH];
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&moveAside), &self)) return;
+    const DWORD n = GetModuleFileNameW(self, path, MAX_PATH);
+    if (n > 0 && n < MAX_PATH) MoveFileExW(path, (std::wstring(path) + L".off").c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+
 bool openOutput()
 {
     wchar_t base[MAX_PATH];
@@ -255,11 +280,12 @@ SCSAPI_RESULT scs_telemetry_init(const scs_u32_t version, const scs_telemetry_in
     if (version != SCS_TELEMETRY_VERSION_1_01) return SCS_RESULT_unsupported;
     const auto *p = static_cast<const scs_telemetry_init_params_v101_t *>(params);
     if (strcmp(p->common.game_id, SCS_GAME_ID_EUT2) != 0) return SCS_RESULT_unsupported;
+    moveAside();
     gameLog = p->common.log;
     st = State();
     lastSample = 0;
-    wchar_t docs[MAX_PATH];
-    gameLogPath = SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, docs) == S_OK ? std::wstring(docs) + L"\\Euro Truck Simulator 2\\game.log.txt" : L"";
+    const std::wstring home = webHome();
+    gameLogPath = home.empty() ? L"" : home + L"\\Euro Truck Simulator 2\\game.log.txt";
     gameLogPos = 0;
     gameLogRest.clear();
     profile.clear();

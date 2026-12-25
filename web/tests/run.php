@@ -256,6 +256,20 @@ check(Auth::browser('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.3
 check(!str_contains(Headers::CSP, "script-src 'self' 'unsafe-inline'") && str_contains(Headers::CSP, "frame-ancestors 'none'"), 'cabeceras: CSP sin scripts en línea ni marcos');
 use Ets2Economy\Domain\Dlcs;
 check(Dlcs::codeOf('dlc_iberia.scs') === 'eut2_iberia' && Dlcs::codeOf('dlc_balkan_e.scs') === 'eut2_balkane' && Dlcs::codeOf('dlc_polar.scs') === 'eut2_nordic', 'dlc: fichero a código');
+$rel = sys_get_temp_dir() . '/ets2e-rel-' . bin2hex(random_bytes(4));
+mkdir($rel);
+$release = new \Ets2Economy\Domain\ClientRelease($rel);
+check($release->latest() === null && !$release->outdated(null), 'programa: sin versión publicada no se exige ninguna');
+$exes = ['ETS2Economy.exe', 'ETS2Economy-0.9.0.exe', 'ETS2Economy-0.10.0.exe', 'ETS2Economy-x.exe'];
+foreach ($exes as $f) {
+    touch("{$rel}/{$f}");
+}
+check($release->latest()['file'] === 'ETS2Economy-0.10.0.exe', 'programa: la versión más alta');
+check($release->outdated(null) && $release->outdated('0.9.0') && $release->outdated('x') && !$release->outdated('0.10.0') && !$release->outdated('0.11.0'), 'programa: rechaza las antiguas');
+foreach ($exes as $f) {
+    unlink("{$rel}/{$f}");
+}
+rmdir($rel);
 check(Dlcs::codeOf('base.scs') === null && Dlcs::codeOf('../dlc_x.scs') === null, 'dlc: ignora otros ficheros');
 $inline = [];
 foreach ($files as $f) {

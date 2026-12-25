@@ -1,12 +1,13 @@
 <?php
 // Tracker and game connection strings.
 return [
+    'client.version' => 'Version',
     'client.test_version' => 'Test version',
     'client.step1' => 'Download the program and open it. No installation needed.',
     'client.step2' => 'Create a token below and paste it into the program.',
-    'client.step3' => 'On connecting, the program creates an “ETS2 Economy” profile in ETS2 just for the website; your other profiles are not touched. Play with it, set the headquarters in {city} and close the game.',
-    'client.step4' => 'In the program, press “Get my web status” and load the “ETS2 Economy” save in the game.',
-    'client.smartscreen' => 'Windows may say it does not recognise the program because it is not signed yet: “More info”, then “Run anyway”. Keep it in a fixed folder. If Windows does not let it write to Documents, allow it under ransomware protection in Windows Security; the program tells you how.',
+    'client.step3' => 'Press “Play”: ETS2 opens with an “ETS2 Economy” profile just for the website, starting in {city}. Always start this way.',
+    'client.step4' => 'For your normal games, open ETS2 from Steam as usual.',
+    'client.smartscreen' => 'Windows may say it does not recognise the program because it is not signed yet: “More info”, then “Run anyway”.',
     'dlc.auto' => 'Detected by the tracker in your ETS2 installation ({when}). They are updated every time it connects.',
     'dlc.group_vehicle' => 'Vehicle, trailer and cargo DLCs',
     'link.title' => 'Game connection',
@@ -29,5 +30,5 @@ return [
     'link.ev.ferry' => 'Ferry',
     'link.ev.train' => 'Train',
     'link.ev.refuel' => 'Refuel',
-    'link.note' => 'In this version game events are only shown: they do not pay or charge your account yet.',
+    'link.note' => 'In this version, game events only count for the CPC exam: they do not pay or charge your account yet.',
 ];

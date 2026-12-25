@@ -1,6 +1,5 @@
-// Hace de juego: carga el plugin, registra sus funciones y simula un porte corto. Uso: host.exe <plugin.dll>
+// Hace de juego: carga el plugin, registra sus funciones y simula un porte corto. Uso: host.exe <plugin.dll> -homedir <carpeta nueva>
 #include <windows.h>
-#include <shlobj.h>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -26,14 +25,13 @@ static void config(const char *id, const scs_named_value_t *a) { scs_telemetry_c
 static void gameplay(const char *id, const scs_named_value_t *a) { scs_telemetry_gameplay_event_t e{id, a}; events[SCS_TELEMETRY_EVENT_gameplay](SCS_TELEMETRY_EVENT_gameplay, &e, nullptr); }
 static void frame() { events[SCS_TELEMETRY_EVENT_frame_end](SCS_TELEMETRY_EVENT_frame_end, nullptr, nullptr); }
 
-// Registro del juego de mentira. Si la carpeta del juego ya existe no se toca: podría ser un PC con ETS2.
+// Registro del juego de mentira, en la carpeta que el cliente pasaría en -homedir
 static std::wstring logFile;
-static bool fakeLog()
+static bool fakeLog(const char *home)
 {
-    wchar_t docs[MAX_PATH];
-    if (SHGetFolderPathW(nullptr, CSIDL_PERSONAL | CSIDL_FLAG_CREATE, nullptr, 0, docs) != S_OK) return false;
-    const std::wstring dir = std::wstring(docs) + L"\\Euro Truck Simulator 2";
-    if (!CreateDirectoryW(dir.c_str(), nullptr)) return false;
+    const std::wstring base(home, home + strlen(home)), dir = base + L"\\Euro Truck Simulator 2";
+    if (!CreateDirectoryW(base.c_str(), nullptr) || !CreateDirectoryW(dir.c_str(), nullptr)) return false;
+    fclose(_wfopen((base + L"\\ets2economy.txt").c_str(), L"wb"));
     logFile = dir + L"\\game.log.txt";
     return true;
 }
@@ -47,7 +45,7 @@ int main(int argc, char **argv)
     auto shutdown = reinterpret_cast<void (__stdcall *)()>(reinterpret_cast<void *>(GetProcAddress(dll, "scs_telemetry_shutdown")));
     if (!init || !shutdown) { printf("faltan funciones exportadas\n"); return 1; }
 
-    if (!fakeLog()) { printf("ya existe la carpeta Euro Truck Simulator 2 en Documentos\n"); return 1; }
+    if (argc < 4 || !fakeLog(argv[3])) { printf("falta -homedir con una carpeta que no exista\n"); return 1; }
     writeLog("00:00:10.424 : Set profile finished: 'Mi perfil'\n00:00:10.459 : New profile selected: 'Mi perfil'\n");
 
     scs_telemetry_init_params_v101_t p{};
@@ -79,10 +77,9 @@ int main(int argc, char **argv)
     config("job", none);
     scs_named_value_t done[] = {num("revenue", 1150), flt("cargo.damage", 0.02f), flt("distance.km", 357), end};
     gameplay("job.delivered", done);
+    if (GetFileAttributesA(argv[1]) != INVALID_FILE_ATTRIBUTES) { printf("la DLL sigue en plugins\n"); return 1; }
     shutdown();
     FreeLibrary(dll);
-    DeleteFileW(logFile.c_str());
-    RemoveDirectoryW(logFile.substr(0, logFile.rfind(L'\\')).c_str());
     printf("ok\n");
     return 0;
 }

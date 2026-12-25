@@ -31,6 +31,19 @@ namespace Ets2Economy
             _token = token.Trim();
         }
 
+        /// <summary>Versión publicada en la web, o null si la web no la da (todavía no hay ninguna publicada).</summary>
+        public ClientRelease? Latest()
+        {
+            try
+            {
+                var r = Json(Send("GET", "/api/v1/client", null, null));
+                return new ClientRelease((string)r["version"], (string)r["file"], (string)r["sha256"]);
+            }
+            catch (ApiException e) when (e.Status == 404) { return null; }
+        }
+
+        public byte[] Download(string file) => Send("GET", "/downloads/" + file, null, null);
+
         public Dictionary<string, object> Me() => Json(Send("GET", "/api/v1/me", null, null));
 
         /// <summary>Envía los DLC instalados. Devuelve cuántos reconoce la web: maps y other.</summary>
@@ -60,7 +73,8 @@ namespace Ets2Economy
             req.Timeout = req.ReadWriteTimeout = 60000;
             req.AllowAutoRedirect = false;
             req.AutomaticDecompression = DecompressionMethods.GZip;
-            req.Headers["Authorization"] = "Bearer " + _token;
+            req.Headers["X-Client-Version"] = Updater.Version;
+            if (_token != "") req.Headers["Authorization"] = "Bearer " + _token;
             try
             {
                 if (body != null)

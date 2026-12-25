@@ -5,9 +5,10 @@ namespace Ets2Economy\Domain;
 
 /**
  * Carnets y certificados: se compran pagando el curso si se cumple el requisito previo y los km mínimos.
- * Los de EXAM_LICENSES (el CAP) además piden un examen práctico: se paga la tasa y se hace un trayecto con un
- * camión de la autoescuela y remolque hasta una ciudad al azar. Si hay un accidente, el examen se suspende y
- * hay que volver a pagar la tasa para repetirlo.
+ * Los de EXAM_LICENSES (el CAP) además piden un examen práctico: se paga la tasa y la siguiente entrega que se haga
+ * en ETS2 es el examen. La primera de cada perfil la impone el juego, con un camión de empresa. Si hay un accidente,
+ * el examen se suspende y hay que volver a pagar la tasa para repetirlo con otra entrega. La ciudad al azar que se
+ * guarda al pagar solo la usa la simulación de la web.
  */
 final class Licenses
 {
@@ -16,6 +17,9 @@ final class Licenses
     public const REQUIRED_FOR_JOBS = 'CAP';
     /** Distancia del trayecto del examen, provisional hasta que Jorge la concrete (config: exam_km => [min, max]). */
     public const EXAM_KM = [80, 250];
+
+    /** Daño de la carga (0 a 1) a partir del cual cuenta como accidente: un roce al aparcar no suspende. */
+    public const EXAM_MAX_DAMAGE = 0.05;
 
     private array $examKm;
 
@@ -56,18 +60,51 @@ final class Licenses
             $q = $this->db->prepare("SELECT * FROM license_exams WHERE player_id = ? AND status = 'in_progress' FOR UPDATE");
             $q->execute([$player['id']]);
             $exam = $q->fetch() ?: throw new GameError('err.exam_none');
-            $this->db->prepare("UPDATE license_exams SET status = ?, finished_at = NOW() WHERE id = ?")
-                ->execute([$passed ? 'passed' : 'failed', $exam['id']]);
-            if ($passed) {
-                $this->db->prepare('INSERT IGNORE INTO player_licenses (player_id, license_code) VALUES (?, ?)')->execute([$player['id'], $exam['license_code']]);
-                $this->db->prepare('UPDATE players SET current_city = ?, driven_km = driven_km + ? WHERE id = ?')
-                    ->execute([$exam['to_city'], $exam['distance_km'], $player['id']]);
-            }
+            $this->closeExam((int) $player['id'], $exam, $passed);
             $this->db->commit();
             return $exam;
         } catch (\Throwable $e) {
             $this->db->rollBack();
             throw $e;
+        }
+    }
+
+    /**
+     * Resuelve el examen en curso con una entrega del juego. Se llama dentro de la transacción que guarda el evento.
+     *
+     * @param array $delivery datos del evento job_delivered
+     * @param bool $crashed multa por accidente durante ese trabajo
+     * @return ?bool aprobado o no; null si no había examen
+     */
+    public function examDelivery(int $playerId, array $delivery, bool $crashed): ?bool
+    {
+        $q = $this->db->prepare("SELECT * FROM license_exams WHERE player_id = ? AND status = 'in_progress' FOR UPDATE");
+        $q->execute([$playerId]);
+        if (!$exam = $q->fetch()) {
+            return null;
+        }
+        // El trayecto real sustituye al de la simulación. Si la web no conoce una ciudad, el jugador se queda donde estaba
+        $city = $this->db->prepare('SELECT code FROM cities WHERE code = ?');
+        foreach (['from_city' => 'source.city.id', 'to_city' => 'destination.city.id'] as $column => $key) {
+            $city->execute([is_string($delivery[$key] ?? null) ? $delivery[$key] : '']);
+            $real[$column] = $city->fetchColumn() ?: $exam['from_city'];
+        }
+        $km = is_numeric($delivery['distance.km'] ?? null) ? (int) round(min(10000, max(0, (float) $delivery['distance.km']))) : 0;
+        $this->db->prepare('UPDATE license_exams SET from_city = ?, to_city = ?, distance_km = ? WHERE id = ?')
+            ->execute([$real['from_city'], $real['to_city'], $km, $exam['id']]);
+        $passed = !$crashed && (float) ($delivery['cargo.damage'] ?? 0) < self::EXAM_MAX_DAMAGE;
+        $this->closeExam($playerId, ['to_city' => $real['to_city'], 'distance_km' => $km] + $exam, $passed);
+        return $passed;
+    }
+
+    private function closeExam(int $playerId, array $exam, bool $passed): void
+    {
+        $this->db->prepare("UPDATE license_exams SET status = ?, finished_at = NOW() WHERE id = ?")
+            ->execute([$passed ? 'passed' : 'failed', $exam['id']]);
+        if ($passed) {
+            $this->db->prepare('INSERT IGNORE INTO player_licenses (player_id, license_code) VALUES (?, ?)')->execute([$playerId, $exam['license_code']]);
+            $this->db->prepare('UPDATE players SET current_city = ?, driven_km = driven_km + ? WHERE id = ?')
+                ->execute([$exam['to_city'], $exam['distance_km'], $playerId]);
         }
     }
 

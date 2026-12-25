@@ -4,6 +4,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
@@ -19,6 +21,37 @@ namespace Ets2Economy
             var p = Process.GetProcessesByName("eurotrucks2");
             foreach (var x in p) x.Dispose();
             return p.Length > 0;
+        }
+
+        /// <summary>Abre el juego por Steam con su carpeta de datos en <paramref name="home"/> en vez de en Documentos.</summary>
+        public static void Launch(string home)
+        {
+            string? steam = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamExe", null) as string;
+            if (string.IsNullOrEmpty(steam) || !File.Exists(steam)) throw new FileNotFoundException(T.L("No encuentro Steam.", "Steam was not found."));
+            Process.Start(new ProcessStartInfo(steam, LaunchArguments(ShortPath(home))) { UseShellExecute = false })?.Dispose();
+        }
+
+        public static string LaunchArguments(string home) => $"-applaunch 227300 -nointro -homedir \"{home}\"";
+
+        /// <summary>La ruta pasa por Steam antes de llegar al juego: si el usuario de Windows lleva espacios o tildes, va en formato corto.</summary>
+        private static string ShortPath(string path)
+        {
+            if (path.All(c => c > ' ' && c < 127)) return path;
+            var b = new StringBuilder(260);
+            uint n = GetShortPathName(path, b, (uint)b.Capacity);
+            return n > 0 && n < b.Capacity ? b.ToString() : path;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        private static extern uint GetShortPathName(string path, StringBuilder result, uint size);
+
+        /// <summary>true: la partida abierta usa la carpeta de la web. El juego mantiene abierto su game.log.txt mientras funciona.</summary>
+        public static bool IsWebGame(string home)
+        {
+            string log = Path.Combine(home, "Euro Truck Simulator 2", "game.log.txt");
+            if (!File.Exists(log)) return false;
+            try { using var f = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.None); return false; }
+            catch (IOException) { return true; }
         }
 
         /// <summary>Carpeta del juego según las bibliotecas de Steam, o null.</summary>
@@ -42,12 +75,7 @@ namespace Ets2Economy
 
         private static string PluginPath(string game) => Path.Combine(game, "bin", "win_x64", "plugins", PluginName);
 
-        /// <summary>null: no está; false: hay otra versión; true: es la de este programa.</summary>
-        public static bool? PluginState(string game)
-        {
-            string f = PluginPath(game);
-            return File.Exists(f) ? File.ReadAllBytes(f).SequenceEqual(Resource("plugin.dll")) : null;
-        }
+        public static bool HasPlugin(string game) => File.Exists(PluginPath(game));
 
         public static void InstallPlugin(string game)
         {
@@ -55,7 +83,13 @@ namespace Ets2Economy
             File.WriteAllBytes(PluginPath(game), Resource("plugin.dll"));
         }
 
-        public static void RemovePlugin(string game) => File.Delete(PluginPath(game));
+        /// <summary>También borra la copia que el plugin aparta al cargarse (.off).</summary>
+        public static void RemovePlugin(string game)
+        {
+            if (!Directory.Exists(Path.GetDirectoryName(PluginPath(game)))) return;
+            File.Delete(PluginPath(game));
+            File.Delete(PluginPath(game) + ".off");
+        }
 
         public static byte[] Resource(string name)
         {

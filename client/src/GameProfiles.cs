@@ -16,16 +16,22 @@ namespace Ets2Economy
     }
 
     /// <summary>
-    /// Perfil propio de la web en Documentos\Euro Truck Simulator 2\profiles.
-    /// Regla: el cliente solo escribe en el perfil que creó él (lleva nuestra marca). Los demás perfiles no se abren ni se
-    /// modifican, y steam_profiles ni se mira. Dentro del nuestro tampoco se pisan las partidas que guarde el jugador.
+    /// El juego se abre con -homedir en una carpeta nuestra de %LOCALAPPDATA%, con su propio perfil. En Documentos solo se
+    /// lee: así los perfiles del jugador quedan aparte y la protección contra ransomware de Windows, que no deja escribir
+    /// ahí a programas que no conoce, no interviene. Dentro del nuestro tampoco se pisan las partidas que guarde el jugador.
     /// </summary>
     public static class GameProfiles
     {
         public const string BaseName = "ETS2 Economy";
         private const string Marker = "ets2economy.txt";
 
-        public static string DefaultRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Euro Truck Simulator 2");
+        /// <summary>Carpeta que recibe el juego en -homedir. La marca le dice al plugin que se está jugando con la web.</summary>
+        public static string Home => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ETS2Economy", "game");
+
+        /// <summary>Carpeta normal del juego: solo se lee.</summary>
+        public static string UserRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), GameFolder);
+
+        private const string GameFolder = "Euro Truck Simulator 2";
 
         /// <summary>Acepta la carpeta del juego o directamente la de perfiles, que es la que se pide en la web.</summary>
         public static string NormalizeRoot(string path)
@@ -35,23 +41,40 @@ namespace Ets2Economy
             return last == "profiles" || last == "steam_profiles" ? Path.GetDirectoryName(path) : path;
         }
 
-        /// <summary>Devuelve el perfil de este jugador y, si no existe, lo crea. No toca ningún otro.</summary>
-        public static GameProfile Ensure(string root, int playerId, string company, out bool created)
+        /// <summary>Devuelve el perfil de este jugador y, si no existe, lo crea.</summary>
+        /// <param name="userRoot">Carpeta normal del juego, de la que se copian los ajustes gráficos.</param>
+        public static GameProfile Ensure(string home, string userRoot, int playerId, string company, out bool created)
         {
-            if (!Directory.Exists(root)) throw new DirectoryNotFoundException(root);
-            string dir = Path.Combine(root, "profiles"), owner = playerId.ToString();
+            string root = Path.Combine(home, GameFolder), dir = Path.Combine(root, "profiles"), owner = playerId.ToString();
             Directory.CreateDirectory(dir);
-            created = false;
-            foreach (string d in Directory.GetDirectories(dir))
+            File.WriteAllText(Path.Combine(home, Marker), "");
+            foreach (string f in new[] { "config.cfg", "global_controls.sii" })
             {
-                string? name = DecodeName(Path.GetFileName(d));
-                if (name == null || Owner(d) != owner) continue;
-                if (!File.Exists(Path.Combine(d, "profile.sii"))) { WriteProfile(d, name, company); created = true; }
-                return new GameProfile(d, name);
+                string from = Path.Combine(userRoot, f), to = Path.Combine(root, f);
+                if (File.Exists(from) && !File.Exists(to)) File.Copy(from, to);
             }
-            // Si ya hay un perfil con ese nombre que no es nuestro, se usa otro nombre
+            created = false;
+            var own = Find(dir, owner);
+            if (own == null && Find(Path.Combine(userRoot, "profiles"), owner) is GameProfile old)
+            {
+                // Hasta la versión 0.1 el perfil se creaba en Documentos: se copia con sus partidas
+                string tmp = Path.Combine(root, "ets2economy.tmp"), target = Path.Combine(dir, Path.GetFileName(old.Folder));
+                if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+                Copy(old.Folder, tmp);
+                if (!Directory.Exists(target))
+                {
+                    Directory.Move(tmp, target);
+                    own = new GameProfile(target, old.Name);
+                }
+            }
+            if (own != null)
+            {
+                if (!File.Exists(Path.Combine(own.Folder, "profile.sii"))) { WriteProfile(own.Folder, own.Name, company); created = true; }
+                return own;
+            }
+            // Si ya hay un perfil con ese nombre que no es de este jugador, se usa otro nombre
             string free = BaseName;
-            for (int n = 2; Taken(Path.Combine(dir, EncodeName(free))); n++) free = BaseName + " " + n;
+            for (int n = 2; Directory.Exists(Path.Combine(dir, EncodeName(free))); n++) free = BaseName + " " + n;
             string folder = Path.Combine(dir, EncodeName(free));
             Directory.CreateDirectory(folder);
             File.WriteAllText(Path.Combine(folder, Marker), owner);
@@ -60,15 +83,22 @@ namespace Ets2Economy
             return new GameProfile(folder, free);
         }
 
-        /// <summary>Una carpeta vacía con nuestro nombre es de un intento que se quedó a medias: se aprovecha.</summary>
-        private static bool Taken(string folder) => Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any();
+        private static GameProfile? Find(string dir, string owner)
+        {
+            if (!Directory.Exists(dir)) return null;
+            foreach (string d in Directory.GetDirectories(dir))
+            {
+                if (DecodeName(Path.GetFileName(d)) is string name && Owner(d) == owner) return new GameProfile(d, name);
+            }
+            return null;
+        }
 
-        /// <summary>
-        /// La protección contra ransomware de Windows no deja escribir en Documentos a programas que no conoce. Al bloquear,
-        /// responde "archivo no encontrado" o "acceso denegado" aunque la carpeta exista.
-        /// </summary>
-        public static bool IsWriteBlocked(string root, Exception e) =>
-            (e is FileNotFoundException || e is UnauthorizedAccessException) && Directory.Exists(root);
+        private static void Copy(string from, string to)
+        {
+            Directory.CreateDirectory(to);
+            foreach (string f in Directory.GetFiles(from)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)));
+            foreach (string d in Directory.GetDirectories(from)) Copy(d, Path.Combine(to, Path.GetFileName(d)));
+        }
 
         private static string? Owner(string folder)
         {
@@ -125,7 +155,7 @@ namespace Ets2Economy
         }
 
         /// <summary>Escribe la partida preparada y devuelve su carpeta.</summary>
-        public static string WriteWebSave(GameProfile profile, string source, byte[] game, byte[] info)
+        public static string WriteWebSave(GameProfile profile, string? source, byte[] game, byte[] info)
         {
             if (Owner(profile.Folder) == null) throw new InvalidOperationException("Ese perfil no lo creó ETS2 Economy");
             string target = WebSlot(profile);
@@ -135,9 +165,9 @@ namespace Ets2Economy
             Directory.CreateDirectory(tmp);
             File.WriteAllBytes(Path.Combine(tmp, "game.sii"), game);
             File.WriteAllBytes(Path.Combine(tmp, "info.sii"), info);
-            foreach (string extra in new[] { "preview.tga", "preview.mat" })
+            foreach (string extra in source == null ? new string[0] : new[] { "preview.tga", "preview.mat" })
             {
-                string f = Path.Combine(source, extra);
+                string f = Path.Combine(source!, extra);
                 if (File.Exists(f)) File.Copy(f, Path.Combine(tmp, extra));
             }
             File.WriteAllText(Path.Combine(tmp, Marker), Hash(game));
@@ -153,6 +183,7 @@ namespace Ets2Economy
         private static string WebSlot(GameProfile profile)
         {
             string dir = Path.Combine(profile.Folder, "save");
+            Directory.CreateDirectory(dir);
             foreach (string d in Directory.GetDirectories(dir))
             {
                 string marker = Path.Combine(d, Marker), game = Path.Combine(d, "game.sii");

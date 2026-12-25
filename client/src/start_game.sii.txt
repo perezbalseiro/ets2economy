@@ -1,0 +1,112 @@
+SiiNunit
+{
+economy : .economy {
+ bank: .bank
+ player: .player
+ companies: 0
+ garages: 1
+ garages[0]: garage.{hq}
+ garage_ignore_list: 0
+ game_progress: .progress
+ event_queue: .events
+ mail_ctrl: .mailbox
+ game_time: 600
+ new_game: false
+ experience_points: 0
+ adr: {adr}
+ long_dist: {long_dist}
+ heavy: {heavy}
+ fragile: {fragile}
+ urgent: {urgent}
+ mechanical: {mechanical}
+ delivery_log: .delivery_log
+ police_ctrl: .police
+ visited_cities: 1
+ visited_cities[0]: {hq}
+ visited_cities_count: 1
+ visited_cities_count[0]: 1
+ last_visited_city: {hq}
+ total_fuel_litres: 0
+ used_vehicle_assortment: .used_vehicle
+ screen_access_list: 0
+ screen_visit_list: 0
+}
+
+bank : .bank {
+ money_account: {money}
+ loans: 0
+ app_enabled: true
+}
+
+player : .player {
+ hq_city: {hq}
+ trailers: 0
+ current_job: null
+ trucks: 0
+ drivers: 1
+ drivers[0]: .driver
+ driver_flags: 1
+ driver_flags[0]: 0
+ driver_readiness_timer: 1
+ driver_readiness_timer[0]: 0
+ driver_undrivable_truck_timers: 1
+ driver_undrivable_truck_timers[0]: 0
+ assigned_truck: null
+ my_truck: null
+}
+
+driver_player : .driver {
+ profit_log: .driver_log
+}
+
+profit_log : .driver_log {
+ stats_data: 0
+ acc_distance_free: 0
+ acc_distance_on_job: 0
+ history_age: 0
+}
+
+garage : garage.{hq} {
+ vehicles: 1
+ vehicles[0]: null
+ drivers: 1
+ drivers[0]: .driver
+ trailers: 0
+ status: 6
+ profit_log: .garage_log
+ productivity: 0
+}
+
+profit_log : .garage_log {
+ stats_data: 0
+ acc_distance_free: 0
+ acc_distance_on_job: 0
+ history_age: 0
+}
+
+game_progress : .progress {
+}
+
+economy_event_queue : .events {
+ data: 0
+}
+
+mail_ctrl : .mailbox {
+ inbox: 0
+ last_id: 0
+ unread_count: 0
+ pending_mails: 0
+ pmail_timers: 0
+}
+
+delivery_log : .delivery_log {
+ entries: 0
+}
+
+police_ctrl : .police {
+}
+
+used_vehicle_assortment : .used_vehicle {
+}
+
+}
