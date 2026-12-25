@@ -35,6 +35,7 @@ final class Api
                 ['POST', '/api/v1/client-tokens'] => [201, $this->createClientToken($this->json($body))],
                 ['GET', '/api/v1/client'] => [200, $this->clientRelease()],
                 ['GET', '/api/v1/me'] => [200, $this->me($this->auth($headers))],
+                ['POST', '/api/v1/cap-exam'] => [200, $this->payCapExam($this->authGame($headers))],
                 ['POST', '/api/v1/profile/dlcs'] => [200, $this->syncDlcs($this->auth($headers), $this->json($body))],
                 ['POST', '/api/v1/profile/info'] => [200, $this->syncInfo($this->authGame($headers), $this->inflate($headers, $body))],
                 ['POST', '/api/v1/profile/save'] => $this->syncSave($this->authGame($headers), $this->inflate($headers, $body)),
@@ -182,9 +183,24 @@ final class Api
         $id = (int) $player['id'];
         $cap = in_array(Licenses::REQUIRED_FOR_JOBS, (new Players($this->db))->licenses($id), true) ? 'owned'
             : ((new Licenses($this->db, $this->ledger))->activeExam($id) ? 'exam' : 'none');
-        return ['player_id' => $id, 'career' => (int) $player['career'], 'cap' => $cap, 'display_name' => $name->fetchColumn(), 'current_city' => $player['current_city'],
+        $fee = $this->db->query("SELECT price_eur FROM license_types WHERE code = '" . Licenses::REQUIRED_FOR_JOBS . "'")->fetchColumn();
+        return ['player_id' => $id, 'career' => (int) $player['career'], 'cap' => $cap, 'cap_fee' => (int) $fee, 'display_name' => $name->fetchColumn(), 'current_city' => $player['current_city'],
             'residence_name' => $city->fetchColumn(),
             'game_profile_path' => $path->fetchColumn() ?: null, 'state' => $this->serverState($player)];
+    }
+
+    /** Paga la tasa del examen del CAP desde el programa. Repetir la petición no cobra dos veces: con la tasa pagada no hace nada. */
+    private function payCapExam(array $player): array
+    {
+        if ($this->me($player)['cap'] === 'none') {
+            try {
+                $full = (new Players($this->db))->byUser((int) $player['user_id']);
+                (new Licenses($this->db, $this->ledger, $this->cfg['exam_km'] ?? null))->buy($full, Licenses::REQUIRED_FOR_JOBS);
+            } catch (GameError $e) {
+                throw new HttpError(422, (new I18n('es'))->t($e->getMessage(), $e->params));
+            }
+        }
+        return $this->me($player);
     }
 
     /** Ficheros dlc_*.scs de la instalación del jugador: deciden sus zonas, vehículos y piezas. */

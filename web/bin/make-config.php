@@ -37,7 +37,7 @@ $config = [
     'pwned_check' => (getenv('PWNED_CHECK') ?: '1') === '1',
     'mail_mode' => getenv('MAIL_MODE') ?: 'mail',
     'mail_from' => getenv('MAIL_FROM') ?: 'no-reply@ets2economy.perezbalseiro.com',
-    'starting_cash_cents' => 400000,
+    'starting_cash_cents' => 500000,
     'exam_km' => [80, 250],
     'max_save_bytes' => 16 * 1024 * 1024,
     'migrate_token' => $env['MIGRATE_TOKEN'],

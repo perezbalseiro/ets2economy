@@ -53,6 +53,9 @@ namespace Ets2Economy
         public Dictionary<string, object> SendDlcs(IEnumerable<string> files) => Json(Send("POST", "/api/v1/profile/dlcs",
             Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(new Dictionary<string, object> { ["files"] = files })), "application/json"));
 
+        /// <summary>Paga la tasa del examen del CAP con el saldo de la web y devuelve la cuenta actualizada.</summary>
+        public Dictionary<string, object> PayExam() => Json(Send("POST", "/api/v1/cap-exam", new byte[0], "application/json"));
+
         /// <summary>Envía info.sii y devuelve la ficha que acompañará a la partida preparada.</summary>
         public Dictionary<string, object> SendInfo(byte[] info) => Json(Send("POST", "/api/v1/profile/info", info, "application/octet-stream"));
 

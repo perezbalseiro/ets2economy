@@ -22,7 +22,7 @@ return [
     'manual.update' => 'El programa se actualiza solo al abrirlo. Con una versión antigua no se puede jugar. Lleva la versión en el nombre del fichero y arriba del todo en su ventana.',
     'manual.play_t' => 'Jugar con el perfil de la web',
     'manual.play1_t' => 'Paga el examen del CAP y pulsa «Jugar»',
-    'manual.play1' => 'La primera vez, paga antes la tasa del CAP en la autoescuela de la web: así tu primera entrega cuenta como examen. ETS2 tiene que estar cerrado. El programa prepara la partida con tu ciudad, tu dinero y tus carnets, y abre el juego.',
+    'manual.play1' => 'La primera vez, el programa te pide pagar la tasa del examen del CAP con el saldo de tu cuenta: así tu primera entrega cuenta como examen. También puedes pagarla en la autoescuela de la web. ETS2 tiene que estar cerrado. El programa prepara la partida con tu ciudad, tu dinero y tus carnets, y abre el juego.',
     'manual.play2_t' => 'Comprueba que estás en «ETS2 Economy»',
     'manual.play2' => 'El nombre sale arriba a la derecha del menú. Si es otro, elígelo en «Cambiar trayectoria». Ahí pueden salir también los perfiles que tengas en la nube de Steam: no los abras desde aquí, son los de siempre.',
     'manual.play3_t' => 'Pulsa «Iniciar trayectoria»',
