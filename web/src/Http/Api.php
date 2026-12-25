@@ -6,6 +6,7 @@ namespace Ets2Economy\Http;
 use Ets2Economy\Domain\ClientRelease;
 use Ets2Economy\Domain\Dlcs;
 use Ets2Economy\Domain\GameError;
+use Ets2Economy\Domain\Insurance;
 use Ets2Economy\Domain\JobBoard;
 use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Licenses;
@@ -375,6 +376,7 @@ final class Api
         $trips = new Trips($this->db);
         $sample = null;
         $board = new JobBoard($this->db, $this->ledger);
+        $insurance = new Insurance($this->db, $this->ledger);
         // Evento y pago van juntos: si algo falla, el programa reenvía el lote y la entrega sigue contando
         $this->db->beginTransaction();
         try {
@@ -397,6 +399,15 @@ final class Api
                     $trips->markPaid($trip, (int) $job['id'], $paid['pay_cents']);
                 } elseif ($job !== null) {
                     $board->setStarted((int) $job['id'], $e['type'] === 'job_started');
+                }
+                if ($e['type'] === 'tacho_infringement' || ($e['type'] === 'fine' && ($data['fine.offence'] ?? null) !== 'crash')) {
+                    $insurance->offence((int) $player['id']);
+                } elseif ($trip !== null && in_array($e['type'], ['job_delivered', 'job_cancelled'], true)) {
+                    $truck = $trips->truckId($trip);
+                    $insurance->closeTrip((int) $player['id'], $trip, $truck);
+                    if ($job !== null && $e['type'] === 'job_delivered') {
+                        $insurance->cargoDamage((int) $player['id'], $trip, $truck, $trips->cargoDamage($trip), $job);
+                    }
                 }
                 if ($e['type'] === 'job_delivered') {
                     // La experiencia cuenta conduzca lo que conduzca: también la entrega con la que empieza ETS2

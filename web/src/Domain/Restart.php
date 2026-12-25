@@ -23,6 +23,9 @@ final class Restart
             foreach ($this->column('SELECT id FROM companies WHERE owner_player_id = ? FOR UPDATE', $playerId) as $company) {
                 $this->deleteCompany((int) $company);
             }
+            foreach (['insurance_claims', 'insurance_policies', 'insurance_drivers'] as $table) {
+                $this->exec("DELETE FROM {$table} WHERE player_id = ?", $playerId);
+            }
             $this->deleteVehicles('player', $playerId);
             $this->closeAccounts('player', $playerId);
             // El historial contable se conserva cuadrado en las cuentas antiguas; la nueva carrera abre las suyas

@@ -66,6 +66,15 @@ final class Trips
         return (float) $q->fetchColumn();
     }
 
+    /** Camión de la web con el que se hizo el viaje; null si era del sistema. */
+    public function truckId(int $tripId): ?int
+    {
+        $q = $this->db->prepare('SELECT * FROM trips WHERE id = ?');
+        $q->execute([$tripId]);
+        $id = $q->fetch()['truck_vehicle_id'] ?? null;
+        return $id === null ? null : (int) $id;
+    }
+
     /** La entrega ha liquidado un trabajo de la bolsa. */
     public function markPaid(int $tripId, int $jobId, int $cents): void
     {

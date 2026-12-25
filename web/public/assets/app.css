@@ -537,3 +537,11 @@ a.tile .price { margin-top: auto; }
 .trip-map__mark circle { fill: var(--blue); }
 .trip-map__mark--bad circle { fill: var(--bad); }
 .trip-map__mark text { fill: #0c171c; font-weight: 800; text-anchor: middle; }
+
+/* Seguros */
+.ins-claim { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; justify-content: space-between; padding-top: .8rem; border-top: 1px solid var(--line); }
+.ins-claim form { display: flex; flex-wrap: wrap; gap: .5rem; }
+.ins-option { display: grid; gap: .5rem; padding-top: .7rem; border-top: 1px solid var(--line); }
+.panel__main > section { min-width: 0; }
+.panel__main > section > h2 { margin-bottom: .8rem; }
+.ins-claim .btn, .ins-option .btn { white-space: normal; }
