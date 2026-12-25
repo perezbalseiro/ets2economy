@@ -14,7 +14,6 @@ $this->meta = ['title' => $this->t('panel.licenses') . ' · ETS2 Economy'];
     <section class="card card--accent exam">
       <p class="tag"><?= $this->te('exam.in_progress') ?></p>
       <h2><?= $this->te('exam.title', ['code' => $exam['license_code']]) ?></h2>
-      <p class="route"><strong><?= $this->e($this->name($exam, 'from_name')) ?></strong> → <strong><?= $this->e($this->name($exam, 'to_name')) ?></strong> · <?= $this->num($exam['distance_km']) ?> km</p>
       <p class="muted"><?= $this->te('exam.drive') ?></p>
       <?php if ($simulate): ?>
       <div class="actions">
@@ -40,7 +39,7 @@ $this->meta = ['title' => $this->t('panel.licenses') . ' · ETS2 Economy'];
           <div><dt><?= $this->te('lic.price') ?></dt><dd><?= $price > 0 ? $this->money($price) : $this->te('lic.free') ?></dd></div>
         </dl>
         <?php if ($l['exam']): $h = $exam_history[$l['code']] ?? ['attempts' => 0, 'failed' => 0]; ?>
-          <p class="small"><?= $this->te('exam.rules', ['min' => $this->num($exam_km[0]), 'max' => $this->num($exam_km[1])]) ?></p>
+          <p class="small"><?= $this->te('exam.rules') ?></p>
           <?php if ($h['attempts'] > 0): ?><p class="muted small"><?= $this->te('exam.history', ['n' => $h['attempts'], 'f' => $h['failed']]) ?></p><?php endif ?>
         <?php endif ?>
         <?php if ($l['owned']): ?>

@@ -201,6 +201,33 @@ public static class Tests
         }
     }
 
+    /// <summary>El examen del CAP se resuelve con la siguiente entrega. Lo paga fuera ETS2E_TEST_EXAM, una orden que lo deja en curso.</summary>
+    private static void Exams(WebApi api)
+    {
+        string? pay = Environment.GetEnvironmentVariable("ETS2E_TEST_EXAM");
+        if (string.IsNullOrEmpty(pay)) return;
+        int n = 0;
+        void Send(string type, string data) => api.SendEvents("{\"events\":[{\"uid\":\"examen-" + Guid.NewGuid().ToString("N") + ":" + n++ + "\",\"type\":\"" + type + "\",\"game_time\":700,\"data\":{" + data + "}}]}");
+        void Pay() { using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("php", pay) { UseShellExecute = false }); p!.WaitForExit(); }
+        string Cap() => (string)api.Me()["cap"];
+        const string Start = "\"cargo.id\":\"apples\"", Crash = "\"fine.offence\":\"crash\",\"fine.amount\":400";
+        string Done(string damage) => "\"cargo.damage\":" + damage + ",\"distance.km\":120.4,\"source.city.id\":\"valencia\",\"destination.city.id\":\"madrid\"";
+
+        Check(Cap() == "none", "examen: sin pagar");
+        Send("job_started", Start); Send("job_delivered", Done("0.0"));
+        Check(Cap() == "none", "examen: una entrega sin pagar no cuenta");
+        Pay();
+        Check(Cap() == "exam", "examen: tasa pagada");
+        Send("job_started", Start); Send("fine", Crash); Send("job_started", Start); Send("job_delivered", Done("0.0"));
+        Check(Cap() == "none", "examen: suspende con un accidente, aunque se reabra el juego");
+        Pay();
+        Send("job_started", Start); Send("job_delivered", Done("0.05"));
+        Check(Cap() == "none", "examen: suspende con la carga dañada");
+        Pay();
+        Send("fine", Crash); Send("job_started", Start); Send("fine", "\"fine.offence\":\"speeding\""); Send("job_delivered", Done("0.01"));
+        Check(Cap() == "owned" && (string)api.Me()["current_city"] == "madrid", "examen: aprobado, y el jugador queda en el destino");
+    }
+
     private static void EndToEnd(string tmp, WebApi api)
     {
         if (api.Latest() is ClientRelease published) Check(api.Download(published.File).Length > 0, "completo: descarga la versión publicada");
@@ -228,6 +255,7 @@ public static class Tests
         new TelemetryReader(tel, "ETS2 Economy").Pump(b => { body = b; api.SendEvents(b); });
         api.SendEvents(body!); // reintento: el servidor no debe duplicarlo
         Check(!File.Exists(Path.Combine(tel, "rechazados.log")) && body != null, "completo: la web acepta la telemetría del plugin");
+        Exams(api);
         int status = 0;
         try { new WebApi(Environment.GetEnvironmentVariable("ETS2E_TEST_URL"), new string('0', 64)).Me(); } catch (ApiException e) { status = e.Status; }
         Check(status == 401, "completo: token desconocido");

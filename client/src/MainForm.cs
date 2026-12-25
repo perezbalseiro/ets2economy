@@ -24,6 +24,7 @@ namespace Ets2Economy
         private WebApi? _api;
         private Dictionary<string, object> _state = new Dictionary<string, object>();
         private bool _cityMissing;
+        private string _cap = ""; // owned, exam (tasa pagada) o none
         private string _homeCity = "", _name = "", _userRoot = GameProfiles.UserRoot;
         private int _playerId;
         private bool _pumping;
@@ -132,6 +133,7 @@ namespace Ets2Economy
                 _homeCity = Convert.ToString(me["residence_name"]);
                 _name = Convert.ToString(me["display_name"]);
                 _playerId = Convert.ToInt32(me["player_id"]);
+                _cap = Cap(me);
                 _settings.SetToken(token);
                 _userRoot = me["game_profile_path"] is string p && Directory.Exists(GameProfiles.NormalizeRoot(p)) ? GameProfiles.NormalizeRoot(p) : GameProfiles.UserRoot;
                 _settings.Save();
@@ -203,8 +205,14 @@ namespace Ets2Economy
             if (_profile == null) Set(_save, T.L("Conecta primero tu cuenta.", "Connect your account first."), Muted);
             else if (_cityMissing) Set(_save, T.L($"Tu residencia es {_homeCity} y no tienes instalado el DLC de esa ciudad: ETS2 no puede empezar ahí.",
                 $"Your home is {_homeCity} and the DLC for that city is not installed: ETS2 cannot start there."), Bad);
-            else Set(_save, T.L($"Todo listo. Empiezas en {_homeCity}.", $"All set. You start in {_homeCity}."), Good);
+            else if (_cap == "none") Set(_save, T.L($"Todo listo. Empiezas en {_homeCity}. Antes de jugar, paga el examen del CAP en la autoescuela de la web: así tu primera entrega cuenta como examen.",
+                $"All set. You start in {_homeCity}. Before you play, pay for the CPC exam at the driving school on the website, so that your first delivery counts as the exam."), Accent);
+            else Set(_save, T.L($"Todo listo. Empiezas en {_homeCity}.", $"All set. You start in {_homeCity}.")
+                + (_cap == "exam" ? T.L(" Tu próxima entrega es el examen del CAP.", " Your next delivery is the CPC exam.") : ""), Good);
         }
+
+        /// <summary>La web no lo envía hasta que se publica esta versión.</summary>
+        private static string Cap(Dictionary<string, object> me) => me.TryGetValue("cap", out var c) ? Convert.ToString(c) : "";
 
         private async Task Play()
         {
@@ -221,11 +229,12 @@ namespace Ets2Economy
             {
                 string source = GameProfiles.LatestSave(profile)!;
                 await Task.Run(() => SaveSync.Run(api, profile, source));
+                _cap = Cap(await Task.Run(() => api.Me())); // La tasa se puede haber pagado después de conectar
                 GameInstall.InstallPlugin(_settings.GameDir);
                 _launched = DateTime.UtcNow;
                 GameInstall.Launch(GameProfiles.Home);
-                Set(_save, T.L($"Abriendo ETS2. Dentro del juego:\n1. Acepta el aviso de funciones avanzadas del SDK.\n2. Arriba a la derecha tiene que poner «{profile.Name}». Si no, elígelo en «Cambiar trayectoria».\n3. Pulsa «Iniciar trayectoria» o, si ya has jugado, «Continuar trayectoria».",
-                    $"Opening ETS2. In the game:\n1. Accept the notice about advanced SDK features.\n2. The top right corner must say “{profile.Name}”. If not, choose it in “Change Career”.\n3. Press “Start Career” or, if you have already played, “Continue Career”."), Accent);
+                Set(_save, T.L($"Abriendo ETS2. Dentro del juego:\n1. Acepta el aviso de funciones avanzadas del SDK.\n2. Arriba a la derecha tiene que poner «{profile.Name}». Si no, elígelo en «Cambiar trayectoria».\n3. Pulsa «Iniciar trayectoria» o, si ya has jugado, «Continuar trayectoria».{ExamNote()}",
+                    $"Opening ETS2. In the game:\n1. Accept the notice about advanced SDK features.\n2. The top right corner must say “{profile.Name}”. If not, choose it in “Change Career”.\n3. Press “Start Career” or, if you have already played, “Continue Career”.{ExamNote()}"), Accent);
             }
             catch (Exception e)
             {
@@ -235,6 +244,9 @@ namespace Ets2Economy
             }
             _play.Enabled = _connect.Enabled = true;
         }
+
+        private string ExamNote() => _cap == "exam" ? T.L("\n4. Tu próxima entrega es el examen del CAP: sin accidentes y con la carga intacta.", "\n4. Your next delivery is the CPC exam: no accidents and the cargo intact.")
+            : _cap == "none" ? T.L("\nNo has pagado el examen del CAP: esta entrega no contará. Puedes pagarlo en la web antes de terminarla.", "\nYou have not paid for the CPC exam: this delivery will not count. You can pay for it on the website before you finish it.") : "";
 
         // --- 3. Del juego a la web
 

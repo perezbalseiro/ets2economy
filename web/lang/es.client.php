@@ -30,5 +30,5 @@ return [
     'link.ev.ferry' => 'Ferry',
     'link.ev.train' => 'Tren',
     'link.ev.refuel' => 'Repostaje',
-    'link.note' => 'En esta versión los eventos del juego solo se muestran: todavía no pagan ni cobran en tu cuenta.',
+    'link.note' => 'En esta versión los eventos del juego solo cuentan para el examen del CAP: todavía no pagan ni cobran en tu cuenta.',
 ];
