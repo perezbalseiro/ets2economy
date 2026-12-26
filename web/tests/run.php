@@ -234,6 +234,25 @@ foreach ([0, 50000, 200000, 500000, 900000, 1500000] as $km) {
 check($monotone, 'mercado: la oferta baja con los kilómetros');
 use Ets2Economy\Domain\Garages;
 use Ets2Economy\Domain\Rentals;
+use Ets2Economy\Domain\Lenders;
+$rents = array_map(static fn (string $c) => Lenders::offer($c, 12000000)['rent'], array_combine(array_keys(Lenders::ALL), array_keys(Lenders::ALL)));
+check(max($rents) === $rents['cierzo'] && min($rents) === $rents['hansekontor'], 'financieras: la que no pide nada es la más cara y la más exigente, la más barata');
+check($rents['cierzo'] < 0.02 * 12000000 && $rents['hansekontor'] > 0.01 * 12000000, 'financieras: entre el 1 y el 2 % del precio al mes');
+$novice = ['debt' => 0, 'clean' => true, 'deliveries' => 0, 'reputation' => 0, 'contracts' => [], 'cash' => 500000];
+$asset = ['price' => 5000000, 'used' => true, 'km' => 700000];
+check(array_keys(array_filter(Lenders::ALL, static fn ($l, $c) => Lenders::reasons($c, $asset, $novice) === [], ARRAY_FILTER_USE_BOTH)) === ['cierzo'], 'financieras: un novato solo entra en una');
+check(Lenders::reasons('cierzo', $asset, ['debt' => 1] + $novice) === ['debt'] && in_array('only_new', Lenders::reasons('navigli', $asset, $novice), true)
+    && in_array('km', Lenders::reasons('hansekontor', $asset, $novice), true), 'financieras: deuda, solo nuevos y tope de km');
+foreach (array_keys(Lenders::ALL) as $c) {
+    foreach (['motto', 'short', 'p1', 'p2'] as $k) {
+        check(isset($es["lender.{$c}.{$k}"]), "financieras: falta lender.{$c}.{$k}");
+    }
+}
+$lease = ['terms' => json_encode(Lenders::offer('pyra', 5000000)['terms']), 'started_game_min' => 0, 'paid_until_game_min' => Economy::MONTH_MIN,
+    'rent_cents' => 74600, 'debt_cents' => 0, 'deposit_cents' => 74600, 'billed_km' => 1000];
+$cost = Rentals::exitCost($lease, 7100);
+check($cost['months'] === 2 && $cost['penalty'] === 37300 && $cost['km_cost'] === 400 && $cost['total'] === 37700 - 74600, 'financieras: coste de devolver antes de tiempo');
+check(Rentals::exitCost(['paid_until_game_min' => 5 * Economy::MONTH_MIN] + $lease, 1000)['total'] === -74600, 'financieras: cumplida la permanencia, vuelve la fianza');
 check(Rentals::vehicleRent(12000000) === 180000 && Rentals::vehicleRent(100000) === Rentals::VEHICLE_MIN_CENTS, 'alquiler: 1,5 % al mes con mínimo');
 check(Rentals::garageRent(14000000) === 70000, 'alquiler: garaje al 0,5 % al mes');
 check(Garages::value(10000000, 5) === 15500000 && Garages::buyback(10000000, 3) === 8500000, 'garajes: valor ampliado y recompra');

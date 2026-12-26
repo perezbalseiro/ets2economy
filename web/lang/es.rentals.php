@@ -8,6 +8,8 @@ return [
     'rental.rent' => 'Alquilar',
     'rental.month' => '{rent} al mes',
     'rental.or_month' => 'o en alquiler por {rent} al mes',
+    'rental.or_from' => 'o en alquiler desde {rent} al mes',
+    'fleet.leases' => 'Contratos con financieras',
     'rental.price' => 'Alquiler al mes (v€)',
     'rental.price_help' => 'Rellena uno de los dos precios, o ambos. Un mes son 7 días de juego.',
     'rental.rules' => 'Un mes son 7 días de juego y se paga por adelantado. Los golpes que des se descuentan de lo que cobras por el trabajo. Puedes devolverlo cuando quieras, pero el mes pagado no se recupera.',

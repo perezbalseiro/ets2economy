@@ -10,6 +10,7 @@ $this->meta = ['title' => $this->t('panel.fleet') . ' · ETS2 Economy'];
       <h1><?= $this->te('panel.fleet') ?></h1>
       <p class="muted"><?= $this->te('fleet.lead') ?></p>
       <p class="muted"><?= $this->te('market.cash', ['cash' => $this->money($cash)]) ?></p>
+      <p><a href="<?= $this->url('panel.leasing') ?>"><?= $this->te('fleet.leases') ?> →</a></p>
     </header>
     <?php if (!$fleet): ?>
       <p class="empty"><?= $this->te('fleet.empty') ?> <a href="<?= $this->url('market') ?>"><?= $this->te('fleet.go_market') ?> →</a></p>
@@ -29,7 +30,9 @@ $this->meta = ['title' => $this->t('panel.fleet') . ' · ETS2 Economy'];
           <?php if (!$v['rental_id']): ?><div><dt><?= $this->te('fleet.dealer_offer') ?></dt><dd><?= $this->money($v['dealer_offer']) ?></dd></div><?php endif ?>
           <?php if ($loan = $loans[$v['id']] ?? null): ?><div><dt><?= $this->te('bank.on_vehicle') ?></dt><dd><a href="<?= $this->url('panel.loan', ['slug' => $loan['id']]) ?>"><?= $this->money($loan['left_cents']) ?></a></dd></div><?php endif ?>
         </dl>
-        <?php if ($v['rental_id']): ?>
+        <?php if ($v['lender']): ?>
+          <?= $this->include('partials/lease_box', ['lease' => $v, 'odometer' => (int) $v['odometer_km']]) ?>
+        <?php elseif ($v['rental_id']): ?>
           <?= $this->include('partials/rental_box', ['asset' => 'vehicle', 'rental' => ['id' => $v['rental_id']] + $v, 'mine' => (int) $v['renter_player_id'] === (int) $this->player['id'], 'owner' => $v['owner_name']]) ?>
         <?php elseif ($v['listing_id']): ?>
           <p class="ok"><?= $this->te('rental.listed') ?></p>

@@ -15,6 +15,7 @@ use Ets2Economy\Domain\JobBoard;
 use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Licenses;
 use Ets2Economy\Domain\LiveMap;
+use Ets2Economy\Domain\Lenders;
 use Ets2Economy\Domain\Loans;
 use Ets2Economy\Domain\MapProjection;
 use Ets2Economy\Domain\Players;
@@ -122,8 +123,14 @@ final class App
                 if (!$this->player) {
                     Session::logout();
                 } else {
-                    if ($this->rentals()->settle((int) $this->player['id'])) {
+                    $rentals = $this->rentals();
+                    if ($rentals->settle((int) $this->player['id'])) {
                         $this->player = (new Players($this->db()))->byUser($uid); // ha cambiado su dinero
+                        if ($rentals->events['withdrawn']) {
+                            Session::flash('error', 'flash.lease_withdrawn');
+                        } elseif ($rentals->events['missed']) {
+                            Session::flash('error', 'flash.lease_missed');
+                        }
                     }
                     $this->collectLoans();
                 }
@@ -356,6 +363,28 @@ final class App
             'l' => $l, 'veh' => $market->vehicle($id), 'installed' => $market->installed($id),
             'history' => $market->transfers($id), 'log' => (new VehicleState($this->db()))->history($id),
         ]);
+    }
+
+    private function pageLenders(View $v): string
+    {
+        return $v->render('lenders', ['cities' => $this->lenderCities()]);
+    }
+
+    private function pageLender(View $v): string
+    {
+        if (!isset(Lenders::ALL[$this->params['slug']])) {
+            throw new NotFound();
+        }
+        return $v->render('lender', ['code' => $this->params['slug'], 'cities' => $this->lenderCities()]);
+    }
+
+    /** @return array<string, array> sedes de las financieras, por código de ciudad */
+    private function lenderCities(): array
+    {
+        $codes = array_column(Lenders::ALL, 'city');
+        $q = $this->db()->prepare('SELECT code, slug, name, name_en FROM cities WHERE code IN (' . implode(', ', array_fill(0, count($codes), '?')) . ')');
+        $q->execute($codes);
+        return array_column($q->fetchAll(), null, 'code');
     }
 
     private function pageVehicles(View $v): string
@@ -607,6 +636,29 @@ final class App
             'driving' => array_column(array_filter((new VehicleState($this->db()))->forGame((int) $this->player['id'])), 'id'),
             'cash' => $this->ledger()->balance($this->ledger()->account('player', (int) $this->player['id'], 'cash')),
         ]);
+    }
+
+    /** Contratos con financieras y, con ?config= o ?listing=, lo que ofrece cada una por ese vehículo. */
+    private function pagePanelLeasing(View $v): string
+    {
+        $lenders = new Lenders($this->db(), $this->ledger());
+        $type = isset($_GET['config']) ? 'config' : (isset($_GET['listing']) ? 'listing' : null);
+        $asset = $facts = null;
+        $offers = [];
+        if ($type !== null) {
+            try {
+                $asset = $lenders->asset($type, is_string($_GET[$type]) ? (int) $_GET[$type] : 0);
+            } catch (GameError) {
+                throw new NotFound();
+            }
+            $facts = $lenders->facts($this->player);
+            foreach (array_keys(Lenders::ALL) as $code) {
+                $offers[$code] = Lenders::offer($code, $asset['price']) + ['reasons' => Lenders::reasons($code, $asset, $facts)];
+            }
+            // Primero las que lo aceptan, de la más barata a la más cara
+            uasort($offers, static fn ($a, $b) => [$a['reasons'] !== [], $a['rent']] <=> [$b['reasons'] !== [], $b['rent']]);
+        }
+        return $v->render('panel/leasing', ['asset' => $asset, 'facts' => $facts, 'offers' => $offers, 'leases' => $this->rentals()->leases((int) $this->player['id'])]);
     }
 
     private function pagePanelGarages(View $v): string
@@ -886,8 +938,8 @@ final class App
                     if (($in['action'] ?? '') === 'buy_new') {
                         $id = $market->buyNew($p, (int) ($in['config'] ?? 0));
                         Session::flash('ok', 'flash.vehicle_bought');
-                    } elseif (in_array($in['action'] ?? '', ['rent_new', 'rent_listing'], true)) {
-                        $id = $in['action'] === 'rent_new' ? $market->rentNew($p, (int) ($in['config'] ?? 0)) : $market->rentListing($p, (int) ($in['listing'] ?? 0));
+                    } elseif (($in['action'] ?? '') === 'rent_listing') {
+                        $id = $market->rentListing($p, (int) ($in['listing'] ?? 0));
                         Session::flash('ok', 'flash.vehicle_rented');
                     } else {
                         $id = $market->buyListing($p, (int) ($in['listing'] ?? 0));
@@ -929,6 +981,15 @@ final class App
                         default:
                             throw new NotFound();
                     }
+                    break;
+                case 'panel.leasing':
+                    $type = isset($in['config']) ? 'config' : 'listing';
+                    $asset = (int) ($in[$type] ?? 0);
+                    $lender = is_string($in['lender'] ?? null) ? $in['lender'] : '';
+                    $back .= '?' . $type . '=' . $asset;
+                    $id = $type === 'config' ? $this->market()->rentNew($p, $asset, $lender) : $this->market()->rentListing($p, $asset, $lender);
+                    Session::flash('ok', 'flash.lease_signed', ['name' => Lenders::ALL[$lender]['name'] ?? '']);
+                    $back = $this->url('panel.fleet');
                     break;
                 case 'panel.bank':
                     $type = isset($in['config']) ? 'config' : 'listing';
@@ -1344,6 +1405,8 @@ final class App
             'city' => $db->query('SELECT c.slug, c.name, c.name_en, co.name AS `group`, co.name_en AS group_en
                                   FROM cities c JOIN countries co ON co.code = c.country_code ORDER BY c.slug')->fetchAll(),
             'company' => $db->query("SELECT slug, name, name AS name_en, '' AS `group`, '' AS group_en FROM companies ORDER BY name")->fetchAll(),
+            'lender' => array_map(static fn ($code, $l) => ['slug' => $code, 'name' => $l['name'], 'name_en' => $l['name'], 'group' => '', 'group_en' => ''],
+                array_keys(Lenders::ALL), Lenders::ALL),
             'vehicle' => $db->query("SELECT slug, CONCAT(brand, ' ', name) AS name, CONCAT(brand, ' ', name_en) AS name_en,
                                      kind AS `group`, kind AS group_en FROM vehicle_models ORDER BY kind = 'bus', kind, brand, sort")->fetchAll(),
         ];
