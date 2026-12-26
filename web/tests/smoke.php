@@ -129,6 +129,7 @@ $open = static function (bool $inside) use ($slugs): void {
             $path = Routes::path($route, $lang, ['slug' => $slugs[$route] ?? '']);
             [$status, $body] = http('GET', $path);
             check($status === 200 && str_contains($body, '</html>'), "página {$path}: {$status}");
+            check(!$inside || str_contains($body, 'class="side"'), "página {$path}: lleva el menú lateral");
         }
     }
 };
@@ -137,6 +138,9 @@ check(http('GET', '/es/panel')[0] === 303, 'panel: sin entrar lleva al acceso');
 preg_match('/_csrf" value="(\w+)/', http('GET', '/es/entrar')[1], $m);
 check(http('POST', '/es/entrar', http_build_query(['_csrf' => $m[1] ?? '', 'email' => $email, 'password' => $password]), ['Content-Type: application/x-www-form-urlencoded'])[0] === 303, 'entrar');
 $open(true);
+foreach (['companies', 'market', 'vehicles', 'cities'] as $route) {
+    check(str_contains(http('GET', Routes::path($route, 'es'))[1], 'class="side"'), "página {$route}: con la sesión abierta lleva el menú lateral");
+}
 
 // ------------------------------------------------------------------ Un trabajo de la bolsa: solo se cobra conduciéndolo
 

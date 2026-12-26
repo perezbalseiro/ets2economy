@@ -262,8 +262,6 @@ return [
     'panel.ledger' => 'Economy',
     'panel.client' => 'API - Tracker',
     'panel.settings' => 'Settings',
-    'panel.driver' => 'Driver',
-    'panel.stage' => 'Stage',
     'panel.clock' => 'Game clock',
     'panel.reputation' => 'Reputation',
     'panel.cash' => 'Money',
