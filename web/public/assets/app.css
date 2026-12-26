@@ -537,3 +537,19 @@ a.tile .price { margin-top: auto; }
 .trip-map__mark circle { fill: var(--blue); }
 .trip-map__mark--bad circle { fill: var(--bad); }
 .trip-map__mark text { fill: #0c171c; font-weight: 800; text-anchor: middle; }
+
+/* Taller */
+.wear { width: 100%; min-width: 90px; height: 8px; border-radius: 99px; display: block; background: var(--surface-2); }
+.wear rect { fill: var(--ok); }
+.wear--mid rect { fill: var(--accent); }
+.wear--high rect { fill: var(--bad); }
+.wear rect.wear__fixed { fill: var(--muted); }
+.workshop { scroll-margin-top: 80px; }
+.workshop__head { display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; align-items: center; justify-content: space-between; }
+.workshop td:nth-child(2) { width: 34%; }
+.workshop td .btn { white-space: nowrap; }
+@media (max-width: 640px) {
+    .workshop thead { display: none; }
+    .workshop .workshop__parts tr { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem .6rem; padding: .7rem 0; border-bottom: 1px solid var(--line); }
+    .workshop .workshop__parts td { border: 0; padding: 0; width: auto; }
+}
