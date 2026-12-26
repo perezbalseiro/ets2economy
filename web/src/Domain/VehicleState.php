@@ -187,7 +187,16 @@ final class VehicleState
             $last = $vehicle['game_sample'] === null ? null : json_decode($vehicle['game_sample'], true);
             // El remolque no tiene cuentakilómetros: hace los del camión que tira de él
             $tractor = $kind === 'trailer' ? self::plate($data['truck_plate'] ?? null) : '';
+            $written = $last['written'] ?? null;
+            if ($written !== null && self::distance($written, (float) $odometer, $wear) < self::distance($last, (float) $odometer, $wear)) {
+                // El juego acaba de cargar lo que escribió la web: la diferencia con la muestra anterior no es un golpe ni un viaje
+                $last = null;
+                $written = null;
+            }
             $sample = ['t' => $gameTime, 'odo' => (float) $odometer, 'wear' => $wear, 'tractor' => $tractor, 'km' => 0.0];
+            if ($written !== null) {
+                $sample['written'] = $written;
+            }
             $km = 0.0;
             // Si se carga una partida anterior o se engancha a otro camión, esta muestra solo sirve de nuevo punto de partida
             if ($last && $gameTime >= $last['t'] && $tractor === $last['tractor'] && $odometer >= $last['odo'] && $odometer - $last['odo'] < 2000) {
@@ -210,6 +219,34 @@ final class VehicleState
             }
             $this->db->prepare('UPDATE vehicles SET game_sample = ? WHERE id = ?')->execute([json_encode($sample), $vehicle['id']]);
         }
+    }
+
+    /**
+     * La web acaba de preparar una partida con este vehículo. El juego seguirá mandando muestras de la anterior hasta que la cargue,
+     * así que se apunta lo escrito para reconocer el cambio cuando llegue.
+     */
+    public function written(int $vehicleId): void
+    {
+        $q = $this->db->prepare('SELECT * FROM vehicles WHERE id = ?');
+        $q->execute([$vehicleId]);
+        $vehicle = $q->fetch();
+        if (!$vehicle || $vehicle['game_sample'] === null) {
+            return; // la primera muestra ya es punto de partida
+        }
+        $sample = json_decode($vehicle['game_sample'], true);
+        $sample['written'] = ['odo' => (float) $vehicle['odometer_km'], 'wear' => array_column(self::wear($vehicle), 'wear')];
+        $sample['written']['wear'] = array_combine(self::parts($vehicle), $sample['written']['wear']);
+        $this->db->prepare('UPDATE vehicles SET game_sample = ? WHERE id = ?')->execute([json_encode($sample), $vehicleId]);
+    }
+
+    /** Cuánto se parece una muestra a un estado: un kilómetro pesa como una milésima de desgaste. */
+    private static function distance(array $state, float $odometer, array $wear): float
+    {
+        $d = abs($odometer - $state['odo']) / 1000;
+        foreach ($wear as $part => $w) {
+            $d += abs($w - $state['wear'][$part]);
+        }
+        return $d;
     }
 
     /** Kilómetros hechos sin el juego (entregas simuladas de la alpha) con los vehículos que conduce el jugador. */

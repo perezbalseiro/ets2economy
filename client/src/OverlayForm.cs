@@ -36,9 +36,9 @@ namespace Ets2Economy
             BackColor = Dashboard.Back;
             Opacity = Math.Min(1, Math.Max(0.4, settings.OverlayOpacity));
             Rescale(settings.OverlayScale);
-            var saved = TrackerForm.Numbers(settings.OverlayPosition, 2);
+            var saved = TrackerView.Numbers(settings.OverlayPosition, 2);
             var area = Screen.PrimaryScreen.WorkingArea;
-            Location = saved != null && TrackerForm.OnScreen(new Rectangle(saved[0], saved[1], Width, Height)) ? new Point(saved[0], saved[1]) : new Point(area.Right - Width - 24, area.Top + 24);
+            Location = saved != null && TrackerView.OnScreen(new Rectangle(saved[0], saved[1], Width, Height)) ? new Point(saved[0], saved[1]) : new Point(area.Right - Width - 24, area.Top + 24);
             BuildMenu();
         }
 
@@ -68,7 +68,7 @@ namespace Ets2Economy
             Item(T.L("Pantalla amarilla", "Yellow display"), _settings.OverlayLight, () => { _settings.OverlayLight = !_settings.OverlayLight; Invalidate(); });
             Item(T.L("Aviso sonoro", "Warning sound"), _settings.TachoSound, () => _settings.TachoSound = !_settings.TachoSound);
             _menu.Items.Add(new ToolStripSeparator());
-            Item(T.L("Volver al tracker", "Back to the tracker"), false, _tracker.ShowTracker);
+            Item(T.L("Abrir el tracker", "Open the tracker"), false, _tracker.OpenTracker);
             Item(T.L("Ocultar (Ctrl+F9)", "Hide (Ctrl+F9)"), false, Hide);
         }
 
@@ -98,7 +98,7 @@ namespace Ets2Economy
             base.OnPaint(e);
             e.Graphics.ScaleTransform(Factor, Factor);
             // Con un aviso activo, dos segundos de cifras y dos de texto
-            TachoDevice.Draw(e.Graphics, _screen, _settings.OverlayLight, _ticks / 8 % 2 == 0, _tracker.Frame, _tracker.Status, _tracker.HasProfile, _tracker.OtherProfile, _tracker.Finished);
+            TachoDevice.Draw(e.Graphics, _screen, _settings.OverlayLight, _ticks / 8 % 2 == 0, _tracker.Frame, _tracker.Status, _tracker.HasProfile, _tracker.OtherProfile, _tracker.Finished, _tracker.AidWarning);
         }
 
         private TachoDevice.Key KeyAt(Point client) => TachoDevice.KeyAt(new PointF(client.X / Factor, client.Y / Factor));
@@ -108,7 +108,7 @@ namespace Ets2Economy
 
         public void Press(TachoDevice.Key key)
         {
-            if (key == TachoDevice.Key.Back) _tracker.ShowTracker();
+            if (key == TachoDevice.Key.Back) _tracker.OpenTracker();
             else if (key == TachoDevice.Key.Ok) ShowMain();
             else if (key != TachoDevice.Key.None)
             {
@@ -123,7 +123,7 @@ namespace Ets2Economy
             var key = KeyAt(e.Location);
             if (key == _hover) return;
             _hover = key;
-            _tip.SetToolTip(this, key == TachoDevice.Key.Back ? T.L("Volver al tracker", "Back to the tracker") : key == TachoDevice.Key.Ok ? T.L("Pantalla principal", "Main screen")
+            _tip.SetToolTip(this, key == TachoDevice.Key.Back ? T.L("Abrir el tracker", "Open the tracker") : key == TachoDevice.Key.Ok ? T.L("Pantalla principal", "Main screen")
                 : key == TachoDevice.Key.Up ? T.L("Pantalla anterior", "Previous screen") : key == TachoDevice.Key.Down ? T.L("Pantalla siguiente", "Next screen") : "");
         }
 

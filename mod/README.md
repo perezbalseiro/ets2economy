@@ -4,17 +4,20 @@
 
 | Qué | Cómo |
 | --- | --- |
-| Menús sin banco, concesionarios, inmobiliaria, agencia de empleo, conductores, garajes, correo, viaje rápido, registro de la trayectoria, catálogo ni mercados de cargas | `def/ui_*` |
+| Menús sin banco, concesionarios, inmobiliaria, agencia de empleo, conductores, garajes, correo, viaje rápido, registro de la trayectoria, catálogo, mercado de mercancías ni mercados externos | `def/ui_*` |
 | Los trabajos del juego dan 0 v€ y 0 de experiencia. Cancelar o dañar la carga no resta | `def/economy_data.sii` |
+| Las cámaras de fuera de la cabina (exterior, aérea, techo, parachoques, rueda y televisión) quedan con un campo de visión de 1 grado, así que no sirven aunque se les vuelva a asignar una tecla. Siguen la interior y la de asomarse por la ventanilla | `def/camera/units/*` |
+| Menú sin modo foto, que permite ver el camión desde fuera | `def/ui_index_full_config.sui` |
 | Garajes y conductores a 99.999.999, para que no se puedan comprar aunque se llegue a su pantalla | `def/economy_data.sii` |
 | Euro mostrado como `v€` | `def/economy_data.sii` |
 | Textos que remiten a la web y explican las pausas de 15, 30 y 45 minutos | `locale/*/local.override.sii` |
 
-«Trabajo rápido» se queda: por ahí se coge el trabajo aceptado en la web y la primera entrega que exige ETS2.
+«Trabajo rápido» y «Mercado de transportes» se quedan. Por el primero se coge el trabajo aceptado en la web con un camión de la empresa, y la primera entrega que exige ETS2; por el segundo, el trabajo de la web con el camión propio.
 
 ## Lo que un mod no puede cambiar
 
 - La pantalla de descanso salta horas enteras; ese paso está en el ejecutable del juego. Las pausas cortas se hacen paradas, y las cuenta el tacógrafo.
+- Los retrovisores en pantalla, el navegador emergente y las demás ventanas se quitan desde el programa (`client/src/DrivingAids.cs`): sus pantallas están en `base.scs`.
 - Se puede entrar en un concesionario o en una empresa conduciendo hasta ella. Lo que se haga ahí no llega a la web.
 - Combustible, peajes, reparaciones y multas restan dinero en el juego. Las multas no se ponen a 0 para que el juego siga avisando de ellas: salen en el registro de cada viaje.
 
@@ -24,6 +27,8 @@
 python3 mod/build.py                                  # mod/build/ets2economy.scs y mod/build/workshop/
 python3 mod/check.py <def extraído> <locale extraído>  # con cada versión nueva de ETS2 (ver tools/vehicles/README.md)
 ```
+
+`build.py` comprueba que las entradas del zip no lleven marcas de Unix: ETS2 las rechaza con `[zipfs] Failed to process incompatible zip entry` en `game.log.txt` y el mod queda activo pero vacío.
 
 Los ficheros de `def/` sustituyen enteros a los del juego. Si `check.py` avisa de que SCS ha añadido campos, hay que rehacerlos sobre los nuevos y cambiar `compatible_versions` en `manifest.sii`.
 

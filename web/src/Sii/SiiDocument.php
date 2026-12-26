@@ -11,7 +11,7 @@ namespace Ets2Economy\Sii;
  */
 final class SiiDocument
 {
-    /** @var list<array{class:string, id:string, attributes:array<string, string|list<string>>}> */
+    /** @var array<int, array{class:string, id:string, attributes:array<string, string|list<string>>}> con huecos si se quitan unidades */
     private array $units = [];
     /** @var array<string, int> id => posición */
     private array $index = [];
@@ -53,6 +53,7 @@ final class SiiDocument
                 throw new SiiException("Línea no reconocida en {$current['id']}: {$line}");
             }
             [, $name, $idx, $value] = $m;
+            $value = self::repair($name, $value);
             if ($m[2] !== '' || str_contains($line, '[]')) {
                 // "nombre: N" ya se leyó como escalar; al llegar el primer elemento pasa a array
                 if (!is_array($current['attributes'][$name] ?? null)) {
@@ -67,11 +68,33 @@ final class SiiDocument
         return $doc;
     }
 
+    /**
+     * Las partidas que la web preparó hasta el 2026-12-26 llevan negativos en campos sin signo («Expecting unsigned value, found '-'»),
+     * los valores vacíos como número y los giros con coma. Se corrigen al leerlas para poder seguir con ellas.
+     */
+    private static function repair(string $name, string $value): string
+    {
+        if ($value === '4294967295' || ($value === '65535' && $name === 'urgency') || ($value === '-1' && $name === 'online_job_id')) {
+            return 'nil';
+        }
+        if ($name === 'company_check_hash' && $value[0] === '-') {
+            return sprintf('%u', (int) $value);
+        }
+        return $value !== '' && $value[0] === '(' ? preg_replace('/^\(([^,;()]+), ([^,;()]+, [^,;()]+, [^,;()]+)\)$/', '($1; $2)', $value) : $value;
+    }
+
     /** @param array{class:string, id:string, attributes:array<string, string|list<string>>} $unit */
     public function add(array $unit): void
     {
-        $this->index[$unit['id']] = count($this->units);
         $this->units[] = $unit;
+        $this->index[$unit['id']] = array_key_last($this->units);
+    }
+
+    public function remove(string $id): void
+    {
+        if (isset($this->index[$id])) {
+            unset($this->units[$this->index[$id]], $this->index[$id]);
+        }
     }
 
     /** @return list<array{class:string, id:string, attributes:array<string, string|list<string>>}> */

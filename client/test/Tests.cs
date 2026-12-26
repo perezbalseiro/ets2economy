@@ -37,10 +37,11 @@ public static class Tests
             Tacho(Path.Combine(tmp, "tacho"));
             Device();
             Live();
+            Steps();
             Sync(Path.Combine(tmp, "sync"));
             Log(Path.Combine(tmp, "log"));
             Render(Environment.GetEnvironmentVariable("ETS2E_TEST_RENDER") ?? Path.Combine(tmp, "render"));
-            if (Environment.OSVersion.Platform == PlatformID.Win32NT) Windows(Environment.GetEnvironmentVariable("ETS2E_TEST_RENDER"));
+            if (Environment.OSVersion.Platform == PlatformID.Win32NT) Windows(Environment.GetEnvironmentVariable("ETS2E_TEST_RENDER"), tmp);
             string? url = Environment.GetEnvironmentVariable("ETS2E_TEST_URL");
             if (!string.IsNullOrEmpty(url)) EndToEnd(tmp, new WebApi(url, Environment.GetEnvironmentVariable("ETS2E_TEST_TOKEN") ?? ""));
         }
@@ -124,6 +125,25 @@ public static class Tests
         bool refused = false;
         try { GameProfiles.Rewrite(new GameProfile(mine, "Camión Ñ"), "Z"); } catch (InvalidOperationException) { refused = true; }
         Check(refused, "mod: se niega a tocar un perfil que no es nuestro");
+        // Ayudas de conducción: se apagan solo en el perfil de la web y se ve si el jugador las vuelve a activar
+        string cfg = Path.Combine(profile.Folder, "config.cfg"), keys = Path.Combine(profile.Folder, "controls.sii");
+        Check(DrivingAids.Active(home, profile).Count == 0, "ayudas: perfil nuevo, sin ficheros todavía");
+        const string Rest = "uset g_lang \"es_es\"\nuset g_hud_notifications_keep_hidden \"0\"\n", Keep = " config_lines[1]: \"mix cam1 `keyboard.key1?0 | semantical.cam1?0`\"\r\n config_lines[2]: \"mix quickload `keyboard.f11?0 | semantical.quickload?0`\"\r\n";
+        string aidsOn = Rest + "uset g_mirrors \"3\"\nuset g_adviser_keep_hidden \"0\"\nuset g_adviser_widget_minimap \"1\"\n";
+        string keysOn = Keep + " config_lines[3]: \"mix cam2 `keyboard.key2?0 | semantical.cam2?0`\"\r\n config_lines[4]: \"mix showhud `keyboard.f3?0`\"\r\n config_lines[5]: \"mix advpagep `semantical.advpagep?0`\"\r\n";
+        File.WriteAllText(cfg, aidsOn);
+        File.WriteAllText(keys, keysOn);
+        Check(DrivingAids.Active(home, profile).Count == 3, "ayudas: las reconoce");
+        DrivingAids.Remove(home, profile);
+        Check(File.ReadAllText(cfg) == Rest + "uset g_mirrors \"0\"\nuset g_adviser_keep_hidden \"1\"\nuset g_adviser_widget_minimap \"0\"\n", "ayudas: apagadas en la configuración sin tocar lo demás");
+        Check(File.ReadAllText(keys) == Keep + " config_lines[3]: \"mix cam2 `semantical.cam2?0`\"\r\n config_lines[4]: \"mix showhud ``\"\r\n config_lines[5]: \"mix advpagep `semantical.advpagep?0`\"\r\n", "ayudas: sin tecla, y la carga rápida sigue");
+        Check(DrivingAids.Active(home, profile).Count == 0, "ayudas: no queda ninguna");
+        File.WriteAllText(cfg, File.ReadAllText(cfg).Replace("g_mirrors \"0\"", "g_mirrors \"1\""));
+        Check(DrivingAids.Active(home, profile).Count == 1, "ayudas: ve la que se reactiva jugando");
+        File.WriteAllText(Path.Combine(mine, "controls.sii"), keysOn);
+        DrivingAids.Remove(home, new GameProfile(mine, "Camión Ñ"));
+        Check(File.ReadAllText(Path.Combine(mine, "controls.sii")) == keysOn, "ayudas: no toca un perfil normal");
+        File.Delete(Path.Combine(mine, "controls.sii"));
         string p = profile.Folder;
 
         // Reinicio de la cuenta: el perfil anterior se aparta entero y el nuevo conserva el nombre
@@ -355,6 +375,49 @@ public static class Tests
         Check(TachoDevice.KeyAt(new System.Drawing.PointF(130, 110)) == TachoDevice.Key.Up && TachoDevice.KeyAt(new System.Drawing.PointF(130, 50)) == TachoDevice.Key.None, "teclas");
     }
 
+    /// <summary>La instrucción de cada momento del juego.</summary>
+    private static void Steps()
+    {
+        const Activity D = Activity.Drive, R = Activity.Rest;
+        var guide = new Guide();
+        var info = new GuideInfo { Profile = "ETS2 Economy" };
+        var fresh = Shift(8 * H, (D, 60)).Status();
+        var f = LiveFrame.Parse(Encoding.UTF8.GetBytes(LiveJson));
+        string Key(LiveFrame? frame, TachoStatus? s = null, bool tacho = true, LiveDelivery? done = null, bool cancelled = false, bool other = false) =>
+            (guide.Now(frame, other, done, cancelled, s ?? fresh, tacho, info)?.Key ?? "").Split('|')[0];
+        Check(Key(null) == "", "sin juego no hay instrucciones");
+        info.Launching = true;
+        Check(Key(null) == "open" && Key(new LiveFrame()) == "open", "al abrir ETS2");
+        info.Launching = false;
+        Check(Key(f) == "job" && guide.Now(f, false, null, false, fresh, true, info)!.Title.Contains("Clermont-Ferrand"), "trabajo en marcha");
+        f.NavKm = 0.6;
+        Check(Key(f) == "arrive", "llegando");
+        f.NavKm = 0;
+        Check(Key(f) == "job", "sin ruta en el GPS no es llegar");
+        Check(Key(f, done: new LiveDelivery()) == "done" && Key(f, cancelled: true) == "cancelled" && Key(f, other: true) == "other", "fin del trabajo y otro perfil");
+        f.Job = null;
+        Check(Key(f) == "board", "sin trabajo aceptado");
+        info.First = true;
+        Check(Key(f) == "first", "entrega obligatoria de ETS2");
+        info.Job = "Manzanas, Valencia - Madrid";
+        Check(Key(f) == "take", "trabajo aceptado en la web");
+        string Take() => guide.Now(f, false, null, false, fresh, true, info)!.Text;
+        Check(Take().Contains(T.L("Trabajo rápido", "Quick Job")), "con el camión de la empresa");
+        info.OwnTruck = true;
+        Check(Take().Contains(T.L("Mercado de transportes", "Freight Market")) && !Take().Contains(T.L("Trabajo rápido", "Quick Job")), "con el camión propio");
+        info.OwnTruck = false;
+        info.Sync = SyncState.Working;
+        Check(Key(f, done: new LiveDelivery()) == "sync", "mientras se pone al día");
+        info.Sync = SyncState.LoadByHand;
+        Check(Key(f) == "load", "si ETS2 no la carga solo");
+        info.Sync = SyncState.Waiting;
+        Check(Key(f) == "take", "en espera no se dice nada");
+        var tired = Shift(8 * H, (D, 230)).Status();
+        Check(Key(f, tired) == "soonBreak" && Key(f, tired, tacho: false) == "take" && Key(f, Shift(8 * H, (D, 280)).Status()) == "stopBreak", "aviso de pausa, solo con tacógrafo");
+        Check(Key(f, Shift(8 * H, (D, 230), (R, 20)).Status()) == "take" && Key(f, Shift(8 * H, (D, 230), (R, 45)).Status()) == "rested", "fin de la pausa");
+        Check(Key(f) == "take" && Key(f, Shift(8 * H, (D, 60), (R, 60)).Status()) == "take", "al volver a conducir se quita");
+    }
+
     /// <summary>Lo que el tacógrafo deja para el historial de viajes de la web.</summary>
     private static void Log(string dir)
     {
@@ -460,7 +523,23 @@ public static class Tests
         Shot(dir, "tracker-compensar", Dashboard.TrackerSize, 1, g => Dashboard.DrawTracker(g, f, t.Status(), true, false));
         Shot(dir, "overlay-pasado", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, true, f, over, true, false));
         Shot(dir, "tracker-sin-juego", Dashboard.TrackerSize, 1, g => Dashboard.DrawTracker(g, null, new Tachograph().Status(), true, false));
+        Shot(dir, "overlay-ayudas", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, true, f, t.Status(), true, false, null, true));
+        Shot(dir, "overlay-ayudas-2", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, false, f, t.Status(), true, false, null, true));
         Shot(dir, "overlay-sin-juego", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, true, null, new Tachograph().Status(), true, false));
+        void Step(string name, System.Drawing.Color back, GuideStep? step)
+        {
+            using var image = GuideForm.Render(step!, 1.5f);
+            Check(image.GetPixel(0, 0).A == 0 && image.GetPixel(image.Width / 2, 8).A is > 100 and < 200, "la instrucción es translúcida");
+            using var on = new System.Drawing.Bitmap(image.Width + 60, image.Height + 60);
+            using (var g = System.Drawing.Graphics.FromImage(on)) { g.Clear(back); g.DrawImage(image, 30, 30, image.Width, image.Height); }
+            on.Save(Path.Combine(dir, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
+        }
+        var guide = new Guide();
+        var info = new GuideInfo { Profile = "ETS2 Economy", Launching = true };
+        Step("instruccion-abrir", System.Drawing.Color.SteelBlue, guide.Now(null, false, null, false, t.Status(), true, info));
+        Step("instruccion-trabajo", System.Drawing.Color.WhiteSmoke, guide.Now(f, false, null, false, new Tachograph().Status(), true, info));
+        Step("instruccion-terminado", System.Drawing.Color.DarkOliveGreen, guide.Now(f, false, new LiveDelivery(), false, t.Status(), true, info));
+        Step("instruccion-pausa", System.Drawing.Color.Gray, guide.Now(f, false, null, false, over, true, info));
         Check(Directory.GetFiles(dir, "*.png").Length >= 6, "se dibujan las ventanas");
     }
 
@@ -473,9 +552,8 @@ public static class Tests
     }
 
     /// <summary>Las ventanas de verdad, con otra a pantalla completa que hace de ETS2.</summary>
-    private static void Windows(string? shots)
+    private static void Windows(string? shots, string tmp)
     {
-        using var icon = new System.Drawing.Icon(new MemoryStream(GameInstall.Resource("icon.ico")));
         using var game = new System.Windows.Forms.Form { FormBorderStyle = System.Windows.Forms.FormBorderStyle.None, WindowState = System.Windows.Forms.FormWindowState.Maximized, BackColor = System.Drawing.Color.SteelBlue };
         using var map = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew(LiveReader.MapName, 8192);
         using var view = map.CreateViewAccessor();
@@ -483,27 +561,42 @@ public static class Tests
         view.Write(4, json.Length);
         view.WriteArray(8, json, 0, json.Length);
         view.Write(0, 2);
-        using var tracker = new Tracker(new Settings(), icon, save: false);
-        tracker.ShowTracker();
-        Wait(600);
-        Check(tracker.Frame?.Truck == "Volvo FH", "el tracker recibe los datos");
-        Capture(shots, "win-tracker");
+        string owner = "prueba-" + Guid.NewGuid().ToString("N");
+        using var tracker = new Tracker(new Settings(), save: false, Path.Combine(tmp, "telemetry"));
+        tracker.UseProfile("ETS2 Economy", owner);
         game.Show();
         game.Activate();
         Wait(300);
         var front = GetForegroundWindow();
         Check(front == game.Handle, "el juego tiene el foco");
-        tracker.ShowOverlay();
+        OverlayForm? Overlay() => System.Windows.Forms.Application.OpenForms.OfType<OverlayForm>().SingleOrDefault(w => w.Visible);
         Wait(1500);
-        var overlay = System.Windows.Forms.Application.OpenForms.OfType<OverlayForm>().Single();
-        Check(overlay.Visible && (GetWindowLong(overlay.Handle, -20) & 8) != 0, "el tacógrafo se ve");
+        Check(tracker.Frame?.Truck == "Volvo FH", "el tracker recibe los datos");
+        Check(Overlay() != null && (GetWindowLong(Overlay()!.Handle, -20) & 8) != 0, "el tacógrafo sale solo al empezar el trabajo");
         Check(GetForegroundWindow() == front, "y no le quita el foco al juego");
-        Check(!System.Windows.Forms.Application.OpenForms.OfType<TrackerForm>().Any(w => w.Visible), "el tracker se convierte en tacógrafo");
         Capture(shots, "win-overlay");
-        overlay.Press(TachoDevice.Key.Down);
+        Overlay()!.Press(TachoDevice.Key.Down);
         Wait(100);
         Check(GetForegroundWindow() == front, "las teclas tampoco le quitan el foco");
-        // Entrega: el juego avisa y retira el trabajo
+
+        // Instrucción en el centro
+        using (var guide = new GuideForm())
+        {
+            var step = new Guide().Now(tracker.Frame, false, null, false, new Tachograph().Status(), true, new GuideInfo())!;
+            var screen = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+            var now = DateTime.UtcNow;
+            guide.Tell(step, null, now);
+            Check(!guide.Visible, "con el juego tapado no sale");
+            guide.Tell(step, screen, now);
+            Wait(300);
+            Check(guide.Visible && GetForegroundWindow() == front && (GetWindowLong(guide.Handle, -20) & 0x20) != 0, "la instrucción sale sin quitar el foco y deja pasar los clics");
+            Capture(shots, "win-instruccion");
+            guide.Tell(step, screen, now.AddSeconds(step.Seconds + 1));
+            Check(!guide.Visible, "y se quita sola");
+            guide.Tell(step, screen, now.AddSeconds(step.Seconds + 2));
+            Check(!guide.Visible, "sin repetirse");
+        }
+
         int seq = 2;
         void Send(string text)
         {
@@ -513,28 +606,60 @@ public static class Tests
             view.WriteArray(8, j, 0, j.Length);
             view.Write(0, seq += 2);
         }
-        string noJob = LiveJson.Substring(0, LiveJson.IndexOf("\"job\"")) + "\"job\":null,\"deliveries\":1,\"delivery\":{\"distance.km\":982.000,\"cargo.damage\":0.020}}";
-        Send(noJob);
+        string head = LiveJson.Substring(0, LiveJson.IndexOf("\"job\""));
+        string menu = head.Replace("\"paused\":false", "\"paused\":true");
+        // Entrega: el juego avisa y retira el trabajo
+        const string Done = "\"deliveries\":1,\"ended\":1,\"delivery\":{\"distance.km\":982.000,\"cargo.damage\":0.020}}";
+        Send(head + "\"job\":null," + Done);
         Wait(700);
-        Check(tracker.Finished != null && tracker.Finished.To == "Clermont-Ferrand" && tracker.Finished.Km == 982 && overlay.Visible, "al entregar anuncia el trabajo terminado");
+        Check(tracker.Finished != null && tracker.Finished.To == "Clermont-Ferrand" && tracker.Finished.Km == 982 && Overlay() != null, "al entregar anuncia el trabajo terminado");
         Capture(shots, "win-terminado");
-        Wait(20500);
-        Check(tracker.Finished == null && !overlay.Visible, "y se cierra solo");
-        Send(LiveJson.Substring(0, LiveJson.Length - 1) + ",\"deliveries\":1,\"delivery\":null}");
+        Wait(5500);
+        Check(Overlay() != null, "sigue mientras no se sale al menú");
+        Send(System.Text.RegularExpressions.Regex.Replace(menu, "\"truck_id\":\"[^\"]*\"", "\"truck_id\":\"\"") + "\"job\":null," + Done);
         Wait(700);
-        Check(overlay.Visible && GetForegroundWindow() == front, "vuelve con el siguiente trabajo, sin quitar el foco");
+        Check(Overlay() == null, "y se cierra al salir al menú");
+        string next = LiveJson.Substring(0, LiveJson.Length - 1) + ",\"deliveries\":1,\"ended\":1,\"delivery\":null}";
+        Send(next.Replace("\"paused\":false", "\"paused\":true"));
+        Wait(700);
+        Check(Overlay() == null, "cargando la partida todavía no");
+        Send(next);
+        Wait(700);
+        Check(Overlay() != null && GetForegroundWindow() == front, "vuelve con el siguiente trabajo, sin quitar el foco");
         tracker.ToggleOverlay();
-        Check(!overlay.Visible, "Ctrl+F9 lo quita");
-        tracker.ShowTracker();
-        Wait(200);
-        Check(System.Windows.Forms.Application.OpenForms.OfType<TrackerForm>().Single().Visible, "y se vuelve al tracker");
+        Wait(700);
+        Check(Overlay() == null, "Ctrl+F9 lo quita y no vuelve solo");
+        tracker.SetAuto(false);
+        Send(head + "\"job\":null,\"deliveries\":1,\"ended\":2,\"delivery\":null}");
+        Wait(700);
+        Check(tracker.Cancelled && tracker.Finished == null, "trabajo cancelado");
+        Send(next.Replace("\"ended\":1", "\"ended\":2"));
+        Wait(700);
+        Check(Overlay() == null, "sin tacógrafo no sale");
+        tracker.SetAuto(true);
+        Check(Overlay() != null, "y al activarlo, sí");
+        tracker.UseProfile(null, "");
+        File.Delete(Tachograph.FileFor(owner));
         if (shots == null) return; // usa los ajustes del usuario: solo en el servidor de pruebas
+        tracker.Dispose();
         new Settings { Url = "http://127.0.0.1:9" }.Save();
-        System.Windows.Forms.Application.OpenForms.OfType<TrackerForm>().Single().Hide();
         using var main = new MainForm(true);
         main.Show();
+        main.Activate();
         Wait(4000);
         Capture(shots, "win-programa");
+        var bar = main.Controls.OfType<System.Windows.Forms.MenuStrip>().Single();
+        var settings = (System.Windows.Forms.ToolStripMenuItem)bar.Items[0];
+        settings.ShowDropDown();
+        Wait(300);
+        using (var b = new System.Drawing.Bitmap(settings.DropDown.Width, settings.DropDown.Height))
+        {
+            settings.DropDown.DrawToBitmap(b, settings.DropDown.ClientRectangle);
+            Check(b.GetPixel(b.Width - 6, b.Height / 2 - 20).GetBrightness() < 0.3 && settings.DropDownItems.Count == 7, "menú oscuro con letra clara");
+        }
+        Check(main.Controls.OfType<TrackerView>().Single() is { Visible: true, Height: > 200 }, "el tracker está siempre en la ventana");
+        Capture(shots, "win-menu");
+        settings.HideDropDown();
         main.Close();
     }
 

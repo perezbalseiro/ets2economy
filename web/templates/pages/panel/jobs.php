@@ -20,7 +20,7 @@ $this->meta = ['title' => $this->t('panel.jobs') . ' · ETS2 Economy'];
       </dl>
       <?php $from = Freight::companyName($job['from_company']); $to = Freight::companyName($job['to_company']) ?>
       <?php if ($from && $to): ?><p class="muted"><?= $this->te('jobs.companies', ['from' => $from, 'to' => $to]) ?></p><?php endif ?>
-      <p class="muted"><?= $this->te($job['status'] === 'in_progress' ? 'jobs.in_game' : 'jobs.drive_in_game') ?></p>
+      <p class="muted"><?= $this->te($job['status'] === 'in_progress' ? 'jobs.in_game' : ($own ? 'jobs.drive_own_truck' : 'jobs.drive_in_game')) ?></p>
       <div class="actions">
         <?php if ($simulate): ?>
         <form method="post"><?= $this->csrf() ?><input type="hidden" name="action" value="simulate">

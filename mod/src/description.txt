@@ -2,7 +2,7 @@
 
 You run your company at ets2economy.perezbalseiro.com and drive in ETS2. This mod leaves in the game only what the website decides.
 
-- Menus without the bank, dealers, garages for sale, recruitment, quick travel or freight and cargo markets.
+- Menus without the bank, dealers, garages for sale, recruitment, quick travel, cargo market or external markets.
 - Jobs pay no money and no experience in the game: the website does.
 - Prices shown in Virtual Euros (v€).
 

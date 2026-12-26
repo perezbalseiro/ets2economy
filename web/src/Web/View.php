@@ -80,6 +80,7 @@ final class View
         'panel.trips' => '<circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 19h8a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h8"/>',
         'panel.travel' => '<path d="M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/>',
         'panel.fleet' => '<path d="M2 6h11v10H2zM13 9h4l4 4v3h-8z"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+        'panel.store' => '<path d="M5 8h14l1 13H4z"/><path d="M8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5"/>',
         'panel.garages' => '<path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8M7 17h10"/>',
         'panel.workshop' => '<path d="M14.7 6.3a4 4 0 0 0-5.4 5l-6 6a1.9 1.9 0 0 0 2.7 2.7l6-6a4 4 0 0 0 5-5.4l-2.6 2.6-2.3-.6-.6-2.3z"/>',
         'panel.insurance' => '<path d="M12 3l8 3v5c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
@@ -161,7 +162,7 @@ final class View
         return match (true) {
             $parts !== [] => implode(', ', $parts),
             $l['kind'] === 'fine' => $this->t($this->i18n->has($offence) ? $offence : 'trips.fine.generic'),
-            is_string($l['data']['name'] ?? null) => $l['data']['name'],
+            is_string($l['data']['name'] ?? null) => (is_string($l['data']['slot'] ?? null) ? $this->slotName($l['data']['slot']) . ': ' : '') . $l['data']['name'],
             default => '',
         };
     }
@@ -221,6 +222,7 @@ final class View
         return match (true) {
             $r['reference_type'] === 'job' => $this->t('ledger.job', ['id' => $r['reference_id'], 'route' => $route]),
             in_array($r['reference_type'], ['fuel', 'toll'], true) => $this->t('ledger.' . $r['reference_type'], ['id' => $r['reference_id'], 'route' => $route]),
+            $r['reference_type'] === 'intro_job' => $this->t('ledger.intro_job'),
             $r['reference_type'] === 'fine' => $this->t('ledger.fine'),
             $r['reference_type'] === 'trip' => $this->t('ledger.trip', ['mode' => mb_strtolower($this->t('travel.mode_' . $r['trip_mode'])), 'route' => $route]),
             $r['reference_type'] === 'license' && preg_match('/^Curso (\S+)$/', $r['description'], $m) === 1 => $this->t('ledger.license', ['code' => $m[1]]),
