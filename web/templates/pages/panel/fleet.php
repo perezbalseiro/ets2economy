@@ -17,6 +17,7 @@ $this->meta = ['title' => $this->t('panel.fleet') . ' · ETS2 Economy'];
     <div class="grid">
       <?php foreach ($fleet as $v): $wear = \Ets2Economy\Domain\VehicleMarket::wear($v); ?>
       <article class="card">
+        <a href="<?= $this->url('panel.vehicle', ['slug' => $v['id']]) ?>" tabindex="-1" aria-hidden="true"><?= $this->vehiclePhoto($v['model_slug'], $v['model']) ?></a>
         <p class="tag"><?= $this->te('vehicle.' . $v['kind']) ?> · <?= $this->e($v['plate']) ?></p>
         <h3><a href="<?= $this->url('panel.vehicle', ['slug' => $v['id']]) ?>"><?= $this->e($v['model_name'] ? $this->name($v, 'model_name') : $v['model']) ?></a></h3>
         <?php $drives = in_array($v['id'], $driving, true); $overdue = \Ets2Economy\Domain\VehicleState::serviceIn($v) < 0;

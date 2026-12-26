@@ -12,8 +12,7 @@ $this->meta = [
     <h1><?= $this->te('catalog.h1') ?></h1>
     <p class="lead"><?= $this->te('catalog.lead', ['trucks' => $totals['trucks'], 'trailers' => $totals['trailers'], 'parts' => $this->num($totals['parts'])]) ?></p>
   </header>
-  <?php $photoDir = dirname(__DIR__, 2) . '/public/assets/vehicles/';
-  $kinds = ['truck', 'trailer', 'bus']; ?>
+  <?php $kinds = ['truck', 'trailer', 'bus']; ?>
   <nav class="tabs" aria-label="<?= $this->te('catalog.h1') ?>" data-kind-tabs>
     <?php foreach ($kinds as $kind): ?>
     <a href="#<?= $kind ?>s" data-kind="<?= $kind ?>"><?= $this->te('vehicle.' . $kind . 's') ?> <span class="muted small"><?= array_sum(array_map('count', $byKind[$kind] ?? [])) ?></span></a>
@@ -42,11 +41,9 @@ $this->meta = [
     <div class="catalog__brand" data-brand="<?= $i ?>">
       <h3 class="catalog__brand-name"><?= $this->e($kind === 'trailer' && $brand === 'Genérico' ? $this->t('catalog.generic') : $brand) ?></h3>
       <ul class="catalog__list">
-        <?php foreach ($models as $m): $photo = is_file($photoDir . $m['slug'] . '.webp') ? '/assets/vehicles/' . $m['slug'] . '.webp' : null; ?>
+        <?php foreach ($models as $m): ?>
         <li><a class="card vrow" href="<?= $this->url('vehicle', ['slug' => $m['slug']]) ?>">
-          <span class="vrow__photo<?= $photo ? '' : ' vrow__photo--none' ?>">
-            <?php if ($photo): ?><img src="<?= $photo ?>" alt="<?= $this->e($this->name($m)) ?>" loading="lazy" width="320" height="180"><?php else: ?><?= $this->icon('panel.fleet') ?><span class="small"><?= $this->te('catalog.photo_soon') ?></span><?php endif ?>
-          </span>
+          <?= $this->vehiclePhoto($m['slug'], $this->name($m)) ?>
           <span class="vrow__body">
             <span class="tag"><?= $m['dlc_name'] ? 'DLC ' . $this->e($m['dlc_name']) : $this->te('catalog.base_game') ?><?= $m['electric'] ? ' · ' . $this->te('catalog.electric') : '' ?></span>
             <strong class="vrow__name"><?= $this->e($this->name($m)) ?></strong>
