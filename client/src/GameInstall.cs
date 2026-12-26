@@ -23,6 +23,17 @@ namespace Ets2Economy
             return p.Length > 0;
         }
 
+        /// <summary>Ventana del juego, o cero.</summary>
+        public static IntPtr Window()
+        {
+            var w = IntPtr.Zero;
+            foreach (var p in Process.GetProcessesByName("eurotrucks2"))
+                using (p)
+                    try { if (w == IntPtr.Zero) w = p.MainWindowHandle; }
+                    catch (InvalidOperationException) { /* se acaba de cerrar */ }
+            return w;
+        }
+
         /// <summary>Abre el juego por Steam con su carpeta de datos en <paramref name="home"/> en vez de en Documentos.</summary>
         public static void Launch(string home)
         {

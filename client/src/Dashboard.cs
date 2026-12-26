@@ -13,8 +13,6 @@ namespace Ets2Economy
             Muted = Color.FromArgb(150, 170, 180), Good = Color.FromArgb(90, 200, 130), Bad = Color.FromArgb(240, 110, 100);
 
         public static readonly Size TrackerSize = new Size(1000, 640);
-        /// <summary>Hueco del botón «Tacógrafo sobre el juego», que es un control de verdad.</summary>
-        public static readonly Rectangle OverlayButton = new Rectangle(780, 14, 200, 34);
 
         public static (float scale, float x, float y) Fit(Size window, Size design)
         {
@@ -39,7 +37,7 @@ namespace Ets2Economy
             return (day ? T.L(DaysEs[d], DaysEn[d]) + " " : "") + (minute / 60 % 24).ToString("00") + ":" + (minute % 60).ToString("00");
         }
 
-        private static string StopName(TachoStatus s) => s.Stop == StopKind.Break ? T.L("pausa de ", "break of ") + s.BreakNeed + " min"
+        public static string StopName(TachoStatus s) => s.Stop == StopKind.Break ? T.L("pausa de ", "break of ") + s.BreakNeed + " min"
             : s.Stop == StopKind.DailyRest ? T.L("descanso diario de ", "daily rest of ") + s.DailyRestNeed / 60 + " h"
             : T.L("descanso semanal", "weekly rest");
 
@@ -78,8 +76,8 @@ namespace Ets2Economy
         public static void DrawTracker(Graphics g, LiveFrame? f, TachoStatus s, bool hasProfile, bool otherProfile)
         {
             Setup(g);
-            Write(g, f == null ? "ETS2 Economy" : f.Truck == "" ? "Euro Truck Simulator 2" : f.Truck, 22, true, Ink, new RectangleF(20, 14, 470, 34));
-            if (f != null && f.GameTime > 0) Write(g, Clock(f.GameTime) + (f.Paused ? T.L("  (en pausa)", "  (paused)") : ""), 22, true, Accent, new RectangleF(500, 14, 270, 34), StringAlignment.Far);
+            Write(g, f == null ? "ETS2 Economy" : f.Truck == "" ? "Euro Truck Simulator 2" : f.Truck, 22, true, Ink, new RectangleF(20, 14, 650, 34));
+            if (f != null && f.GameTime > 0) Write(g, Clock(f.GameTime) + (f.Paused ? T.L("  (en pausa)", "  (paused)") : ""), 22, true, Accent, new RectangleF(680, 14, 300, 34), StringAlignment.Far);
 
             Driving(g, new RectangleF(20, 62, 310, 300), f);
             Job(g, new RectangleF(345, 62, 635, 300), f);
@@ -264,7 +262,7 @@ namespace Ets2Economy
         }
 
         /// <summary>Los símbolos del tacógrafo: volante, cama y martillos cruzados.</summary>
-        private static void Symbol(Graphics g, Activity a, float cx, float cy, float r, Color color)
+        public static void Symbol(Graphics g, Activity a, float cx, float cy, float r, Color color)
         {
             using var p = new Pen(color, r / 6) { StartCap = LineCap.Round, EndCap = LineCap.Round };
             using var b = new SolidBrush(color);
