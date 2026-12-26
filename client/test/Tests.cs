@@ -404,7 +404,7 @@ public static class Tests
         string Take() => guide.Now(f, false, null, false, fresh, true, info)!.Text;
         Check(Take().Contains(T.L("Trabajo rápido", "Quick Job")), "con el camión de la empresa");
         info.OwnTruck = true;
-        Check(Take().Contains(T.L("Mercado de fletes", "Freight Market")) && !Take().Contains(T.L("Trabajo rápido", "Quick Job")), "con el camión propio");
+        Check(Take().Contains(T.L("Mercado de transportes", "Freight Market")) && !Take().Contains(T.L("Trabajo rápido", "Quick Job")), "con el camión propio");
         info.OwnTruck = false;
         info.Sync = SyncState.Working;
         Check(Key(f, done: new LiveDelivery()) == "sync", "mientras se pone al día");

@@ -28,7 +28,7 @@ namespace Ets2Economy
         public SyncState Sync = SyncState.Done;
 
         /// <summary>Menú de ETS2 donde espera el trabajo aceptado en la web.</summary>
-        public static string Market(bool ownTruck) => T.L("Mercado de trabajo › ", "Job Market › ") + (ownTruck ? T.L("Mercado de fletes", "Freight Market") : T.L("Trabajo rápido", "Quick Job"));
+        public static string Market(bool ownTruck) => T.L("Mercado de trabajo › ", "Job Market › ") + (ownTruck ? T.L("Mercado de transportes", "Freight Market") : T.L("Trabajo rápido", "Quick Job"));
     }
 
     /// <summary>Decide la instrucción de cada momento. Los nombres de los menús son los de ETS2.</summary>
