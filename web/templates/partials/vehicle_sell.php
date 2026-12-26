@@ -1,13 +1,5 @@
 <?php /** @var \Ets2Economy\Web\View $this */ ?>
-<details class="sell">
-  <summary class="btn btn--small btn--ghost"><?= $this->te('fleet.list') ?></summary>
-  <form class="form" method="post"><?= $this->csrf() ?>
-    <input type="hidden" name="action" value="list"><input type="hidden" name="vehicle" value="<?= (int) $v['id'] ?>">
-    <label><?= $this->te('fleet.price') ?><input name="price" inputmode="decimal" required placeholder="<?= $this->e($this->num(max(1, (int) round($v['new_value_cents'] * 0.6 / 100)))) ?>"></label>
-    <label><?= $this->te('fleet.description') ?><input name="description" maxlength="500"></label>
-    <button class="btn btn--small" type="submit"><?= $this->te('fleet.list') ?></button>
-  </form>
-</details>
+<?= $this->include('partials/ask_form', ['field' => 'vehicle', 'id' => (int) $v['id'], 'sale' => (int) round($v['new_value_cents'] * 0.6), 'rent' => \Ets2Economy\Domain\Rentals::vehicleRent($offer)]) ?>
 <details class="sell">
   <summary class="btn btn--small btn--ghost"><?= $this->te('fleet.sell_dealer') ?></summary>
   <form method="post"><?= $this->csrf() ?>

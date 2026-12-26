@@ -26,10 +26,13 @@ $this->meta = ['title' => $this->t('panel.fleet') . ' · ETS2 Economy'];
           <div><dt><?= $this->te('vehicle.wear') ?></dt><dd><?= $this->num($wear * 100) ?> %</dd></div>
           <div><dt><?= $this->te('vehicle.where') ?></dt><dd><?= $this->e($v['city'] ? $this->name($v, 'city') : '—') ?></dd></div>
           <div><dt><?= $this->te('vehicle.new_value') ?></dt><dd><?= $this->money($v['new_value_cents']) ?></dd></div>
-          <div><dt><?= $this->te('fleet.dealer_offer') ?></dt><dd><?= $this->money($v['dealer_offer']) ?></dd></div>
+          <?php if (!$v['rental_id']): ?><div><dt><?= $this->te('fleet.dealer_offer') ?></dt><dd><?= $this->money($v['dealer_offer']) ?></dd></div><?php endif ?>
         </dl>
-        <?php if ($v['listing_id']): ?>
-          <p class="ok"><?= $this->te('fleet.listed', ['price' => $this->money($v['listing_price'])]) ?></p>
+        <?php if ($v['rental_id']): ?>
+          <?= $this->include('partials/rental_box', ['asset' => 'vehicle', 'rental' => ['id' => $v['rental_id']] + $v, 'mine' => (int) $v['renter_player_id'] === (int) $this->player['id'], 'owner' => $v['owner_name']]) ?>
+        <?php elseif ($v['listing_id']): ?>
+          <p class="ok"><?= $this->te('rental.listed') ?></p>
+          <?= $this->include('partials/asking', ['sale' => $v['listing_price'], 'rent' => $v['listing_rent'], 'id' => (int) $v['listing_id'], 'to' => '', 'own' => true]) ?>
           <form method="post"><?= $this->csrf() ?><input type="hidden" name="action" value="withdraw"><input type="hidden" name="listing" value="<?= (int) $v['listing_id'] ?>">
             <button class="btn btn--small btn--ghost" type="submit"><?= $this->te('fleet.withdraw') ?></button></form>
         <?php else: ?>
