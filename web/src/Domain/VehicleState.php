@@ -249,16 +249,6 @@ final class VehicleState
         return $d;
     }
 
-    /** Kilómetros hechos sin el juego (entregas simuladas de la alpha) con los vehículos que conduce el jugador. */
-    public function travel(int $playerId, int $km): void
-    {
-        foreach (['truck', 'trailer'] as $kind) {
-            if ($vehicle = $this->active($playerId, $kind)) {
-                $this->age($vehicle, $km, $km);
-            }
-        }
-    }
-
     /**
      * Desgaste de unos kilómetros. De cada pieza cuenta lo mayor entre lo que le tocaría por kilómetros y lo que ha subido en el juego,
      * que ya incluye su propio desgaste: sumar los dos lo contaría dos veces.

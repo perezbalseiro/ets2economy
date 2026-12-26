@@ -13,7 +13,7 @@ Documento de diseño completo: https://claude.ai/artifact/PjTkzNB4EuE3g2PZfe9UiE
 | Esquema MySQL (cuentas, jugadores, libro contable, garajes únicos, trabajos con tramos, telemetría) | `web/migrations/` | Hecho |
 | API PHP v1 | `web/src/Http`, `web/public` | Alta, token del cliente, sincronización de info.sii y game.sii, telemetría |
 | Web pública bilingüe (/es/ y /en/): portada, guía del juego, ciudades, empresas, mercado. SEO: hreflang, canonical, sitemap dinámico, schema.org | `web/src/Web`, `web/templates`, `web/lang` | Hecho |
-| Panel del jugador: registro, resumen, bolsa de trabajos, viajes en transporte público, carnets, libro de cuentas, tokens del cliente | `web/src/Domain`, `web/templates/pages/panel` | Hecho (entregas simuladas en la alpha) |
+| Panel del jugador: registro, resumen, bolsa de trabajos, viajes en transporte público, carnets, libro de cuentas, tokens del cliente | `web/src/Domain`, `web/templates/pages/panel` | Hecho |
 | Cliente de escritorio (C#) | `client/` | Primera versión: lleva dinero y carnets a la partida y envía el viaje a la web |
 | Plugin de telemetría (C++) | `plugin/` | Primera versión |
 
@@ -37,7 +37,6 @@ php -S 127.0.0.1:8080 -t web/public web/public/index.php
 - Rutas traducidas en `web/src/Web/Routes.php` (`/es/ciudades` ↔ `/en/cities`). `/` redirige según `Accept-Language`.
 - Textos en `web/lang/es.php` y `web/lang/en.php`; los tests comprueban que tengan las mismas claves.
 - Zona pública indexable y renderizada en servidor; el panel, el registro y el acceso van con `noindex`.
-- `alpha_simulation` en `config.php` permite simular la entrega de un trabajo sin conducirlo.
 
 ## Tests
 

@@ -41,8 +41,6 @@ $config = [
     'max_save_bytes' => 16 * 1024 * 1024,
     'migrate_token' => $env['MIGRATE_TOKEN'],
     'base_url' => getenv('BASE_URL') ?: 'https://ets2economy.perezbalseiro.com',
-    // Alpha abierta: mientras no exista el cliente de escritorio se pueden simular entregas desde la web.
-    'alpha_simulation' => (getenv('ALPHA_SIMULATION') ?: '1') === '1',
 ];
 $file = __DIR__ . '/../config/config.php';
 file_put_contents($file, "<?php\n// Generado por el despliegue. No editar a mano.\nreturn " . var_export($config, true) . ";\n");

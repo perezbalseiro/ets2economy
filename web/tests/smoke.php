@@ -7,6 +7,7 @@ declare(strict_types=1);
 require __DIR__ . '/../src/autoload.php';
 
 use Ets2Economy\Db;
+use Ets2Economy\Domain\JobBoard;
 use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Players;
 use Ets2Economy\Domain\VehicleMarket;
@@ -133,6 +134,21 @@ check(http('GET', '/es/panel')[0] === 303, 'panel: sin entrar lleva al acceso');
 preg_match('/_csrf" value="(\w+)/', http('GET', '/es/entrar')[1], $m);
 check(http('POST', '/es/entrar', http_build_query(['_csrf' => $m[1] ?? '', 'email' => $email, 'password' => $password]), ['Content-Type: application/x-www-form-urlencoded'])[0] === 303, 'entrar');
 $open(true);
+
+// ------------------------------------------------------------------ Un trabajo de la bolsa: solo se cobra conduciéndolo
+
+$board = new JobBoard($db, new Ledger($db));
+$player = static fn (): array => $players->byUser($new['user_id']);
+$licenses = $players->licenses($new['player_id']);
+$offer = current(array_filter($board->offersIn($player()['current_city']), static fn (array $o): bool => in_array($o['required_license'], $licenses, true)));
+$board->accept($player(), (int) ($offer['id'] ?? 0));
+$accepted = $board->active($new['player_id']);
+preg_match('/_csrf" value="(\w+)/', http('GET', '/es/panel/trabajos')[1], $m);
+http('POST', '/es/panel/trabajos', http_build_query(['_csrf' => $m[1] ?? '', 'action' => 'simulate']), ['Content-Type: application/x-www-form-urlencoded']);
+check($board->active($new['player_id']) !== null, 'bolsa: no se puede entregar desde la web');
+$job = ['cargo.id' => $accepted['cargo'], 'source.city.id' => $accepted['from_game'], 'destination.city.id' => $accepted['to_game']];
+[$status, $body] = $send($event('job_started', 800, $job), $event('job_delivered', 1200, $job + ['distance.km' => (float) $accepted['distance_km'], 'delivery.time' => 400, 'cargo.damage' => 0]));
+check($status === 202 && $board->active($new['player_id']) === null && (int) $one("SELECT paid_cents FROM jobs WHERE id = {$accepted['id']}") > 0, "bolsa: conducido en ETS2, se cobra ({$status} {$body})");
 
 $errors = trim((string) file_get_contents($log));
 check($errors === '', "avisos y errores de PHP:\n{$errors}");

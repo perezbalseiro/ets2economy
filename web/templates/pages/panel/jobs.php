@@ -22,14 +22,9 @@ $this->meta = ['title' => $this->t('panel.jobs') . ' · ETS2 Economy'];
       <?php if ($from && $to): ?><p class="muted"><?= $this->te('jobs.companies', ['from' => $from, 'to' => $to]) ?></p><?php endif ?>
       <p class="muted"><?= $this->te($job['status'] === 'in_progress' ? 'jobs.in_game' : ($own ? 'jobs.drive_own_truck' : 'jobs.drive_in_game')) ?></p>
       <div class="actions">
-        <?php if ($simulate): ?>
-        <form method="post"><?= $this->csrf() ?><input type="hidden" name="action" value="simulate">
-          <button class="btn" type="submit"><?= $this->te('jobs.simulate') ?></button></form>
-        <?php endif ?>
         <form method="post"><?= $this->csrf() ?><input type="hidden" name="action" value="abandon">
           <button class="btn btn--ghost" type="submit" data-confirm="<?= $this->te('jobs.abandon_confirm') ?>"><?= $this->te('jobs.abandon') ?></button></form>
       </div>
-      <?php if ($simulate): ?><p class="muted small"><?= $this->te('jobs.simulate_help', ['time' => $this->i18n->duration($eta)]) ?></p><?php endif ?>
     </section>
     <?php endif ?>
 
