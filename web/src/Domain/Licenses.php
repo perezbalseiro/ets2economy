@@ -4,13 +4,13 @@ declare(strict_types=1);
 namespace Ets2Economy\Domain;
 
 /**
- * Carnets y certificados. Todos empiezan con los de START; los demás se consiguen pagando la tasa cuando el conductor
+ * Carnets y certificados. Todos empiezan con el de START; los demás se consiguen pagando la tasa cuando el conductor
  * tiene el carnet previo y los kilómetros que pide license_types.
  */
 final class Licenses
 {
     /** Con lo que empieza cualquier jugador. */
-    public const START = ['C', 'CAP'];
+    public const START = 'C';
     /** Sin este no hay portes al extranjero ni de larga distancia. */
     public const INTERNATIONAL = 'LONG_DIST';
 
@@ -21,7 +21,7 @@ final class Licenses
     /** Catálogo con el estado para un jugador (o sin jugador, para la parte pública). */
     public function catalog(?array $player = null): array
     {
-        $rows = $this->db->query("SELECT * FROM license_types ORDER BY min_km, code = 'CAP', code")->fetchAll();
+        $rows = $this->db->query("SELECT * FROM license_types ORDER BY min_km, code")->fetchAll();
         $owned = $player ? (new Players($this->db))->licenses((int) $player['id']) : [];
         foreach ($rows as &$r) {
             $r['owned'] = in_array($r['code'], $owned, true);
