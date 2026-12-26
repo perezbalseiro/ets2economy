@@ -71,7 +71,7 @@ return [
     'fleet.description' => 'Descripción (opcional)',
     'fleet.listed' => 'Anunciado por {price}',
     'fleet.withdraw' => 'Retirar anuncio',
-    'fleet.workshop' => 'Taller y detalles',
+    'fleet.details' => 'Ficha completa',
     'fleet.paid' => 'Pagaste',
     'fleet.installed' => 'Piezas montadas',
     'fleet.upgrades' => 'Taller: cambiar piezas y mejoras',

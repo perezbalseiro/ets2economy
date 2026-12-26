@@ -537,3 +537,31 @@ a.tile .price { margin-top: auto; }
 .trip-map__mark circle { fill: var(--blue); }
 .trip-map__mark--bad circle { fill: var(--bad); }
 .trip-map__mark text { fill: #0c171c; font-weight: 800; text-anchor: middle; }
+
+/* Taller */
+.wear { width: 100%; min-width: 90px; height: 8px; border-radius: 99px; display: block; background: var(--surface-2); }
+.wear rect { fill: var(--ok); }
+.wear--mid rect { fill: var(--accent); }
+.wear--high rect { fill: var(--bad); }
+.wear rect.wear__fixed { fill: var(--muted); }
+.workshop { scroll-margin-top: 80px; }
+.workshop__head { display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; align-items: center; justify-content: space-between; }
+.workshop td:nth-child(2) { width: 34%; }
+.workshop td .btn { white-space: nowrap; }
+@media (max-width: 640px) {
+    .workshop thead { display: none; }
+    .workshop table:has(.workshop__parts), .workshop__parts { display: block; }
+    .workshop__parts tr { display: flex; flex-wrap: wrap; gap: .5rem; padding: .8rem; }
+    .workshop__parts tr + tr { border-top: 1px solid var(--line); }
+    .workshop .workshop__parts td { border: 0; padding: 0; width: auto; }
+    .workshop .workshop__parts td:nth-child(-n+2) { flex: 0 0 100%; }
+    .workshop__parts td:empty { display: none; }
+}
+
+/* Seguros */
+.ins-claim { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; justify-content: space-between; padding-top: .8rem; border-top: 1px solid var(--line); }
+.ins-claim form { display: flex; flex-wrap: wrap; gap: .5rem; }
+.ins-option { display: grid; gap: .5rem; padding-top: .7rem; border-top: 1px solid var(--line); }
+.panel__main > section { min-width: 0; }
+.panel__main > section > h2 { margin-bottom: .8rem; }
+.ins-claim .btn, .ins-option .btn { white-space: normal; }
