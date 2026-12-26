@@ -55,7 +55,7 @@ namespace Ets2Economy
         /// <param name="updated">Esta copia acaba de sustituir a una versión anterior.</param>
         public MainForm(bool updated = false)
         {
-            Text = "ETS2 Economy " + Updater.Version;
+            Text = "ETS2 Economy ALPHA " + Updater.Version;
             using (var icon = new MemoryStream(GameInstall.Resource("icon.ico"))) Icon = new Icon(icon);
             Font = new Font("Segoe UI", 9.75f);
             AutoScaleMode = AutoScaleMode.Dpi;

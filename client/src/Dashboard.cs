@@ -77,6 +77,7 @@ namespace Ets2Economy
         {
             Setup(g);
             Write(g, f == null ? "ETS2 Economy" : f.Truck == "" ? "Euro Truck Simulator 2" : f.Truck, 22, true, Ink, new RectangleF(20, 14, 650, 34));
+            if (f == null) Write(g, "ALPHA", 14, true, Accent, new RectangleF(20, 40, 200, 20));
             if (f != null && f.GameTime > 0) Write(g, Clock(f.GameTime) + (f.Paused ? T.L("  (en pausa)", "  (paused)") : ""), 22, true, Accent, new RectangleF(680, 14, 300, 34), StringAlignment.Far);
 
             Driving(g, new RectangleF(20, 62, 310, 300), f);
