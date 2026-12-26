@@ -26,6 +26,9 @@ namespace Ets2Economy
         /// <summary>Se ha pulsado «Jugar» y ETS2 está abierto o abriéndose.</summary>
         public bool Launching;
         public SyncState Sync = SyncState.Done;
+        public Rule Rule = Rule.Fine;
+        /// <summary>Destino del viaje sin carga autorizado en la web.</summary>
+        public string EmptyTo = "";
 
         /// <summary>Menú de ETS2 donde espera el trabajo aceptado en la web.</summary>
         public static string Market(bool ownTruck) => T.L("Mercado de trabajo › ", "Job Market › ") + (ownTruck ? T.L("Mercado de transportes", "Freight Market") : T.L("Trabajo rápido", "Quick Job"));
@@ -62,15 +65,30 @@ namespace Ets2Economy
                 Key = "load", Seconds = 30, Urgent = true, Title = T.L("Carga tu partida", "Load your game"),
                 Text = T.L("Ve a «Cargar partida» y elige «ETS2 Economy», la más reciente.", "Go to “Load Game” and choose “ETS2 Economy”, the most recent one."),
             };
-            if (finished != null) return new GuideStep
+            if (finished != null || i.Rule == Rule.Delivered) return new GuideStep
             {
-                Key = "done", Seconds = 15, Title = T.L("Trabajo terminado", "Job finished"),
-                Text = T.L("Pulsa «Continuar» y no cierres ETS2 ni este programa: la web te paga sola y en unos segundos pone la partida al día.", "Press “Continue” and keep ETS2 and this app open: the website pays you by itself and updates your game in a few seconds."),
+                Key = "done", Seconds = 25, Title = T.L("Trabajo terminado", "Job finished"),
+                Text = T.L("Pulsa «Continuar». En cuanto se guarde la partida, ETS2 se cerrará solo. La web te paga: elige allí tu siguiente trabajo.", "Press “Continue”. As soon as the game is saved, ETS2 will close by itself. The website pays you: choose your next job there."),
+            };
+            if (i.Rule == Rule.Nothing) return new GuideStep
+            {
+                Key = "nothing", Seconds = 25, Urgent = true, Title = T.L("No tienes ningún trabajo", "You have no job"),
+                Text = T.L("A ETS2 solo se entra para conducir: se cerrará en unos segundos. Acepta un trabajo en la web y vuelve a pulsar JUGAR.", "ETS2 is only for driving: it will close in a few seconds. Accept a job on the website and press PLAY again."),
+            };
+            if (i.Rule == Rule.WrongJob) return new GuideStep
+            {
+                Key = "wrong", Seconds = 0, Urgent = true, Title = T.L("Este trabajo no es de la web", "This job is not from the website"),
+                Text = T.L("No se cobra. Cancélalo en «Mercado de trabajo» y coge el que aceptaste en la web. Si sigues conduciendo, ETS2 se cerrará.", "It is not paid. Cancel it in “Job Market” and take the one you accepted on the website. If you keep driving, ETS2 will close."),
+            };
+            if (i.Rule == Rule.TakeJob) return new GuideStep
+            {
+                Key = "astray", Seconds = 0, Urgent = true, Title = T.L("Primero coge tu trabajo", "Take your job first"),
+                Text = T.L($"Está en «{GuideInfo.Market(i.OwnTruck)}». Si sigues conduciendo sin él, ETS2 se cerrará.", $"It is under “{GuideInfo.Market(i.OwnTruck)}”. If you keep driving without it, ETS2 will close."),
             };
             if (cancelled) return new GuideStep
             {
                 Key = "cancelled", Title = T.L("Trabajo cancelado", "Job cancelled"),
-                Text = T.L("Para el camión: en unos segundos la partida se pone al día con la web.", "Stop the truck: in a few seconds the game catches up with the website."),
+                Text = T.L("Para el camión: en unos segundos la partida se pone al día y podrás volver a cogerlo. Para dejarlo del todo, renuncia a él en la web.", "Stop the truck: in a few seconds the game catches up and you can take it again. To drop it for good, give it up on the website."),
             };
 
             // La pausa ha terminado cuando deja de haber conducción que compensar
@@ -128,10 +146,10 @@ namespace Ets2Economy
                 Key = "first", Seconds = 20, Title = T.L("Tu trabajo de introducción", "Your introductory job"),
                 Text = T.L("Sigue las indicaciones de ETS2 y haz la entrega que te propone.", "Follow the ETS2 prompts and make the delivery it offers."),
             };
-            return new GuideStep
+            return i.EmptyTo == "" ? null : new GuideStep
             {
-                Key = "board", Seconds = 20, Title = T.L("Elige un trabajo en la web", "Choose a job on the website"),
-                Text = T.L($"Acéptalo en la Bolsa de trabajo. Déjalo todo abierto: aparecerá en «{GuideInfo.Market(i.OwnTruck)}».", $"Accept one on the Job board. Keep everything open: it will appear under “{GuideInfo.Market(i.OwnTruck)}”."),
+                Key = "empty|" + i.EmptyTo, Seconds = 20, Title = T.L("Viaje sin carga: ", "Trip without cargo: ") + i.EmptyTo,
+                Text = T.L($"Conduce tu camión hasta {i.EmptyTo}. No hace falta coger ningún trabajo.", $"Drive your truck to {i.EmptyTo}. You do not need to take any job."),
             };
         }
     }

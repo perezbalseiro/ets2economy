@@ -226,10 +226,18 @@ final class Api
         return (int) $q->fetchColumn() === 0;
     }
 
+    /** ¿Ha entregado algo en esta carrera? Hasta entonces, ETS2 le obliga a hacer la entrega de introducción aunque la deje a medias. */
+    private function delivered(int $id): bool
+    {
+        $q = $this->db->prepare("SELECT 1 FROM trips WHERE player_id = ? AND status = 'delivered' LIMIT 1");
+        $q->execute([$id]);
+        return $q->fetchColumn() !== false;
+    }
+
     private function me(array $player): array
     {
         (new IntroJob($this->db, $this->ledger))->settle((int) $player['id']); // las hechas antes de que se pagara
-        $q = $this->db->prepare('SELECT u.display_name, u.game_profile_path, c.name AS residence FROM users u LEFT JOIN cities c ON c.code = ? WHERE u.id = ?');
+        $q = $this->db->prepare('SELECT u.display_name, c.name AS residence FROM users u LEFT JOIN cities c ON c.code = ? WHERE u.id = ?');
         $q->execute([$player['residence_city'], $player['user_id']]);
         $user = $q->fetch();
         $id = (int) $player['id'];
@@ -238,14 +246,17 @@ final class Api
         // "cap" solo es para los programas anteriores a la 0.14.0, que sin él piden pagar el examen
         return ['player_id' => $id, 'career' => (int) $player['career'], 'cap' => 'owned',
             'job' => $job === null ? null : ['cargo' => $job['cargo_name'], 'cargo_en' => $job['cargo_name_en'], 'from' => $job['from_name'], 'from_en' => $job['from_name_en'],
-                'to' => $job['to_name'], 'to_en' => $job['to_name_en'], 'reward' => intdiv(Economy::pay((int) $job['reward_cents'], JobBoard::ownTruck($player)), 100), 'started' => $job['status'] === 'in_progress'],
+                'to' => $job['to_name'], 'to_en' => $job['to_name_en'], 'reward' => intdiv(Economy::pay((int) $job['reward_cents'], JobBoard::ownTruck($player)), 100), 'started' => $job['status'] === 'in_progress',
+                // Los del juego: el programa cierra ETS2 si se conduce con otro trabajo
+                'cargo_id' => $job['cargo'], 'from_id' => $job['from_game'], 'to_id' => $job['to_game']],
+            'intro' => !$this->delivered($id),
             // Viaje en vacío: el programa deja conducir sin trabajo hasta esa ciudad
             'empty_trip' => $this->emptyTrip($player),
             // Con camión propio el trabajo se coge en «Mercado de transportes»: «Trabajo rápido» siempre presta uno
             'own_truck' => (new GameVehicle($this->db))->forGame($id, 'truck') !== null,
             'sync' => $this->syncKey($player, $job, $state), 'display_name' => $user['display_name'], 'current_city' => $player['current_city'],
             'residence_name' => $user['residence'] ?? false,
-            'game_profile_path' => $user['game_profile_path'] ?: null, 'state' => $state];
+            'state' => $state];
     }
 
     /** @return array{to:string, to_en:string}|null ciudad a la que va con su camión, sin carga */
@@ -318,6 +329,7 @@ final class Api
             unset($apply['hq_city']);
             $state->applyServerState($apply);
             $this->putVehicles($player, $doc);
+            $state->lockScreens();
             $this->putJob($player, $doc, $before['current_job']);
         } catch (\RuntimeException $e) {
             throw new HttpError(422, $e->getMessage());

@@ -2,7 +2,7 @@
 
 Tu empresa se lleva en ets2economy.perezbalseiro.com y se conduce en ETS2. Este mod deja en el juego solo lo que decide la web.
 
-- Menús sin banco, concesionarios, compra de garajes, contratación, viaje rápido, mercado de mercancías ni mercados externos.
+- En el menú solo quedan los trabajos, el mapa, la radio y salir: lo demás se gestiona en la web.
 - Los trabajos no dan dinero ni experiencia en el juego: lo hace la web.
 - Precios en Euros Virtuales (v€).
 

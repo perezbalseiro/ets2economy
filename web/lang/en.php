@@ -543,8 +543,4 @@ return [
     'dlc.missing' => 'You do not own it',
     'dlc.have' => 'I own it',
     'dlc.manual_help' => 'Once the tracker connects they are detected automatically and no longer ticked by hand. The base map is always included.',
-    'settings.game_path_t' => 'ETS2 profile folder',
-    'settings.game_path' => 'Path to the profiles folder on your PC',
-    'settings.game_path_help' => 'Usually Documents\\Euro Truck Simulator 2\\profiles. The tracker only reads it, to copy your graphics settings to the website profile.',
-    'err.game_path' => 'That path is not valid. Enter the full folder path, without the characters < > " | ? *.',
 ];
