@@ -238,7 +238,7 @@ final class View
             $r['reference_type'] === 'grant_topup' => $this->t('ledger.grant_topup'),
             str_starts_with((string) $r['reference_type'], 'insurance_') && preg_match('/^Seguro (\w+)(?: · (.+))?$/u', $r['description'], $m) === 1
                 => $this->t('ledger.' . $r['reference_type'], ['product' => mb_strtolower($this->t('ins.product.' . $m[1]))]) . (isset($m[2]) ? ' · ' . $m[2] : ''),
-            preg_match('/^(vehicle|garage)_/', (string) $r['reference_type']) === 1 && $this->i18n->has('ledger.' . $r['reference_type'])
+            preg_match('/^(vehicle|garage|company)_/', (string) $r['reference_type']) === 1 && $this->i18n->has('ledger.' . $r['reference_type'])
                 => $this->t('ledger.' . $r['reference_type'], ['v' => $r['description']]),
             str_starts_with((string) $r['reference_type'], 'loan_') => $this->t('ledger.' . $r['reference_type'], ['v' => $r['description']]),
             default => $r['description'],

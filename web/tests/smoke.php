@@ -7,10 +7,13 @@ declare(strict_types=1);
 require __DIR__ . '/../src/autoload.php';
 
 use Ets2Economy\Db;
+use Ets2Economy\Domain\GameError;
 use Ets2Economy\Domain\JobBoard;
 use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Players;
+use Ets2Economy\Domain\Restart;
 use Ets2Economy\Domain\VehicleMarket;
+use Ets2Economy\Domain\Wallets;
 use Ets2Economy\Migrator;
 use Ets2Economy\Web\Routes;
 
@@ -149,6 +152,32 @@ check($board->active($new['player_id']) !== null, 'bolsa: no se puede entregar d
 $job = ['cargo.id' => $accepted['cargo'], 'source.city.id' => $accepted['from_game'], 'destination.city.id' => $accepted['to_game']];
 [$status, $body] = $send($event('job_started', 800, $job), $event('job_delivered', 1200, $job + ['distance.km' => (float) $accepted['distance_km'], 'delivery.time' => 400, 'cargo.damage' => 0]));
 check($status === 202 && $board->active($new['player_id']) === null && (int) $one("SELECT paid_cents FROM jobs WHERE id = {$accepted['id']}") > 0, "bolsa: conducido en ETS2, se cobra ({$status} {$body})");
+
+// ------------------------------------------------------------------ Cuentas: la personal y la de la empresa
+
+$wallets = new Wallets($db, new Ledger($db));
+$fails = static function (callable $do): ?string {
+    try {
+        $do();
+    } catch (GameError $e) {
+        return $e->getMessage();
+    }
+    return null;
+};
+$balances = static fn (): array => array_column($wallets->all($new['player_id']), 'balance', 'scope');
+$cash = $balances()['personal'];
+check(array_keys($balances()) === ['personal'] && $wallets->business($new['player_id'])['scope'] === 'personal', 'cuentas: sin empresa, solo la personal');
+check($fails(static fn () => $wallets->transfer($new['player_id'], 'personal', 'company', 100)) === 'err.no_company', 'cuentas: sin empresa no hay traspasos');
+$db->prepare("INSERT INTO companies (owner_player_id, name, slug, hq_city) VALUES (?, 'Transportes Prueba', 'transportes-prueba', 'valencia')")->execute([$new['player_id']]);
+check($balances() === ['personal' => $cash, 'company' => 0] && $wallets->business($new['player_id'])['scope'] === 'company', 'cuentas: la de la empresa empieza a cero y la personal no cambia');
+$wallets->transfer($new['player_id'], 'personal', 'company', 250_000);
+check($balances() === ['personal' => $cash - 250_000, 'company' => 250_000], 'cuentas: traspaso a la empresa');
+check($fails(static fn () => $wallets->transfer($new['player_id'], 'company', 'personal', 250_001)) === 'err.transfer_funds', 'cuentas: no se traspasa más de lo que hay');
+check($fails(static fn () => $wallets->transfer($new['player_id'], 'company', 'personal', -5)) === 'err.transfer_amount', 'cuentas: el importe es positivo');
+check($fails(static fn () => $wallets->transfer($new['player_id'], 'company', 'company', 5)) === 'err.transfer_same', 'cuentas: hacen falta dos distintas');
+(new Restart($db, new Ledger($db)))->run($new['player_id'], 'madrid', 500_000);
+check($balances() === ['personal' => 500_000], 'cuentas: al reiniciar se cierra la empresa y queda el saldo inicial');
+check($one('SELECT COALESCE(SUM(amount_cents), 0) FROM ledger_postings') === '0', 'libro contable: cuadrado');
 
 $errors = trim((string) file_get_contents($log));
 check($errors === '', "avisos y errores de PHP:\n{$errors}");
