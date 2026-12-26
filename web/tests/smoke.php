@@ -73,7 +73,8 @@ $plate = $one("SELECT plate FROM vehicles WHERE id = {$truck}");
 
 $log = tempnam(sys_get_temp_dir(), 'ets2e');
 $public = __DIR__ . '/../public';
-$server = proc_open([PHP_BINARY, '-d', "error_log={$log}", '-d', 'error_reporting=-1', '-S', HOST, '-t', $public, "{$public}/index.php"],
+// Sin JIT: con Xdebug instalado, como en GitHub Actions, PHP avisa al arrancar de que no puede usarlo
+$server = proc_open([PHP_BINARY, '-d', 'opcache.jit_buffer_size=0', '-d', "error_log={$log}", '-d', 'error_reporting=-1', '-S', HOST, '-t', $public, "{$public}/index.php"],
     [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
 register_shutdown_function(static fn () => proc_terminate($server));
 for ($i = 0; $i < 50 && http('GET', '/es/')[0] === 0; $i++) {
