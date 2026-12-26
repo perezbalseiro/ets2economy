@@ -47,6 +47,8 @@ namespace Ets2Economy
         Nothing,
         /// <summary>Acaba de entregar.</summary>
         Delivered,
+        /// <summary>La web ha dado por terminado el viaje sin carga.</summary>
+        Arrived,
     }
 
     /// <summary>A ETS2 solo se entra para conducir lo que se ha elegido en la web: decide cuándo sobra tenerlo abierto.</summary>
@@ -57,14 +59,14 @@ namespace Ets2Economy
 
         private string _session = "";
         private int _deliveries;
-        private bool _delivered;
+        private bool _delivered, _empty; // _empty: estaba haciendo un viaje sin carga
         private DateTime _last;
         private TimeSpan _astray;
 
         public Rule Now { get; private set; }
 
         /// <summary>Hay que cerrar ETS2 en cuanto la partida esté guardada.</summary>
-        public bool Leave => Now == Rule.Delivered || Now == Rule.Nothing || Astray;
+        public bool Leave => Now == Rule.Delivered || Now == Rule.Arrived || Now == Rule.Nothing || Astray;
 
         /// <summary>Lleva demasiado conduciendo por su cuenta: se cierra sin esperar a que pare.</summary>
         public bool Astray => _astray >= Limit;
@@ -78,15 +80,17 @@ namespace Ets2Economy
             // En el menú principal todavía no hay partida cargada
             if (frame == null || frame.GameTime == 0 && frame.Job == null)
             {
-                if (frame == null) { _session = ""; _delivered = false; }
+                if (frame == null) { _session = ""; _delivered = _empty = false; }
                 _astray = TimeSpan.Zero;
                 Now = Rule.Fine;
                 return;
             }
             if (frame.Session == _session && frame.Deliveries > _deliveries) _delivered = true;
-            else if (frame.Session != _session) _delivered = false;
+            else if (frame.Session != _session) _delivered = _empty = false;
             _session = frame.Session;
             _deliveries = frame.Deliveries;
+
+            if (permit.Any) _empty = permit.EmptyTo != "";
 
             // Tras entregar, el juego puede tardar un momento en retirar el trabajo
             if (_delivered) Now = Rule.Delivered;
@@ -94,7 +98,7 @@ namespace Ets2Economy
             else if (frame.Job != null) Now = permit.Matches(frame.Job) ? Rule.Fine : Rule.WrongJob;
             else if (permit.EmptyTo != "") Now = Rule.Fine;
             else if (permit.HasJob) Now = frame.Speed > 5 || _astray > TimeSpan.Zero ? Rule.TakeJob : Rule.Fine;
-            else Now = Rule.Nothing;
+            else Now = _empty ? Rule.Arrived : Rule.Nothing;
 
             if (Now == Rule.Fine || Now == Rule.Delivered) _astray = TimeSpan.Zero;
             else if (!frame.Paused && frame.Speed > 5 && passed > TimeSpan.Zero && passed < TimeSpan.FromSeconds(10)) _astray += passed;

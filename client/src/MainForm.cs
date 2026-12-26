@@ -213,11 +213,11 @@ namespace Ets2Economy
             public override Color ButtonSelectedBorder => Accent;
         }
 
-        /// <summary>Con la partida de la web abierta avisa: sin el programa no se cobra ni se pone el juego al día.</summary>
+        /// <summary>Con la partida de la web abierta avisa: sin el programa no se cobra, y el plugin cierra el juego.</summary>
         private void Exit()
         {
             if (_tracker.Frame != null && !_tracker.OtherProfile && MessageBox.Show(this,
-                T.L("ETS2 está abierto. Si sales, tus entregas no se cobrarán hasta que vuelvas a abrir el programa. ¿Salir?", "ETS2 is open. If you exit, your deliveries will not be paid until you open the program again. Exit?"),
+                T.L("ETS2 está abierto. Si sales, tendrás 3 minutos para volver a abrir el programa. Después se guardará la partida y ETS2 se cerrará. ¿Salir?", "ETS2 is open. If you exit, you have 3 minutes to open the program again. After that your game will be saved and ETS2 will close. Exit?"),
                 T.L("Salir", "Exit"), MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             Close();
         }

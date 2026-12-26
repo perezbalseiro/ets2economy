@@ -1,4 +1,5 @@
-// Hace de juego: carga el plugin, registra sus funciones y simula un porte corto. Uso: host.exe <plugin.dll> -homedir <carpeta nueva>
+// Hace de juego: carga el plugin, registra sus funciones y simula un porte corto. Uso: host.exe <plugin.dll> -homedir <carpeta nueva> [cierre]
+// Con "cierre" (y cierre.dll) comprueba lo que pasa si el programa se cierra con el juego abierto.
 #include <windows.h>
 #include <cstdio>
 #include <cstring>
@@ -79,6 +80,52 @@ static bool liveOk(LONG seq, std::initializer_list<const char *> expected)
     return ok;
 }
 
+static int closes = 0;
+static LRESULT CALLBACK gameProc(HWND w, UINT m, WPARAM a, LPARAM b) { if (m == WM_CLOSE) { ++closes; return 0; } return DefWindowProcW(w, m, a, b); }
+static bool notice() { HWND w = FindWindowW(L"ETS2EconomyNotice", nullptr); return w && IsWindowVisible(w); }
+/** El juego sigue funcionando un rato. Devuelve los mandos que ha pulsado el plugin. */
+static std::string play(int seconds)
+{
+    std::string pressed;
+    for (int i = 0; i < seconds * 10; ++i) {
+        MSG m;
+        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m);
+        frame();
+        pressed += inputFrame();
+        Sleep(100);
+    }
+    return pressed;
+}
+
+/** El plugin avisa, guarda y cierra cuando falta el programa, y solo con el perfil de la web. */
+static int closing()
+{
+    WNDCLASSW c = {};
+    c.lpfnWndProc = gameProc;
+    c.hInstance = GetModuleHandleW(nullptr);
+    c.lpszClassName = L"juego";
+    RegisterClassW(&c);
+    CreateWindowExW(0, L"juego", L"juego", WS_POPUP | WS_VISIBLE, 0, 0, 800, 600, nullptr, nullptr, c.hInstance, nullptr);
+    HANDLE client = CreateMutexW(nullptr, TRUE, L"ETS2EconomyClient");
+    scs_value_t v{}; v.type = SCS_VALUE_TYPE_u32; v.value_u32.value = 5000; channel("game.time", v);
+    CloseHandle(client);
+    if (!play(8).empty() || notice() || closes) { printf("cierre: con otro perfil no debe hacer nada\n"); return 1; }
+    client = CreateMutexW(nullptr, TRUE, L"ETS2EconomyClient");
+    writeLog("00:09:00.000 : New profile selected: 'ETS2 Economy'\n");
+    if (!play(9).empty() || notice() || closes) { printf("cierre: con el programa abierto no debe hacer nada\n"); return 1; }
+    CloseHandle(client);
+    play(4);
+    if (!notice() || closes) { printf("cierre: falta el aviso\n"); return 1; }
+    client = CreateMutexW(nullptr, TRUE, L"ETS2EconomyClient");
+    if (!play(6).empty() || notice() || closes) { printf("cierre: al volver a abrir el programa debe seguir\n"); return 1; }
+    CloseHandle(client);
+    const std::string pressed = play(9);
+    if (pressed != "0+0-" || closes || !notice()) { printf("cierre: primero guarda (%s, %d)\n", pressed.c_str(), closes); return 1; }
+    play(10);
+    if (closes != 1) { printf("cierre: no cierra el juego (%d)\n", closes); return 1; }
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     HMODULE dll = argc > 1 ? LoadLibraryA(argv[1]) : nullptr;
@@ -106,6 +153,15 @@ int main(int argc, char **argv)
     in.common = p.common;
     in.register_device = regDevice;
     if (!inputInit || !inputShutdown || inputInit(SCS_INPUT_VERSION_1_00, &in) != SCS_RESULT_ok) { printf("no registra los mandos\n"); return 1; }
+
+    if (argc > 4) {
+        const int bad = closing();
+        inputShutdown();
+        shutdown();
+        FreeLibrary(dll);
+        if (!bad) printf("ok\n");
+        return bad;
+    }
 
     const scs_named_value_t end{};
     scs_named_value_t truck[] = {str("brand", "Volvo"), str("name", "FH \"Globetrotter\""), str("id", "vehicle.volvo.fh_2024"), str("license.plate", "1234 BCD"), end};

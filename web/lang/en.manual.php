@@ -28,7 +28,7 @@ return [
     'manual.play3_t' => 'Press “Start Career”',
     'manual.play3' => 'First, ETS2 warns that advanced SDK features are in use: accept it, that is the plugin that reads your trip. The first time, the game gives you a delivery with a company truck: it is your introductory job, it is paid on the website like any other and its kilometres count towards your licences. After that, the button is called “Continue Career”.',
     'manual.play4_t' => 'Keep the program open while you drive',
-    'manual.play4' => 'That way your trip shows live on the website. If you close it, anything pending is sent the next time you open it.',
+    'manual.play4' => 'That way your trip shows live on the website. If you close it, a notice appears over the game and you have 3 minutes to open it again. After that, your game is saved and ETS2 closes. Anything pending is sent the next time you open the program.',
     'manual.only_t' => 'ETS2 is only for driving',
     'manual.only' => 'The game menu keeps jobs, the map, the radio and quitting. Buying, selling, renting, hiring, borrowing or upgrading your truck is done on the website. Dealers, agencies and garages for sale in the game are closed. The service shop stays open in case you break down on the road.',
     'manual.aids_t' => 'No driving aids',

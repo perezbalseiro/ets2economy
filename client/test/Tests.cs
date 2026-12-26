@@ -399,7 +399,7 @@ public static class Tests
         info.EmptyTo = "Zaragoza";
         Check(Key(f) == "empty", "viaje sin carga");
         info.EmptyTo = "";
-        foreach (var (rule, key) in new[] { (Rule.Nothing, "nothing"), (Rule.WrongJob, "wrong"), (Rule.TakeJob, "astray"), (Rule.Delivered, "done") })
+        foreach (var (rule, key) in new[] { (Rule.Nothing, "nothing"), (Rule.Arrived, "arrived"), (Rule.WrongJob, "wrong"), (Rule.TakeJob, "astray"), (Rule.Delivered, "done") })
         {
             info.Rule = rule;
             Check(Key(f) == key, "fuera de la web: " + rule);
@@ -852,7 +852,7 @@ public static class Tests
         }
         var web = Permit.Read(WebApi.Json(Encoding.UTF8.GetBytes("{\"intro\":false,\"job\":{\"cargo_id\":\"apples\",\"from_id\":\"valencia\",\"to_id\":\"madrid\"}}")));
         var intro = Permit.Read(WebApi.Json(Encoding.UTF8.GetBytes("{\"intro\":true,\"job\":null}")));
-        var none = Permit.Read(WebApi.Json(Encoding.UTF8.GetBytes("{\"intro\":false,\"job\":null}")));
+        var none = Permit.Read(WebApi.Json(Encoding.UTF8.GetBytes("{\"intro\":false,\"job\":null,\"empty_trip\":null}")));
         var empty = Permit.Read(WebApi.Json(Encoding.UTF8.GetBytes("{\"job\":null,\"empty_trip\":{\"to\":\"Zaragoza\",\"to_en\":\"Zaragoza\"}}")));
         Check(web.Any && intro.Any && empty.Any && !none.Any && empty.EmptyTo == "Zaragoza", "permiso: lo que dice la web");
         Check(Step(new LiveFrame(), none) == Rule.Fine && !rule.Leave, "regla: en el menú principal no cierra");
@@ -868,6 +868,9 @@ public static class Tests
         Check(Step(Frame(deliveries: 3), web) == Rule.TakeJob, "regla: entregas de antes de mirar no cuentan");
         Step(Frame("apples", deliveries: 3), web);
         Check(Step(Frame("apples", deliveries: 4), web) == Rule.Delivered && rule.Leave && !rule.Astray && Step(Frame(speed: 0, deliveries: 4), none, 60) == Rule.Delivered, "regla: tras entregar, cierra");
+        Step(null, none);
+        Step(Frame(), empty, 60);
+        Check(Step(Frame(), none) == Rule.Arrived && rule.Leave && !rule.Astray, "regla: al llegar sin carga, cierra al parar");
         Check(Step(Frame(session: "otra", speed: 0), none) == Rule.Nothing && rule.Leave && !rule.Astray, "regla: sin nada que conducir, cierra");
     }
 

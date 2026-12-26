@@ -5,6 +5,7 @@
 // Al ir a fichero no se pierde ninguna entrega aunque el cliente esté cerrado o no haya conexión.
 // También registra un dispositivo de entrada con dos botones, guardado rápido y carga rápida, que pulsa cuando lo pide el cliente:
 // así el juego vuelve a cargar la partida con el dinero y el trabajo de la web sin cerrarse.
+// Si el cliente se cierra con la partida de la web abierta, avisa sobre el juego, guarda y lo cierra (ver "Sin el programa").
 // Para el tracker y el tacógrafo, además, deja el estado actual en memoria compartida diez veces por segundo.
 #ifndef WINVER
 #define WINVER 0x0601
@@ -187,6 +188,7 @@ float real(const scs_named_value_t *a, const char *name)
 std::wstring gameLogPath; // vacía si no se juega con la carpeta de la web
 long long gameLogPos = 0;
 std::string gameLogRest, profile;
+volatile LONG ownProfile = 0; // se juega con el perfil de la web; lo lee también el hilo que vigila el programa
 
 /**
  * El SDK no dice con qué perfil se juega, pero el juego lo apunta en game.log.txt: "New profile selected: 'Nombre'".
@@ -215,6 +217,8 @@ void readProfile()
         }
     }
     fclose(f);
+    // El programa los llama "ETS2 Economy", "ETS2 Economy 2"...
+    InterlockedExchange(&ownProfile, profile.compare(0, 12, "ETS2 Economy") == 0);
 }
 
 void emit(const char *type, const std::string &data)
@@ -415,6 +419,170 @@ std::wstring webHome()
     return !home.empty() && GetFileAttributesW((home + L"\\ets2economy.txt").c_str()) != INVALID_FILE_ATTRIBUTES ? home : L"";
 }
 
+// --- Sin el programa
+
+#ifndef ALONE_MS // la prueba lo compila con menos tiempo
+#define ALONE_MS 180000
+#define NOTICE_MS 10000
+#endif
+const ULONGLONG SAVE_MS = 10000, AGAIN_MS = 60000;
+HANDLE guardThread = nullptr, guardStop = nullptr;
+std::wstring noticeTitle, noticeText;
+
+/** El cliente tiene este mutex mientras está abierto; si falla o se cierra, Windows lo quita. */
+bool clientOpen()
+{
+    HANDLE m = OpenMutexW(SYNCHRONIZE, FALSE, L"ETS2EconomyClient");
+    if (m) CloseHandle(m);
+    return m != nullptr || GetLastError() == ERROR_ACCESS_DENIED;
+}
+
+LRESULT CALLBACK noticeProc(HWND w, UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (msg != WM_PAINT) return DefWindowProcW(w, msg, wp, lp);
+    PAINTSTRUCT ps;
+    HDC dc = BeginPaint(w, &ps);
+    RECT r;
+    GetClientRect(w, &r);
+    HBRUSH back = CreateSolidBrush(RGB(20, 28, 33)), edge = CreateSolidBrush(RGB(245, 184, 0));
+    FillRect(dc, &r, back);
+    FrameRect(dc, &r, edge);
+    DeleteObject(back);
+    DeleteObject(edge);
+    SetBkMode(dc, TRANSPARENT);
+    const int unit = r.bottom / 9;
+    const auto line = [&](const std::wstring &s, int top, int size, int weight, COLORREF color) {
+        HFONT font = CreateFontW(-size, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+        HGDIOBJ old = SelectObject(dc, font);
+        SetTextColor(dc, color);
+        RECT t = {unit, top, r.right - unit, r.bottom};
+        DrawTextW(dc, s.c_str(), -1, &t, DT_CENTER | DT_WORDBREAK | DT_NOPREFIX);
+        SelectObject(dc, old);
+        DeleteObject(font);
+    };
+    line(noticeTitle, unit, unit * 2, FW_SEMIBOLD, RGB(245, 184, 0));
+    line(noticeText, unit * 4, unit * 3 / 2, FW_NORMAL, RGB(232, 240, 243));
+    EndPaint(w, &ps);
+    return 0;
+}
+
+BOOL CALLBACK largestWindow(HWND w, LPARAM out)
+{
+    DWORD pid = 0;
+    GetWindowThreadProcessId(w, &pid);
+    wchar_t name[32] = L"";
+    GetClassNameW(w, name, 32);
+    if (pid != GetCurrentProcessId() || !IsWindowVisible(w) || GetWindow(w, GW_OWNER) || wcscmp(name, L"ETS2EconomyNotice") == 0) return TRUE;
+    HWND *best = reinterpret_cast<HWND *>(out);
+    RECT a = {}, b = {};
+    GetWindowRect(w, &a);
+    if (*best) GetWindowRect(*best, &b);
+    if (!*best || static_cast<long long>(a.right - a.left) * (a.bottom - a.top) > static_cast<long long>(b.right - b.left) * (b.bottom - b.top)) *best = w;
+    return TRUE;
+}
+
+HWND gameWindow()
+{
+    HWND w = nullptr;
+    EnumWindows(largestWindow, reinterpret_cast<LPARAM>(&w));
+    return w;
+}
+
+/**
+ * En las partidas de la web lo que se puede conducir lo decide el cliente. Si se cierra, da ALONE_MS para volver a abrirlo (también para
+ * que termine de actualizarse o se recupere de un fallo) y después guarda y cierra el juego como el aspa de su ventana. Nunca lo fuerza, y
+ * con un perfil que no sea el de la web no hace nada.
+ */
+DWORD WINAPI guard(LPVOID)
+{
+    const WORD language = PRIMARYLANGID(GetUserDefaultUILanguage());
+    const bool es = language == LANG_SPANISH || language == LANG_CATALAN || language == LANG_GALICIAN || language == LANG_BASQUE;
+    HINSTANCE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&noticeProc), &self);
+    WNDCLASSW c = {};
+    c.lpfnWndProc = noticeProc;
+    c.hInstance = self;
+    c.lpszClassName = L"ETS2EconomyNotice";
+    RegisterClassW(&c);
+    HWND notice = nullptr;
+    ULONGLONG gone = 0, saved = 0, closed = 0;
+    for (;;) {
+        const DWORD woken = MsgWaitForMultipleObjects(1, &guardStop, FALSE, 500, QS_ALLINPUT);
+        if (woken == WAIT_OBJECT_0) break;
+        MSG m;
+        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m);
+        if (woken != WAIT_TIMEOUT) continue;
+
+        const ULONGLONG now = GetTickCount64();
+        if (!ownProfile || clientOpen()) {
+            if (notice) DestroyWindow(notice);
+            notice = nullptr;
+            gone = saved = closed = 0;
+            continue;
+        }
+        if (!gone) gone = now;
+        const ULONGLONG away = now - gone;
+        if (away < NOTICE_MS) continue;
+        const ULONGLONG left = away < ALONE_MS ? (ALONE_MS - away + 999) / 1000 : 0;
+        noticeTitle = es ? L"ETS2 Economy está cerrado" : L"ETS2 Economy is closed";
+        if (left) {
+            wchar_t clock[16];
+            swprintf(clock, 16, L"%u:%02u", static_cast<unsigned>(left / 60), static_cast<unsigned>(left % 60));
+            noticeText = es ? std::wstring(L"Ábrelo para seguir jugando. Si no, la partida se guardará y ETS2 se cerrará en ") + clock + L"."
+                : std::wstring(L"Open it to keep playing. Otherwise your game will be saved and ETS2 will close in ") + clock + L".";
+        } else noticeText = es ? L"Guardando la partida y cerrando ETS2…" : L"Saving your game and closing ETS2…";
+
+        HWND game = gameWindow();
+        if (!notice && game) {
+            RECT r;
+            GetWindowRect(game, &r);
+            const int h = (r.bottom - r.top) / 6, w = h * 5;
+            notice = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED, c.lpszClassName, L"ETS2 Economy", WS_POPUP,
+                (r.left + r.right - w) / 2, r.top + h / 2, w, h, nullptr, nullptr, self, nullptr);
+            if (notice) {
+                SetLayeredWindowAttributes(notice, 0, 240, LWA_ALPHA);
+                ShowWindow(notice, SW_SHOWNOACTIVATE);
+                MessageBeep(MB_ICONEXCLAMATION);
+            }
+        }
+        if (notice) InvalidateRect(notice, nullptr, FALSE);
+        if (left) continue;
+        if (!saved) {
+            // Además de este guardado, el juego hace otro al salir
+            if (HANDLE e = OpenEventW(EVENT_MODIFY_STATE, FALSE, buttons[0].event)) {
+                SetEvent(e);
+                CloseHandle(e);
+            }
+            saved = now;
+        } else if (game && (closed ? now - closed > AGAIN_MS : now - saved > SAVE_MS)) {
+            log("[ETS2 Economy] el programa no esta abierto: se cierra el juego");
+            PostMessageW(game, WM_CLOSE, 0, 0);
+            closed = now;
+        }
+    }
+    if (notice) DestroyWindow(notice);
+    UnregisterClassW(c.lpszClassName, self);
+    return 0;
+}
+
+void startGuard()
+{
+    ownProfile = 0;
+    guardStop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (guardStop) guardThread = CreateThread(nullptr, 0, guard, nullptr, 0, nullptr);
+}
+
+void stopGuard()
+{
+    if (guardStop) SetEvent(guardStop);
+    if (guardThread) {
+        WaitForSingleObject(guardThread, INFINITE);
+        CloseHandle(guardThread);
+    }
+    if (guardStop) CloseHandle(guardStop);
+    guardThread = guardStop = nullptr;
+}
+
 /**
  * Aparta la DLL de la carpeta plugins en cuanto está cargada. Con el acceso controlado a carpetas de Windows activo, un juego que
  * lleve dentro una DLL desconocida no puede guardar en Documentos, así que no debe quedar ahí para las partidas normales.
@@ -509,12 +677,14 @@ SCSAPI_RESULT scs_telemetry_init(const scs_u32_t version, const scs_telemetry_in
     p->register_for_channel(SCS_TELEMETRY_TRUCK_CHANNEL_engine_enabled, SCS_U32_NIL, SCS_VALUE_TYPE_bool, none, storeBool, &st.engine);
     p->register_for_channel(SCS_TELEMETRY_TRUCK_CHANNEL_fuel_warning, SCS_U32_NIL, SCS_VALUE_TYPE_bool, none, storeBool, &st.fuelWarning);
     openLive();
+    if (!home.empty()) startGuard();
     log("[ETS2 Economy] telemetria activa");
     return SCS_RESULT_ok;
 }
 
 SCSAPI_VOID scs_telemetry_shutdown(void)
 {
+    stopGuard();
     closeLive();
     if (out) fclose(out);
     out = nullptr;

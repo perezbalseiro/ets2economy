@@ -28,7 +28,7 @@ return [
     'manual.play3_t' => 'Pulsa «Iniciar trayectoria»',
     'manual.play3' => 'Antes, ETS2 avisa de que se usan funciones avanzadas del SDK: acéptalo, es el plugin que lee tu viaje. La primera vez, el juego te da una entrega con un camión de empresa: es tu trabajo de introducción, se paga en la web como los demás y sus kilómetros cuentan para los carnets. Después, el botón se llama «Continuar trayectoria».',
     'manual.play4_t' => 'Deja el programa abierto mientras conduces',
-    'manual.play4' => 'Así tu viaje se ve en la web en directo. Si lo cierras, lo pendiente se envía la próxima vez que lo abras.',
+    'manual.play4' => 'Así tu viaje se ve en la web en directo. Si lo cierras, sale un aviso sobre el juego y tienes 3 minutos para volver a abrirlo. Después, la partida se guarda y ETS2 se cierra. Lo pendiente se envía la próxima vez que abras el programa.',
     'manual.only_t' => 'En ETS2 solo se conduce',
     'manual.only' => 'En el menú del juego quedan los trabajos, el mapa, la radio y salir. Comprar, vender, alquilar, contratar, pedir préstamos o mejorar el camión se hace en la web. Los concesionarios, las agencias y la compra de garajes del juego están cerrados. El taller sigue abierto por si te averías en ruta.',
     'manual.aids_t' => 'Sin ayudas de conducción',

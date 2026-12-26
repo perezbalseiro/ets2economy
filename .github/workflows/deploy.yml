@@ -69,7 +69,7 @@ jobs:
           dotnet build -c Release client/test/Test.csproj -o out/test
           # La web y el programa leen la versión del nombre del fichero
           mv out/app/ETS2Economy.exe "out/app/ETS2Economy-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' client/ETS2Economy.csproj).exe"
-          cp plugin/build/ets2economy.dll plugin/build/host.exe out/test/
+          cp plugin/build/ets2economy.dll plugin/build/cierre.dll plugin/build/host.exe out/test/
       - uses: actions/upload-artifact@v4
         with:
           name: cliente
@@ -111,6 +111,11 @@ jobs:
           if ($sample.truck_plate -ne '1234 BCD' -or $sample.trailer_plate -ne 'R 5678 FGH') { throw 'La muestra no lleva las matrículas' }
           $profiles = ($lines | ConvertFrom-Json).profile -join ','
           if ($profiles -ne 'Mi perfil,Mi perfil,ETS2 Economy,ETS2 Economy') { throw "Perfiles inesperados: $profiles" }
+      - name: Cerrar el programa con el juego abierto
+        shell: pwsh
+        run: |
+          .\host.exe cierre.dll -homedir "$env:RUNNER_TEMP\casa2" cierre
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
   deploy:
     needs: [test, client, client-windows]
