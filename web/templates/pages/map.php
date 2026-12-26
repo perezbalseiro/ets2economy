@@ -29,7 +29,8 @@ foreach ($jobs as $j) {
   <h1 class="sr"><?= $this->te('map.h1') ?></h1>
   <svg class="map__svg" viewBox="0 0 <?= MapProjection::W ?> <?= MapProjection::H ?>" data-pad="<?= MapProjection::PAD ?>" data-live="/api/v1/live/<?= $this->i18n->lang ?>" preserveAspectRatio="xMidYMid slice" role="img" aria-labelledby="map-title" data-map>
     <title id="map-title"><?= $this->te('map.h1') ?></title>
-    <image href="/assets/europe.svg?v=2" x="<?= -MapProjection::PAD ?>" y="0" width="<?= MapProjection::W + 2 * MapProjection::PAD ?>" height="<?= MapProjection::H ?>"/>
+    <image href="/assets/europe.svg?v=3" x="<?= -MapProjection::PAD ?>" y="0" width="<?= MapProjection::W + 2 * MapProjection::PAD ?>" height="<?= MapProjection::H ?>"/>
+    <image href="<?= MapProjection::ROADS ?>" data-roads="<?= MapProjection::ROADS_DETAIL ?>" x="<?= -MapProjection::PAD ?>" y="0" width="<?= MapProjection::W + 2 * MapProjection::PAD ?>" height="<?= MapProjection::H ?>"/>
     <g class="map__routes">
       <?php foreach ($jobs as $j): ?>
       <line x1="<?= $j['x1'] ?>" y1="<?= $j['y1'] ?>" x2="<?= $j['x2'] ?>" y2="<?= $j['y2'] ?>" data-job="<?= (int) $j['id'] ?>"/>

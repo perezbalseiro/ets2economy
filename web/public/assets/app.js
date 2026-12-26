@@ -104,6 +104,7 @@
         const root = svg.closest('.map');
         const W = svg.viewBox.baseVal.width, H = svg.viewBox.baseVal.height, PAD = Number(svg.dataset.pad || 0);
         // El viewBox sigue la proporción de la pantalla; al alejar se puede ver el mapa entero con margen alrededor.
+        let roads = svg.querySelector('[data-roads]');
         const ratio = () => { const r = svg.getBoundingClientRect(); return r.height / Math.max(1, r.width); };
         // en horizontal el fondo llega de -PAD a W + PAD, así que en pantallas anchas se llena de lado a lado
         const maxW = () => Math.min(W + 2 * PAD, Math.max(W, H / ratio()) * 1.08);
@@ -114,6 +115,12 @@
             vb.y = vb.h >= H ? Math.min(0, Math.max(H - vb.h, vb.y)) : Math.min(H - vb.h, Math.max(0, vb.y));
             svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
             root.toggleAttribute('data-zoomed', vb.w < W / 2.2);
+            // al acercarse, carreteras con todo el detalle; se cambian cuando ya han llegado para que no parpadee
+            if (roads && vb.w < W / 2.2) {
+                const url = roads.dataset.roads, img = new Image();
+                img.onload = () => target.setAttribute('href', url); img.src = url;
+                const target = roads; roads = null;
+            }
             // --k = unidades del SVG por píxel de pantalla: puntos y textos mantienen su tamaño en cualquier pantalla y zoom
             root.style.setProperty('--k', String(vb.w / Math.max(1, svg.getBoundingClientRect().width)));
         };

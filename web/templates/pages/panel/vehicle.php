@@ -30,6 +30,7 @@ $this->meta = ['title' => $title . ' · ' . $this->t('panel.fleet') . ' · ETS2 
           <?php if ($own): ?>
           <div><dt><?= $this->te('fleet.paid') ?></dt><dd><?= $veh['purchase_price_cents'] !== null ? $this->money($veh['purchase_price_cents']) : '—' ?></dd></div>
           <div><dt><?= $this->te('fleet.dealer_offer') ?></dt><dd><?= $this->money($offer) ?></dd></div>
+          <?php if ($loan): ?><div><dt><?= $this->te('bank.on_vehicle') ?></dt><dd><a href="<?= $this->url('panel.loan', ['slug' => $loan['id']]) ?>"><?= $this->money($loan['left_cents']) ?></a></dd></div><?php endif ?>
           <?php endif ?>
         </dl>
       </article>
@@ -38,7 +39,7 @@ $this->meta = ['title' => $title . ' · ' . $this->t('panel.fleet') . ' · ETS2 
           <p><a href="<?= $this->url('panel.fleet') ?>"><?= $this->te('panel.fleet') ?> →</a></p>
         <?php elseif ($listed): ?><p class="muted small"><?= $this->te('fleet.listed_lock') ?></p>
           <p><a href="<?= $this->url('panel.fleet') ?>"><?= $this->te('panel.fleet') ?> →</a></p>
-        <?php else: ?><?= $this->include('partials/vehicle_sell', ['v' => $veh, 'offer' => $offer]) ?><?php endif ?>
+        <?php else: ?><?= $this->include('partials/vehicle_sell', ['v' => $veh, 'offer' => $offer, 'loan' => $loan]) ?><?php endif ?>
       </article>
     </div>
 

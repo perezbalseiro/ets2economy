@@ -27,6 +27,7 @@ $this->meta = ['title' => $this->t('panel.fleet') . ' · ETS2 Economy'];
           <div><dt><?= $this->te('vehicle.where') ?></dt><dd><?= $this->e($v['city'] ? $this->name($v, 'city') : '—') ?></dd></div>
           <div><dt><?= $this->te('vehicle.new_value') ?></dt><dd><?= $this->money($v['new_value_cents']) ?></dd></div>
           <?php if (!$v['rental_id']): ?><div><dt><?= $this->te('fleet.dealer_offer') ?></dt><dd><?= $this->money($v['dealer_offer']) ?></dd></div><?php endif ?>
+          <?php if ($loan = $loans[$v['id']] ?? null): ?><div><dt><?= $this->te('bank.on_vehicle') ?></dt><dd><a href="<?= $this->url('panel.loan', ['slug' => $loan['id']]) ?>"><?= $this->money($loan['left_cents']) ?></a></dd></div><?php endif ?>
         </dl>
         <?php if ($v['rental_id']): ?>
           <?= $this->include('partials/rental_box', ['asset' => 'vehicle', 'rental' => ['id' => $v['rental_id']] + $v, 'mine' => (int) $v['renter_player_id'] === (int) $this->player['id'], 'owner' => $v['owner_name']]) ?>
@@ -38,7 +39,7 @@ $this->meta = ['title' => $this->t('panel.fleet') . ' · ETS2 Economy'];
         <?php else: ?>
           <form method="post"><?= $this->csrf() ?><input type="hidden" name="action" value="<?= $drives ? 'park' : 'drive' ?>"><input type="hidden" name="vehicle" value="<?= (int) $v['id'] ?>"><input type="hidden" name="kind" value="<?= $this->e($v['kind']) ?>">
             <button class="btn btn--small<?= $drives ? ' btn--ghost' : '' ?>" type="submit"><?= $this->te($drives ? 'fleet.park' : 'fleet.drive') ?></button></form>
-          <?= $this->include('partials/vehicle_sell', ['v' => $v, 'offer' => (int) $v['dealer_offer']]) ?>
+          <?= $this->include('partials/vehicle_sell', ['v' => $v, 'offer' => (int) $v['dealer_offer'], 'loan' => $loan]) ?>
         <?php endif ?>
         <p class="small"><a href="<?= $this->url('panel.vehicle', ['slug' => $v['id']]) ?>"><?= $this->te('fleet.details') ?> →</a> · <a href="<?= $this->url('panel.workshop') ?>#v<?= (int) $v['id'] ?>"><?= $this->te('fleet.go_workshop') ?> →</a></p>
       </article>

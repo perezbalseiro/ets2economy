@@ -23,6 +23,7 @@ final class Restart
             foreach ($this->column('SELECT id FROM companies WHERE owner_player_id = ? FOR UPDATE', $playerId) as $company) {
                 $this->deleteCompany((int) $company);
             }
+            $this->exec('DELETE FROM loans WHERE player_id = ?', $playerId);
             (new Garages($this->db, $this->ledger))->surrender($playerId);
             foreach (['insurance_claims', 'insurance_policies', 'insurance_drivers'] as $table) {
                 $this->exec("DELETE FROM {$table} WHERE player_id = ?", $playerId);

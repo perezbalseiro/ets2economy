@@ -5,6 +5,7 @@ declare(strict_types=1);
 require __DIR__ . '/../src/autoload.php';
 
 use Ets2Economy\Domain\MapProjection;
+use Ets2Economy\Domain\RoadMap;
 use Ets2Economy\Game\OwnedGarages;
 use Ets2Economy\Game\OwnedVehicles;
 use Ets2Economy\Game\SaveState;
@@ -253,6 +254,33 @@ check(VehicleMarket::dealerPrice($nv, 0) <= 0.95 * $nv, 'mercado: un usado nunca
 check(App::cents('45.000') === 4500000 && App::cents('45000,50') === 4500050 && App::cents('1.250,5 €') === 125050 && App::cents('1.250,5 v€') === 125050 && App::cents('v€45') === 4500 && App::cents('abc') === 0,
     'mercado: importes escritos por el jugador');
 
+// Préstamos: cuotas, TAE y estudio
+use Ets2Economy\Domain\Loans;
+check(Loans::installment(10000000, 600, 60) === 193329, 'préstamos: 100.000 al 6 % en 60 meses son 1.933,29 al mes');
+$rows = Loans::schedule(10000000, 600, 60);
+check(count($rows) === 60 && array_sum(array_column($rows, 'principal')) === 10000000, 'préstamos: el cuadro devuelve justo el capital');
+check($rows[0]['interest'] === 50000 && $rows[59]['interest'] < 1000, 'préstamos: los intereses bajan con el capital');
+check(array_column(Loans::schedule(100000, 0, 12), 'interest') === array_fill(0, 12, 0), 'préstamos: deuda reclamada sin intereses');
+check(count(Loans::schedule(5000000, 600, 60, 193329)) < 60, 'préstamos: con la misma cuota y menos capital se acaba antes');
+$apr = Loans::apr(10000000, 0, 600, 60);
+check(abs($apr - 0.061678) < 0.0001, "préstamos: TAE sin comisión de un 6 % TIN ({$apr})");
+check(Loans::apr(10000000, 100000, 600, 60) > $apr, 'préstamos: la comisión sube la TAE');
+$asset = ['type' => 'listing', 'used' => true, 'km' => 400000, 'price' => 3000000, 'value' => 3000000];
+$driver = ['deliveries' => 12, 'reputation' => 12, 'on_time' => 0, 'missed' => 0, 'overdue' => 0, 'seized' => 0, 'income' => 290000, 'installments' => 0, 'cash' => 1000000];
+$ok = Loans::study($asset, $driver, 900000, 36);
+check($ok['reasons'] === [] && $ok['quota'] > 60000 && $ok['quota'] < 72000, 'préstamos: un novato puede financiar un usado de 30.000');
+$why = static fn (array $a, array $d, int $down = 900000, int $m = 36): array => Loans::study($a + $asset, $d + $driver, $down, $m)['reasons'];
+check($why([], ['deliveries' => 9]) === ['deliveries'], 'préstamos: pide experiencia');
+check($why([], ['installments' => 90000]) === ['ratio'], 'préstamos: cuentan las cuotas que ya paga');
+check($why([], ['overdue' => 1, 'missed' => 1]) === ['overdue'], 'préstamos: con cuotas sin pagar, no');
+check($why([], ['seized' => 1]) === ['seized'], 'préstamos: con un embargo reciente, no');
+check($why(['km' => 900000], []) === ['km'], 'préstamos: demasiados kilómetros');
+check($why([], [], 800000) === ['down'], 'préstamos: entrada mínima del 30 % en usados');
+check($why([], ['cash' => 900000]) === ['cash'], 'préstamos: hace falta la entrada y la comisión');
+check($why([], ['missed' => 4]) === ['score'], 'préstamos: los impagos bajan la puntuación');
+check(Loans::minDown(['price' => 5000000] + $asset) === 2900000, 'préstamos: lo que supera la tasación lo pone el comprador');
+check(max(Loans::terms(true)) === 60 && max(Loans::terms(false)) === 84, 'préstamos: plazo más corto en usados');
+
 // Seguros: primas, revisión anual y reclamación por la carga
 use Ets2Economy\Domain\Insurance;
 check(Insurance::base('full', 'truck', 20000000) === 700000 && Insurance::base('full', 'truck', 5000000) === 350000, 'seguros: todo riesgo, 3,5 % del valor con un mínimo');
@@ -428,18 +456,46 @@ foreach ([['murcia', -55486.352, 64721.134], ['london', -39546.9, -11564.2], ['r
 }
 [$lat, $lon] = MapProjection::geo(...MapProjection::point(40.0, -3.0));
 check(abs($lat - 40) < 0.02 && abs($lon + 3) < 0.02, 'mapa: geo() es la inversa de point()');
+// Rutas por las carreteras del juego: entre ciudades de todos los DLC, y con una distancia parecida a la real
+$city = static fn (string $c): array => MapProjection::point((float) $at[$c][5], (float) $at[$c][6]);
 $roads = require __DIR__ . '/../src/Domain/data/roads.php';
-check(array_diff(array_merge(...$roads), array_column($tsv, 0)) === [], 'mapa: la red solo une ciudades que existen');
-$reached = ['valencia' => true];
-do {
-    $before = count($reached);
-    foreach ($roads as [$a, $b]) {
-        if (isset($reached[$a]) || isset($reached[$b])) {
-            $reached[$a] = $reached[$b] = true;
+$links = [];
+foreach ($roads['edges'] as [$a, $b]) {
+    $links[$a][] = $b;
+    $links[$b][] = $a;
+}
+$seen = [0 => true];
+for ($todo = [0]; $todo;) {
+    foreach ($links[array_pop($todo)] as $n) {
+        if (!isset($seen[$n])) {
+            $seen[$n] = true;
+            $todo[] = $n;
         }
     }
-} while (count($reached) > $before);
-check(count($reached) === count($tsv), 'mapa: hay ruta entre cualquier par de ciudades');
+}
+check(count($seen) * 2 === count($roads['nodes']), 'rutas: toda la red está unida');
+$cells = [];
+for ($i = 0, $n = count($roads['nodes']); $i < $n; $i += 2) {
+    $cells[(int) ($roads['nodes'][$i] / 100) . ',' . (int) ($roads['nodes'][$i + 1] / 100)] = true;
+}
+$far = array_filter(array_keys($at), static function (string $c) use ($cells, $city): bool {
+    [$x, $y] = array_map(static fn (float $v): int => (int) ($v / 10), $city($c));
+    foreach ([-1, 0, 1] as $i) {
+        foreach ([-1, 0, 1] as $j) {
+            if (isset($cells[($x + $i) . ',' . ($y + $j)])) {
+                return false;
+            }
+        }
+    }
+    return true;
+});
+check($far === [], 'rutas: la red pasa por todas las ciudades; faltan ' . implode(', ', $far));
+foreach ([['valencia', 'berlin', 1800, 2300], ['madrid', 'paris', 1100, 1400], ['london', 'warszawa', 1450, 1850]] as [$a, $b, $min, $max]) {
+    $r = RoadMap::route($city($a), $city($b));
+    check($r['km'] > $min && $r['km'] < $max, "rutas: {$a}-{$b} son {$r['km']} km");
+    check(hypot($r['points'][0][0] - $city($a)[0], $r['points'][0][1] - $city($a)[1]) < 8, "rutas: {$a}-{$b} sale de {$a}");
+}
+check(RoadMap::nearest([[0, 0], [10, 0], [10, 10]], 10, 5) === [0.0, 1, 0.75], 'rutas: punto más cercano de una línea');
 
 // Historial de viajes: cada aviso del registro en una frase, también con datos incompletos o de tipos inesperados
 $tv = new \Ets2Economy\Web\View(new I18n('es'), '', 'panel.trip', [], null);
