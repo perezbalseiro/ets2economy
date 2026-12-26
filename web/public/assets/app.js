@@ -35,12 +35,37 @@
     const here = document.querySelector('.side__nav [aria-current]');
     if (here) here.parentElement.scrollLeft = here.offsetLeft - here.parentElement.offsetLeft - 16;
 
+    // Las pestañas que no caben se deslizan: se deja a la vista la que está abierta
+    document.querySelectorAll('.tabs [aria-current]').forEach((tab) => {
+        tab.parentElement.scrollLeft = tab.offsetLeft - tab.parentElement.offsetLeft - 16;
+    });
+
     // Confirmaciones
     document.querySelectorAll('[data-confirm]').forEach((el) => {
         el.addEventListener('click', (e) => {
             if (!window.confirm(el.dataset.confirm)) e.preventDefault();
         });
     });
+
+    // Gráficos: el dato exacto al pasar por encima o tocar
+    const marks = document.querySelectorAll('[data-tip]');
+    if (marks.length) {
+        const tip = document.createElement('div');
+        tip.className = 'bk-tip';
+        tip.hidden = true;
+        document.body.append(tip);
+        const show = (e) => {
+            tip.textContent = e.currentTarget.dataset.tip;
+            tip.hidden = false;
+            tip.style.left = `${Math.max(8, Math.min(e.clientX + 12, window.innerWidth - tip.offsetWidth - 8))}px`;
+            tip.style.top = `${Math.max(8, e.clientY - tip.offsetHeight - 12)}px`;
+        };
+        marks.forEach((el) => {
+            el.addEventListener('pointermove', show);
+            el.addEventListener('pointerdown', show);
+            el.addEventListener('pointerleave', () => { tip.hidden = true; });
+        });
+    }
 
     // Copiar token al portapapeles
     document.querySelectorAll('[data-copy]').forEach((el) => {

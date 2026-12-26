@@ -67,6 +67,14 @@ final class Wallets
         return $wallet['account'];
     }
 
+    /** Como payer(), pero con la tarjeta de crédito si el titular la usa para los gastos y cabe en su límite. @throws GameError */
+    public function cardPayer(int $playerId, int $cents): int
+    {
+        $wallet = $this->business($playerId);
+        $account = (new Banking($this->db, $this->ledger))->payer($wallet['owner_type'], $wallet['owner_id'], $cents);
+        return $account === $wallet['account'] ? $this->payer($playerId, $cents) : $account;
+    }
+
     /** Todas las del jugador con su saldo, la personal primero. @return list<array> */
     public function all(int $playerId): array
     {

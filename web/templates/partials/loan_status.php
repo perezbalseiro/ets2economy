@@ -3,6 +3,7 @@
     $loan['status'] === 'claim' => ['claim', 'tag--bad'],
     $loan['seized_game_min'] !== null => ['seized', 'tag--bad'],
     $loan['status'] === 'paid' => ['paid', 'tag--done'],
+    $loan['held_game_min'] !== null => ['held', 'tag--bad'],
     (int) $loan['overdue_n'] > 0 => ['overdue', 'tag--bad'],
     default => ['active', 'tag--now'],
 }; ?>

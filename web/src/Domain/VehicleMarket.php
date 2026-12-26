@@ -380,8 +380,9 @@ final class VehicleMarket
         [$sale, $rent] = self::askingPrices($priceCents, $rentCents);
         return $this->tx(function () use ($player, $vehicleId, $sale, $rent, $description) {
             $v = $this->own($player, $vehicleId, true);
-            if ($sale !== null && (new Loans($this->db, $this->ledger))->onVehicle($vehicleId)) {
-                throw new GameError('err.loan_lien');
+            $loan = (new Loans($this->db, $this->ledger))->onVehicle($vehicleId);
+            if ($loan && ($sale !== null || $loan['held_game_min'] !== null)) {
+                throw new GameError($loan['held_game_min'] !== null ? 'err.loan_held' : 'err.loan_lien');
             }
             $this->state->release($vehicleId);
             $this->db->prepare('INSERT INTO vehicle_listings (vehicle_id, seller_type, seller_id, city_code, price_cents, rent_cents, description)

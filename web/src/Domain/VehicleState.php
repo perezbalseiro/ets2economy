@@ -86,11 +86,12 @@ final class VehicleState
         return $q->fetch() ?: null;
     }
 
-    /** Condición SQL: el jugador p conduce el vehículo v, por ser suyo o tenerlo alquilado, y no está en venta. */
+    /** Condición SQL: el jugador p conduce el vehículo v, por ser suyo o tenerlo alquilado, no está en venta y el banco no lo retiene. */
     private static function usable(): string
     {
         return "IF(v.renter_player_id IS NULL, v.owner_type = 'player' AND v.owner_id = p.id, v.renter_player_id = p.id)
-                AND NOT EXISTS (SELECT 1 FROM vehicle_listings l WHERE l.vehicle_id = v.id AND l.status = 'active' AND v.renter_player_id IS NULL)";
+                AND NOT EXISTS (SELECT 1 FROM vehicle_listings l WHERE l.vehicle_id = v.id AND l.status = 'active' AND v.renter_player_id IS NULL)
+                AND NOT EXISTS (SELECT 1 FROM loans h WHERE h.vehicle_id = v.id AND h.status = 'active' AND h.held_game_min IS NOT NULL AND v.renter_player_id IS NULL)";
     }
 
     /** Historial del vehículo, de lo más reciente a lo más antiguo. */

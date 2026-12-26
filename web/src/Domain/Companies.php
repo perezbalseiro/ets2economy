@@ -18,7 +18,7 @@ final class Companies
     public const PROFIT_SHARE = 20;
 
     /** Movimientos que no son ingresos ni gastos del mes: dinero del dueño, inversiones y capital de préstamos. */
-    private const NOT_RESULT = "'^(company_(transfer|dividend)|vehicle_(new|used|private|buyback|part)|garage_(buy|private|upgrade|buyback)|loan_|restart)'";
+    private const NOT_RESULT = "'^(company_(transfer|dividend)|vehicle_(new|used|private|buyback|part)|garage_(buy|private|upgrade|buyback)|loan_|bank_savings|card_(payment|cash)|deposit_(open|close)|fund_(buy|sell)|restart)'";
 
     public function __construct(private readonly \PDO $db, private readonly Ledger $ledger)
     {
@@ -86,9 +86,9 @@ final class Companies
         $q = $this->db->prepare(
             'SELECT COALESCE(SUM(GREATEST(p.amount_cents, 0)), 0) AS income, COALESCE(SUM(LEAST(p.amount_cents, 0)), 0) AS expenses
              FROM ledger_postings p JOIN ledger_transactions t ON t.id = p.transaction_id
-             WHERE p.account_id = ? AND t.game_time_min > ? AND t.game_time_min <= ? AND t.reference_type NOT REGEXP ' . self::NOT_RESULT
+             WHERE p.account_id IN (?, ?) AND t.game_time_min > ? AND t.game_time_min <= ? AND t.reference_type NOT REGEXP ' . self::NOT_RESULT
         );
-        $q->execute([$this->ledger->account('company', $companyId, 'cash'), $from, $to]);
+        $q->execute([$this->ledger->account('company', $companyId, 'cash'), $this->ledger->account('company', $companyId, 'card'), $from, $to]);
         $r = $q->fetch();
         return ['in' => (int) $r['income'], 'out' => (int) $r['expenses'], 'result' => (int) $r['income'] + (int) $r['expenses']];
     }

@@ -4,10 +4,13 @@ declare(strict_types=1);
 namespace Ets2Economy\Domain;
 
 /**
- * Banco: préstamos para comprar vehículos, a interés fijo y con cuota constante (sistema francés).
- * - El vehículo queda con reserva de dominio: no se vende a otro jugador hasta pagar el préstamo.
+ * Banco: préstamos a interés fijo y con cuota constante (sistema francés), de un jugador o de su empresa. Son para comprar un vehículo
+ * (purchase) o dinero libre con la garantía de un vehículo o un garaje que ya se tiene (pledge). Las condiciones las pone el banco del
+ * titular (Banks); $o es siempre un titular de Banking::owner().
+ * - La garantía queda con reserva de dominio: no se vende a otro jugador hasta pagar el préstamo.
  * - Los plazos corren con el reloj de juego. Las cuotas se cobran solas al ponerse al día (collect).
- * - Una cuota sin saldo paga comisión e intereses de demora. Con SEIZE_AFTER cuotas sin pagar, el banco embarga el vehículo y
+ * - Una cuota sin saldo paga comisión e intereses de demora. Con HOLD_AFTER el banco retiene la garantía, que no se puede usar, vender ni
+ *   alquilar hasta ponerse al día. Con SEIZE_AFTER la embarga y
  *   lo que no cubra queda como deuda a plazos sin intereses.
  */
 final class Loans
@@ -37,6 +40,12 @@ final class Loans
     public const LATE_EXTRA_BP = 200;
     /** Cuotas sin pagar con las que se embarga (la ley deja reclamar desde la segunda). */
     public const SEIZE_AFTER = 3;
+    /** Cuotas sin pagar con las que se retiene la garantía. */
+    public const HOLD_AFTER = 2;
+    /** Plazos con la garantía de un garaje. */
+    public const GARAGE_TERMS = [36, 60, 84, 120, 180];
+    /** Interés más bajo que puede salir, en puntos básicos. */
+    private const MIN_RATE = 300;
     /** Plazos para pagar la deuda que quede tras un embargo. */
     public const CLAIM_MONTHS = 12;
     /** Meses que un impago o un embargo pesan en el historial. */
@@ -45,7 +54,7 @@ final class Loans
     public const RATES = [80 => 550, 65 => 695, 50 => 850, 35 => 995];
 
     /** Movimientos que no son gastos corrientes: inversiones, financiación y ajustes. */
-    private const NOT_RUNNING = "'^(vehicle_(new|used|private|buyback|part)|garage_(buy|private|upgrade|buyback)|loan_|license|grant|restart|company_(setup|transfer))'";
+    private const NOT_RUNNING = "'^(vehicle_(new|used|private|buyback|part|tow)|garage_(buy|private|upgrade|buyback)|loan_|bank_savings|card_(payment|cash)|deposit_|fund_|company_(setup|transfer|dividend)|license|grant|restart)'";
 
     public function __construct(private readonly \PDO $db, private readonly Ledger $ledger)
     {
@@ -118,6 +127,12 @@ final class Loans
         return null;
     }
 
+    /** Interés de un banco, a partir del que da la puntuación. */
+    public static function bankRate(int $rateBp, ?array $terms): int
+    {
+        return $terms === null ? $rateBp : max(self::MIN_RATE, $rateBp + $terms['loan']);
+    }
+
     private static function interest(int $cents, int $rateBp, float $months): int
     {
         return (int) round($cents * $rateBp / 120000 * $months);
@@ -125,50 +140,51 @@ final class Loans
 
     // ------------------------------------------------------------------ solicitud
 
-    /** Ingresos y comportamiento con el banco. */
-    public function history(array $player): array
+    /** Ingresos y comportamiento con el banco de un jugador o, con $o, de otro de sus titulares (su empresa). */
+    public function history(array $player, ?array $o = null): array
     {
-        $id = (int) $player['id'];
-        $now = (int) $player['game_time_min'];
-        $cash = $this->ledger->account('player', $id, 'cash');
+        $o ??= (new Banking($this->db, $this->ledger))->owner($player, 'personal');
+        $now = $o['now'];
         $q = $this->db->prepare(
             "SELECT COALESCE(SUM(p.amount_cents), 0) FROM ledger_postings p JOIN ledger_transactions t ON t.id = p.transaction_id
-             WHERE p.account_id = ? AND t.game_time_min > ?
-               AND ((p.amount_cents > 0 AND (t.reference_type IN ('job', 'company_wage', 'company_dividend', 'vehicle_rent', 'garage_rent', 'insurance_payout', 'insurance_refund')))
+             WHERE p.account_id IN (?, ?) AND t.game_time_min > ?
+               AND ((p.amount_cents > 0 AND t.reference_type IN ('job', 'vehicle_rent', 'garage_rent', 'insurance_payout', 'insurance_refund', 'company_wage', 'company_dividend'))
                  OR (p.amount_cents < 0 AND t.reference_type NOT REGEXP " . self::NOT_RUNNING . '))'
         );
-        $q->execute([$cash, $now - self::INCOME_MONTHS * Economy::MONTH_MIN]);
+        $q->execute([$o['account'], $this->ledger->account($o['owner_type'], $o['owner_id'], 'card'), $now - self::INCOME_MONTHS * Economy::MONTH_MIN]);
         $months = $now / Economy::MONTH_MIN;
         $income = (int) round((int) $q->fetchColumn() / max(1, min(self::INCOME_MONTHS, $months)));
         $novice = $months < self::INCOME_MONTHS;
 
+        $owner = [$o['owner_type'], $o['owner_id']];
         $since = max(0, $now - self::MEMORY_MONTHS * Economy::MONTH_MIN);
         $q = $this->db->prepare(
             "SELECT COALESCE(SUM(i.paid_game_min IS NOT NULL AND i.missed = 0), 0) AS on_time,
                     COALESCE(SUM(i.missed = 1 AND i.due_game_min >= ?), 0) AS missed,
-                    COALESCE(SUM(i.missed = 1 AND i.paid_game_min IS NULL), 0) AS overdue
-             FROM loan_installments i JOIN loans l ON l.id = i.loan_id WHERE l.player_id = ?"
+                    COALESCE(SUM(i.missed = 1 AND i.paid_game_min IS NULL), 0) + COALESCE((SELECT c.missed FROM bank_cards c WHERE c.owner_type = ? AND c.owner_id = ?), 0) AS overdue
+             FROM loan_installments i JOIN loans l ON l.id = i.loan_id WHERE l.owner_type = ? AND l.owner_id = ?"
         );
-        $q->execute([$since, $id]);
+        $q->execute([$since, ...$owner, ...$owner]);
         $h = array_map('intval', $q->fetch());
-        $q = $this->db->prepare("SELECT COUNT(*) FROM loans WHERE player_id = ? AND (status = 'claim' OR seized_game_min >= ?)");
-        $q->execute([$id, $since]);
+        $q = $this->db->prepare("SELECT COUNT(*) FROM loans WHERE owner_type = ? AND owner_id = ? AND (status = 'claim' OR seized_game_min >= ?)");
+        $q->execute([...$owner, $since]);
         return $h + [
-            'seized' => (int) $q->fetchColumn(), 'deliveries' => (int) $player['deliveries'], 'reputation' => (int) $player['reputation'],
+            'seized' => (int) $q->fetchColumn(), 'deliveries' => $o['deliveries'], 'reputation' => $o['reputation'],
             'income' => $novice ? max($income, self::NOVICE_INCOME_CENTS) : max(0, $income), 'novice' => $novice && $income < self::NOVICE_INCOME_CENTS,
-            'installments' => $this->monthly($id), 'cash' => $this->ledger->balance($cash),
+            'installments' => $this->monthly($o), 'cash' => $this->ledger->balance($o['account']),
+            'debt' => -$this->ledger->balance($this->debtAccount($o)),
         ];
     }
 
-    /** Lo que se paga ahora al mes entre todos los préstamos. */
-    private function monthly(int $playerId): int
+    /** Lo que paga ahora al mes entre todos sus préstamos. */
+    private function monthly(array $o): int
     {
         $q = $this->db->prepare(
             "SELECT COALESCE(SUM(i.principal_cents + i.interest_cents), 0) FROM loan_installments i
              JOIN (SELECT x.loan_id, MIN(x.n) AS n FROM loan_installments x JOIN loans l ON l.id = x.loan_id
-                   WHERE l.player_id = ? AND x.paid_game_min IS NULL GROUP BY x.loan_id) f ON f.loan_id = i.loan_id AND f.n = i.n"
+                   WHERE l.owner_type = ? AND l.owner_id = ? AND x.paid_game_min IS NULL GROUP BY x.loan_id) f ON f.loan_id = i.loan_id AND f.n = i.n"
         );
-        $q->execute([$playerId]);
+        $q->execute([$o['owner_type'], $o['owner_id']]);
         return (int) $q->fetchColumn();
     }
 
@@ -196,93 +212,177 @@ final class Loans
             'name' => ($v['model_name'] ?? $v['model']) . ' (' . $v['plate'] . ')', 'name_en' => ($v['model_name_en'] ?? $v['model']) . ' (' . $v['plate'] . ')'];
     }
 
-    /** @return list<int> plazos posibles */
-    public static function terms(bool $used): array
+    /**
+     * Lo que el titular puede poner como garantía: lo suyo que no esté alquilado, anunciado ni financiado. El precio y el valor son lo que
+     * daría hoy por ello el concesionario o el sistema.
+     *
+     * @return array<string, array> por clave 'vehicle-ID' o 'garage-ID'
+     */
+    public function collateral(array $o): array
     {
-        return array_values(array_filter(self::TERMS, static fn (int $t) => !$used || $t <= self::USED_MAX_MONTHS));
+        $out = [];
+        $q = $this->db->prepare(
+            "SELECT ve.*, m.name AS model_name, m.name_en AS model_name_en FROM vehicles ve LEFT JOIN vehicle_models m ON m.code = ve.model_code
+             WHERE ve.owner_type = ? AND ve.owner_id = ? AND ve.renter_player_id IS NULL
+               AND NOT EXISTS (SELECT 1 FROM vehicle_listings x WHERE x.vehicle_id = ve.id AND x.status = 'active')
+               AND NOT EXISTS (SELECT 1 FROM loans l WHERE l.vehicle_id = ve.id AND l.status = 'active') ORDER BY ve.kind, ve.id"
+        );
+        $q->execute([$o['owner_type'], $o['owner_id']]);
+        foreach ($q->fetchAll() as $v) {
+            $value = VehicleMarket::dealerOffer((int) $v['new_value_cents'], (int) $v['odometer_km'], VehicleMarket::wear($v));
+            $out['vehicle-' . $v['id']] = ['type' => 'vehicle', 'kind' => $v['kind'], 'id' => (int) $v['id'], 'used' => true, 'km' => (int) $v['odometer_km'], 'price' => $value, 'value' => $value,
+                'name' => ($v['model_name'] ?? $v['model']) . ' (' . $v['plate'] . ')', 'name_en' => ($v['model_name_en'] ?? $v['model']) . ' (' . $v['plate'] . ')'];
+        }
+        $q = $this->db->prepare('SELECT g.*, c.name, c.name_en, c.garage_price_cents FROM garages g JOIN cities c ON c.code = g.city_code WHERE g.'
+            . ($o['owner_type'] === 'company' ? 'owner_company_id' : 'owner_player_id') . " = ? AND g.renter_player_id IS NULL
+               AND NOT EXISTS (SELECT 1 FROM garage_listings x WHERE x.garage_id = g.id)
+               AND NOT EXISTS (SELECT 1 FROM loans l WHERE l.garage_id = g.id AND l.status = 'active') ORDER BY c.name");
+        $q->execute([$o['owner_id']]);
+        foreach ($q->fetchAll() as $g) {
+            $value = Garages::buyback((int) $g['garage_price_cents'], (int) $g['places']);
+            $out['garage-' . $g['id']] = ['type' => 'garage', 'kind' => 'garage', 'id' => (int) $g['id'], 'used' => true, 'km' => 0, 'price' => $value, 'value' => $value,
+                'name' => 'Garaje de ' . $g['name'], 'name_en' => $g['name_en'] . ' garage'];
+        }
+        return $out;
+    }
+
+    /** @return list<int> plazos posibles, los más cortos primero. $terms: condiciones del banco */
+    public static function terms(bool $used, ?array $terms = null, bool $garage = false): array
+    {
+        if ($garage) {
+            return self::GARAGE_TERMS;
+        }
+        return array_values(array_filter(self::TERMS, static fn (int $t) => (!$used || $t <= self::USED_MAX_MONTHS) && $t <= ($terms['max_months'] ?? $t)));
+    }
+
+    /** Entrada mínima en tanto por uno. */
+    public static function downRate(bool $used, ?array $terms = null): float
+    {
+        return ($used ? self::DOWN_USED : self::DOWN_NEW) + ($terms['down'] ?? 0.0);
     }
 
     /** Entrada mínima en céntimos. Lo que un particular pida por encima de la tasación lo pone el comprador. */
-    public static function minDown(array $asset): int
+    public static function minDown(array $asset, ?array $terms = null): int
     {
-        return $asset['price'] - (int) floor(min($asset['price'], $asset['value']) * (1 - ($asset['used'] ? self::DOWN_USED : self::DOWN_NEW)));
+        return $asset['price'] - (int) floor(min($asset['price'], $asset['value']) * (1 - self::downRate($asset['used'], $terms)));
     }
 
     /**
-     * Estudio de la operación. 'reasons' son los motivos de denegación (vacío = aprobado).
+     * Estudio de la operación con las condiciones de un banco (null: las generales). 'reasons' son los motivos de denegación (vacío = aprobado).
+     * En un préstamo con garantía (vehicle o garage) $down es la parte de su valor que no se presta.
      * @throws GameError si el plazo no existe
      */
-    public static function study(array $asset, array $history, int $down, int $months): array
+    public static function study(array $asset, array $history, int $down, int $months, ?array $terms = null): array
     {
-        if (!in_array($months, self::terms($asset['used']), true)) {
+        $pledge = in_array($asset['type'], ['vehicle', 'garage'], true);
+        if (!in_array($months, self::terms($asset['used'], $terms, $asset['type'] === 'garage'), true)) {
             throw new GameError('err.loan_term');
         }
-        $min = self::minDown($asset);
+        $min = self::minDown($asset, $terms);
         $down = max(0, min($asset['price'], $down));
         $principal = $asset['price'] - $down;
-        $score = self::score($history, ($down - $min) / max(1, $asset['price']));
+        // Los puntos por entrada se miden igual en todos los bancos: si no, el que pide más entrada saldría siempre más caro
+        $score = self::score($history, ($down - self::minDown($asset)) / max(1, $asset['price']));
         $rate = self::rate($score['total']);
         // Sin interés asignado se enseña la cuota con el más alto
-        $bp = $rate ?? max(self::RATES);
-        $fee = (int) round($principal * self::OPENING_FEE);
+        $bp = self::bankRate($rate ?? max(self::RATES), $terms);
+        $fee = (int) round($principal * ($terms['opening'] ?? self::OPENING_FEE));
         $quota = $principal > 0 ? self::installment($principal, $bp, $months) : 0;
         $ratio = $history['income'] > 0 ? ($history['installments'] + $quota) / $history['income'] : 1.0;
+        $deliveries = $terms['deliveries'] ?? self::MIN_DELIVERIES;
         $reasons = array_keys(array_filter([
             'seized' => $history['seized'] > 0,
             'overdue' => $history['overdue'] > 0,
-            'deliveries' => $history['deliveries'] < self::MIN_DELIVERIES,
+            'deliveries' => $history['deliveries'] < $deliveries,
             'km' => $asset['km'] > self::MAX_KM,
-            'down' => $down < $min,
+            $pledge ? 'ltv' : 'down' => $down < $min,
             'min' => $principal < self::MIN_PRINCIPAL_CENTS,
+            'debt' => $terms !== null && $history['debt'] + $principal > $terms['debt'],
             'ratio' => $ratio > self::MAX_DEBT_RATIO,
             'score' => $rate === null,
-            'cash' => $history['cash'] < $down + $fee,
+            'cash' => !$pledge && $history['cash'] < $down + $fee,
         ]));
         return [
-            'months' => $months, 'down' => $down, 'min_down' => $min, 'principal' => $principal, 'fee' => $fee, 'rate' => $bp, 'quota' => $quota,
+            'months' => $months, 'down' => $down, 'min_down' => $min, 'principal' => $principal, 'max' => $asset['price'] - $min, 'fee' => $fee, 'rate' => $bp, 'quota' => $quota,
             'interest' => $principal > 0 ? array_sum(array_column(self::schedule($principal, $bp, $months), 'interest')) : 0,
             'apr' => $principal > 0 ? self::apr($principal, $fee, $bp, $months) : 0.0,
-            'ratio' => $ratio, 'score' => $score, 'reasons' => $reasons,
+            'ratio' => $ratio, 'score' => $score, 'deliveries' => $deliveries, 'debt' => $terms['debt'] ?? null, 'reasons' => $reasons,
         ];
     }
 
-    /** Firma el préstamo y compra el vehículo con él, todo o nada. Devuelve el id del préstamo. */
-    public function buy(array $player, string $type, int $id, int $down, int $months): int
+    /** Estudio en todos los plazos. @return array<int, array> */
+    public static function studies(array $asset, array $history, int $down, ?array $terms): array
     {
-        return $this->tx(function () use ($player, $type, $id, $down, $months) {
-            $pid = (int) $player['id'];
-            $cash = $this->ledger->account('player', $pid, 'cash');
-            $this->ledger->balanceForUpdate($cash);
-            $asset = $this->asset($type, $id);
-            $s = self::study($asset, $this->history($player), $down, $months);
-            if ($s['reasons']) {
-                throw new GameError('err.loan_denied');
-            }
-            $now = (int) $player['game_time_min'];
-            $this->db->prepare(
-                'INSERT INTO loans (player_id, vehicle_name, price_cents, principal_cents, fee_cents, rate_bp, months, started_game_min)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-            )->execute([$pid, mb_substr($asset['name'], 0, 120), $asset['price'], $s['principal'], $s['fee'], $s['rate'], $months, $now]);
-            $loan = (int) $this->db->lastInsertId();
-            $this->ledger->post($asset['name'], [$cash => $s['principal'], $this->debtAccount($pid) => -$s['principal']], 'loan_grant', $loan, $now);
-            $this->ledger->post($asset['name'], [$cash => -$s['fee'], $this->bankAccount() => $s['fee']], 'loan_fee', $loan, $now);
+        $out = [];
+        foreach (self::terms($asset['used'], $terms, $asset['type'] === 'garage') as $months) {
+            $out[$months] = self::study($asset, $history, $down, $months, $terms);
+        }
+        return $out;
+    }
 
+    /**
+     * Firma el préstamo y compra el vehículo con él, todo o nada. Devuelve el id del préstamo.
+     * $delivery: cómo se recoge el vehículo, tal como lo pide VehicleMarket.
+     */
+    public function buy(array $player, string $type, int $id, int $down, int $months, string $delivery = 'pickup'): int
+    {
+        return $this->tx(function () use ($player, $type, $id, $down, $months, $delivery) {
+            $o = (new Banking($this->db, $this->ledger))->owner($player, 'personal');
+            $this->ledger->balanceForUpdate($o['account']);
+            $asset = $this->asset($type, $id);
+            $loan = $this->sign($player, $o, $asset, $down, $months, 'purchase');
             $market = new VehicleMarket($this->db, $this->ledger);
-            $vehicle = $type === 'config' ? $market->buyNew($player, $id) : $market->buyListing($player, $id);
+            $vehicle = $type === 'config' ? $market->buyNew($player, $id, $delivery) : $market->buyListing($player, $id, $delivery);
             $v = $market->vehicle($vehicle);
             if ((int) $v['purchase_price_cents'] !== $asset['price']) {
                 throw new GameError('err.loan_price'); // el vendedor lo cambió mientras se firmaba
             }
             $this->db->prepare('UPDATE loans SET vehicle_id = ?, vehicle_name = ? WHERE id = ?')
                 ->execute([$vehicle, $v['model'] . ' (' . $v['plate'] . ')', $loan]);
-            $this->addInstallments($loan, self::schedule($s['principal'], $s['rate'], $months), 1, $now);
             return $loan;
         });
     }
 
+    /** Préstamo de dinero libre con la garantía de algo que ya tiene ($key de collateral()). Devuelve su id. @throws GameError */
+    public function pledge(array $player, array $o, string $key, int $amount, int $months): int
+    {
+        return $this->tx(function () use ($player, $o, $key, $amount, $months) {
+            // Las ventas de vehículos y garajes también empiezan bloqueando al jugador o la caja: nadie se lleva la garantía a la vez
+            $this->db->prepare('SELECT id FROM players WHERE id = ? FOR UPDATE')->execute([$player['id']]);
+            $this->ledger->balanceForUpdate($o['account']);
+            if (preg_match('/^(vehicle|garage)-(\d{1,18})$/', $key, $m)) {
+                $this->db->prepare("SELECT id FROM {$m[1]}s WHERE id = ? FOR UPDATE")->execute([$m[2]]);
+            }
+            $asset = $this->collateral($o)[$key] ?? throw new GameError('err.loan_collateral');
+            $loan = $this->sign($player, $o, $asset, $asset['price'] - $amount, $months, 'pledge');
+            $this->db->prepare("UPDATE loans SET {$asset['type']}_id = ? WHERE id = ?")->execute([$asset['id'], $loan]);
+            return $loan;
+        });
+    }
+
+    /** Aprueba la operación, abona el dinero y apunta las cuotas. */
+    private function sign(array $player, array $o, array $asset, int $down, int $months, string $purpose): int
+    {
+        $terms = (new Banking($this->db, $this->ledger))->terms($o) ?? throw new GameError('err.bank_needed');
+        $s = self::study($asset, $this->history($player, $o), $down, $months, $terms);
+        if ($s['reasons'] || $asset['price'] - $down > $s['max']) {
+            throw new GameError('err.loan_denied');
+        }
+        $this->db->prepare(
+            'INSERT INTO loans (player_id, owner_type, owner_id, bank_code, purpose, vehicle_name, price_cents, principal_cents, fee_cents, rate_bp, early_bp, months, started_game_min)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )->execute([$player['id'], $o['owner_type'], $o['owner_id'], $terms['code'], $purpose, mb_substr($asset['name'], 0, 120), $asset['price'], $s['principal'], $s['fee'], $s['rate'],
+            (int) round($terms['early'] * 10000), $months, $o['now']]);
+        $loan = (int) $this->db->lastInsertId();
+        $this->ledger->post($asset['name'], [$o['account'] => $s['principal'], $this->debtAccount($o) => -$s['principal']], 'loan_grant', $loan, $o['now']);
+        $this->ledger->post($asset['name'], [$o['account'] => -$s['fee'], $this->bankAccount() => $s['fee']], 'loan_fee', $loan, $o['now']);
+        $this->addInstallments($loan, self::schedule($s['principal'], $s['rate'], $months), 1, $o['now']);
+        return $loan;
+    }
+
     // ------------------------------------------------------------------ consultas
 
-    /** Préstamos del jugador con lo que falta por pagar y la próxima cuota. */
+    /** Préstamos del jugador y de su empresa con lo que falta por pagar y la próxima cuota. */
     public function all(int $playerId): array
     {
         $q = $this->db->prepare(self::SELECT . ' WHERE l.player_id = ? GROUP BY l.id ORDER BY l.status = \'paid\', l.id DESC');
@@ -319,6 +419,14 @@ final class Loans
         return $q->fetch() ?: null;
     }
 
+    /** Préstamo vivo que tiene el garaje como garantía. */
+    public function onGarage(int $garageId): ?array
+    {
+        $q = $this->db->prepare("SELECT * FROM loans WHERE garage_id = ? AND status = 'active'");
+        $q->execute([$garageId]);
+        return $q->fetch() ?: null;
+    }
+
     /** Lo que cuesta hoy cancelar el préstamo entero, desglosado. */
     public function payoff(array $loan, int $now): array
     {
@@ -347,7 +455,7 @@ final class Loans
             return ['interest' => 0, 'fee' => 0];
         }
         $elapsed = (max(0, $now - (int) $loan['started_game_min']) % Economy::MONTH_MIN) / Economy::MONTH_MIN;
-        return ['interest' => self::interest($capital, (int) $loan['rate_bp'], $elapsed), 'fee' => (int) round($capital * self::EARLY_FEE)];
+        return ['interest' => self::interest($capital, (int) $loan['rate_bp'], $elapsed), 'fee' => (int) round($capital * (int) $loan['early_bp'] / 10000)];
     }
 
     /** Comisión e intereses de demora de una cuota. */
@@ -365,11 +473,11 @@ final class Loans
     /**
      * Cobra las cuotas vencidas según el reloj de juego y embarga si toca. Se llama cuando avanza el reloj y al entrar en la web.
      * Con un porte en marcha espera a la entrega: cambiar el saldo obligaría a recargar la partida.
-     * @return array{paid:int, missed:int, seized:int} lo que ha pasado en esta llamada
+     * @return array{paid:int, missed:int, held:int, seized:int} lo que ha pasado en esta llamada
      */
     public function collect(int $playerId): array
     {
-        $done = ['paid' => 0, 'missed' => 0, 'seized' => 0];
+        $done = ['paid' => 0, 'missed' => 0, 'held' => 0, 'seized' => 0];
         $q = $this->db->prepare(
             "SELECT 1 FROM players p JOIN loans l ON l.player_id = p.id AND l.status <> 'paid'
              JOIN loan_installments i ON i.loan_id = l.id AND i.paid_game_min IS NULL AND i.due_game_min <= p.game_time_min
@@ -380,14 +488,15 @@ final class Loans
             return $done;
         }
         return $this->tx(function () use ($playerId, $done) {
-            $cash = $this->ledger->account('player', $playerId, 'cash');
-            $balance = $this->ledger->balanceForUpdate($cash);
+            $balances = [];
             $q = $this->db->prepare('SELECT game_time_min FROM players WHERE id = ?');
             $q->execute([$playerId]);
             $now = (int) $q->fetchColumn();
             $loans = $this->db->prepare("SELECT * FROM loans WHERE player_id = ? AND status <> 'paid' ORDER BY id FOR UPDATE");
             $loans->execute([$playerId]);
             foreach ($loans->fetchAll() as $loan) {
+                $cash = $this->cashAccount($loan);
+                $balance = $balances[$cash] ??= $this->ledger->balanceForUpdate($cash);
                 $unpaid = 0;
                 foreach ($this->installments((int) $loan['id']) as $i) {
                     if ($i['paid_game_min'] !== null || (int) $i['due_game_min'] > $now) {
@@ -413,10 +522,35 @@ final class Loans
                     $done['seized']++;
                 } elseif ($unpaid === 0) {
                     $this->closeIfPaid((int) $loan['id'], $now);
+                    if ($loan['held_game_min'] !== null) {
+                        $this->db->prepare('UPDATE loans SET held_game_min = NULL WHERE id = ?')->execute([$loan['id']]);
+                    }
+                } elseif ($unpaid >= self::HOLD_AFTER && $loan['status'] === 'active' && $loan['held_game_min'] === null && $loan['bank_code'] !== null) {
+                    // Los préstamos de antes de los bancos no tenían esta condición
+                    $this->hold($loan, $now);
+                    $done['held']++;
                 }
+                $balances[$cash] = $balance;
             }
             return $done;
         });
+    }
+
+    /** Retiene la garantía hasta que se ponga al día. Si la tiene alquilada otro jugador, sigue con ella: no es quien debe. */
+    private function hold(array $loan, int $now): void
+    {
+        $this->db->prepare('UPDATE loans SET held_game_min = ? WHERE id = ?')->execute([$now, $loan['id']]);
+        if ($loan['vehicle_id'] !== null) {
+            $q = $this->db->prepare('SELECT renter_player_id FROM vehicles WHERE id = ?');
+            $q->execute([$loan['vehicle_id']]);
+            if ($q->fetchColumn() === null) {
+                $this->db->prepare("UPDATE vehicle_listings SET status = 'withdrawn', closed_at = NOW() WHERE vehicle_id = ? AND status = 'active'")->execute([$loan['vehicle_id']]);
+                (new VehicleState($this->db))->release((int) $loan['vehicle_id']);
+            }
+        }
+        if ($loan['garage_id'] !== null) {
+            $this->db->prepare('DELETE FROM garage_listings WHERE garage_id = ?')->execute([$loan['garage_id']]);
+        }
     }
 
     private function payInstallment(array $loan, array $row, int $late, int $cash, int $now): void
@@ -424,16 +558,15 @@ final class Loans
         $principal = (int) $row['principal_cents'];
         $cost = (int) $row['interest_cents'] + $late;
         $this->ledger->post($row['n'] . ' · ' . $loan['vehicle_name'], [$cash => -$principal - $cost,
-            $this->debtAccount((int) $loan['player_id']) => $principal, $this->bankAccount() => $cost], 'loan_payment', (int) $loan['id'], $now);
+            $this->debtAccount($loan) => $principal, $this->bankAccount() => $cost], 'loan_payment', (int) $loan['id'], $now);
         $this->db->prepare('UPDATE loan_installments SET paid_game_min = ?, late_cents = ? WHERE loan_id = ? AND n = ?')
             ->execute([$now, $late, $loan['id'], $row['n']]);
     }
 
-    /** Embargo: el concesionario se queda el vehículo por su tasación y se resta de la deuda. Devuelve lo que sobra para el jugador. */
+    /** Embargo: el concesionario se queda el vehículo, o el sistema el garaje, por su tasación y se resta de la deuda. Devuelve lo que sobra para el jugador. */
     private function seize(array $loan, int $cash, int $now): int
     {
         $id = (int) $loan['id'];
-        $player = (int) $loan['player_id'];
         $rows = array_filter($this->installments($id), static fn (array $i) => $i['paid_game_min'] === null);
         $principal = array_sum(array_column($rows, 'principal_cents'));
         $cost = 0;
@@ -442,13 +575,14 @@ final class Loans
                 $cost += (int) $i['interest_cents'] + $this->late($loan, $i, $now);
             }
         }
-        $market = new VehicleMarket($this->db, $this->ledger);
-        $value = $market->repossess((int) $loan['vehicle_id'], $player);
+        $garage = $loan['garage_id'] !== null;
+        $value = $garage ? (new Garages($this->db, $this->ledger))->repossess((int) $loan['garage_id'])
+            : (new VehicleMarket($this->db, $this->ledger))->repossess((int) $loan['vehicle_id'], (int) $loan['player_id']);
         $debt = $principal + $cost;
         $covered = min($debt, $value);
         $left = $debt - $covered;
-        $this->ledger->post($loan['vehicle_name'], [$this->ledger->account('system', null, 'vehicle_dealer') => -$value, $cash => $value - $covered,
-            $this->debtAccount($player) => $covered - $cost, $this->bankAccount() => $cost], 'loan_seizure', $id, $now);
+        $this->ledger->post($loan['vehicle_name'], [$this->ledger->account('system', null, $garage ? 'real_estate' : 'vehicle_dealer') => -$value, $cash => $value - $covered,
+            $this->debtAccount($loan) => $covered - $cost, $this->bankAccount() => $cost], 'loan_seizure', $id, $now);
         // Las cuotas atrasadas se quedan en el historial como incumplidas; la deuda que falte pasa a plazos nuevos
         $this->db->prepare('DELETE FROM loan_installments WHERE loan_id = ? AND paid_game_min IS NULL AND missed = 0')->execute([$id]);
         $this->db->prepare('UPDATE loan_installments SET paid_game_min = ? WHERE loan_id = ? AND paid_game_min IS NULL')->execute([$now, $id]);
@@ -466,9 +600,9 @@ final class Loans
     public function cancel(array $player, int $loanId): void
     {
         $this->tx(function () use ($player, $loanId) {
-            $cash = $this->ledger->account('player', (int) $player['id'], 'cash');
-            $balance = $this->ledger->balanceForUpdate($cash);
             $loan = $this->own($player, $loanId);
+            $cash = $this->cashAccount($loan);
+            $balance = $this->ledger->balanceForUpdate($cash);
             if ($balance < $this->payoff($loan, (int) $player['game_time_min'])['total']) {
                 throw new GameError('err.no_money');
             }
@@ -481,7 +615,7 @@ final class Loans
     {
         $p = $this->payoff($loan, $now);
         $cost = $p['total'] - $p['principal'];
-        $this->ledger->post($loan['vehicle_name'], [$cash => -$p['total'], $this->debtAccount((int) $loan['player_id']) => $p['principal'],
+        $this->ledger->post($loan['vehicle_name'], [$cash => -$p['total'], $this->debtAccount($loan) => $p['principal'],
             $this->bankAccount() => $cost], 'loan_cancel', (int) $loan['id'], $now);
         // Lo que no había vencido se borra: no cuenta como cuota pagada a tiempo
         $this->db->prepare('DELETE FROM loan_installments WHERE loan_id = ? AND paid_game_min IS NULL AND due_game_min > ?')->execute([$loan['id'], $now]);
@@ -494,9 +628,9 @@ final class Loans
     {
         $this->tx(function () use ($player, $loanId, $amount, $keepQuota) {
             $now = (int) $player['game_time_min'];
-            $cash = $this->ledger->account('player', (int) $player['id'], 'cash');
-            $balance = $this->ledger->balanceForUpdate($cash);
             $loan = $this->own($player, $loanId);
+            $cash = $this->cashAccount($loan);
+            $balance = $this->ledger->balanceForUpdate($cash);
             if ($loan['status'] !== 'active') {
                 throw new GameError('err.loan_claim');
             }
@@ -512,7 +646,7 @@ final class Loans
             if ($balance < $amount + $cost) {
                 throw new GameError('err.no_money');
             }
-            $this->ledger->post($loan['vehicle_name'], [$cash => -$amount - $cost, $this->debtAccount((int) $player['id']) => $amount,
+            $this->ledger->post($loan['vehicle_name'], [$cash => -$amount - $cost, $this->debtAccount($loan) => $amount,
                 $this->bankAccount() => $cost], 'loan_early', $loanId, $now);
             $this->db->prepare('DELETE FROM loan_installments WHERE loan_id = ? AND paid_game_min IS NULL')->execute([$loanId]);
             $quota = $keepQuota ? (int) $rows[0]['principal_cents'] + (int) $rows[0]['interest_cents'] : null;
@@ -552,9 +686,15 @@ final class Loans
         return $q->fetch() ?: throw new GameError('err.loan_unknown');
     }
 
-    private function debtAccount(int $playerId): int
+    /** @param array $o titular o préstamo */
+    private function debtAccount(array $o): int
     {
-        return $this->ledger->account('player', $playerId, 'loan');
+        return $this->ledger->account($o['owner_type'], (int) $o['owner_id'], 'loan');
+    }
+
+    private function cashAccount(array $loan): int
+    {
+        return $this->ledger->account($loan['owner_type'], (int) $loan['owner_id'], 'cash');
     }
 
     private function bankAccount(): int

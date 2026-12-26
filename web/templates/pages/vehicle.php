@@ -50,7 +50,7 @@ $specs = static fn (array $p) => $p['specs'] ? json_decode((string) $p['specs'],
         <?php if ($model['sold_new'] && $this->player): ?>
         <form method="post"><?= $this->csrf() ?><input type="hidden" name="config" value="<?= (int) $c['id'] ?>">
           <button class="btn btn--small" type="submit" name="action" value="buy_new"<?= $cash < (int) $c['price_cents'] ? ' disabled' : '' ?>><?= $this->te('catalog.buy_new') ?></button>
-          <a class="btn btn--small btn--ghost" href="<?= $this->url('panel.bank') ?>?config=<?= (int) $c['id'] ?>"><?= $this->te('bank.finance') ?></a>
+          <a class="btn btn--small btn--ghost" href="<?= $this->url('panel.bank.loans') ?>?config=<?= (int) $c['id'] ?>"><?= $this->te('bank.finance') ?></a>
           <button class="btn btn--small btn--ghost" type="submit" name="action" value="rent_new"><?= $this->te('rental.rent') ?></button>
           <?php if ($cash < (int) $c['price_cents']): ?><span class="muted small"><?= $this->te('err.no_money') ?></span><?php endif ?>
         </form>

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Ets2Economy\Web;
 
+use Ets2Economy\Domain\Banks;
 use Ets2Economy\Domain\Economy;
 
 /**
@@ -247,6 +248,18 @@ final class View
         return $this->i18n->money((int) $cents);
     }
 
+    /** Importe corto para los ejes de un gráfico: 12.500, 25 mil, 1,5 M. */
+    public function compact(int $cents): string
+    {
+        $v = $cents / 100;
+        $dec = static fn (float $x): int => fmod(abs($x), 1.0) < 0.05 ? 0 : 1;
+        return match (true) {
+            abs($v) >= 1e6 => $this->num($v / 1e6, $dec($v / 1e6)) . ' M',
+            abs($v) >= 1e4 => $this->num($v / 1e3, $dec($v / 1e3)) . ' ' . $this->t('bk.thousand'),
+            default => $this->num($v),
+        };
+    }
+
     public function num(int|float|string $n, int $dec = 0): string
     {
         return $this->i18n->number((float) $n, $dec);
@@ -302,6 +315,9 @@ final class View
                 => $this->t('ledger.' . $r['reference_type'], ['product' => mb_strtolower($this->t('ins.product.' . $m[1]))]) . (isset($m[2]) ? ' · ' . $m[2] : ''),
             preg_match('/^(vehicle|garage|company)_/', (string) $r['reference_type']) === 1 && $this->i18n->has('ledger.' . $r['reference_type'])
                 => $this->t('ledger.' . $r['reference_type'], ['v' => $r['description']]),
+            in_array($r['reference_type'], ['bank_interest', 'bank_fee', 'deposit_interest'], true) => $this->t('ledger.' . $r['reference_type'], ['v' => Banks::ALL[$r['description']]['name'] ?? $r['description']]),
+            $r['reference_type'] === 'fund_gain' => $this->t('ledger.fund_gain', ['v' => $this->t('bk.product.' . $r['description'])]),
+            preg_match('/^(bank|card|deposit|fund)_/', (string) $r['reference_type']) === 1 => $this->t('ledger.' . $r['reference_type']),
             str_starts_with((string) $r['reference_type'], 'loan_') => $this->t('ledger.' . $r['reference_type'], ['v' => $r['description']]),
             default => $r['description'],
         };

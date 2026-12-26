@@ -3,16 +3,17 @@
 use Ets2Economy\Domain\Loans;
 
 $this->meta = ['title' => $loan['vehicle_name'] . ' · ' . $this->t('panel.bank') . ' · ETS2 Economy'];
-$cash = (int) $this->player['cash_cents'];
+$cash = (int) $loan['cash_cents'];
 ?>
 <div class="wrap panel">
   <div class="panel__main">
     <header class="row-head">
-      <p class="muted small"><a href="<?= $this->url('panel.bank') ?>">← <?= $this->te('panel.bank') ?></a></p>
+      <p class="muted small"><a href="<?= $this->url('panel.bank.loans') ?>">← <?= $this->te('bk.tab.panel.bank.loans') ?></a></p>
       <h1><?= $this->e($loan['vehicle_name']) ?></h1>
       <p><?= $this->include('partials/loan_status', ['loan' => $loan]) ?></p>
     </header>
     <?php if ($loan['status'] === 'claim'): ?><p class="notice"><?= $this->te('bank.claim_note', ['value' => $this->money($loan['seized_cents'])]) ?></p>
+    <?php elseif ($loan['held_game_min'] !== null && $loan['status'] === 'active'): ?><p class="notice"><?= $this->te('bank.held_note', ['n' => Loans::SEIZE_AFTER]) ?></p>
     <?php elseif ((int) $loan['overdue_n'] > 0): ?><p class="notice"><?= $this->te('bank.overdue_note', ['n' => Loans::SEIZE_AFTER]) ?></p><?php endif ?>
     <div class="grid grid--kpi">
       <div class="kpi"><span><?= $this->te('bank.left') ?></span><strong><?= $this->money($loan['left_cents']) ?></strong></div>
@@ -24,8 +25,10 @@ $cash = (int) $this->player['cash_cents'];
       <section class="card">
         <h2><?= $this->te('bank.contract_t') ?></h2>
         <dl class="kv">
-          <div><dt><?= $this->te('catalog.price') ?></dt><dd><?= $this->money($loan['price_cents']) ?></dd></div>
-          <div><dt><?= $this->te('bank.down') ?></dt><dd><?= $this->money($loan['price_cents'] - $loan['principal_cents']) ?></dd></div>
+          <?php if ($loan['bank_code']): ?><div><dt><?= $this->te('bk.bank') ?></dt><dd><a href="<?= $this->url('bank', ['slug' => $loan['bank_code']]) ?>"><?= $this->e(\Ets2Economy\Domain\Banks::ALL[$loan['bank_code']]['name']) ?></a></dd></div><?php endif ?>
+          <div><dt><?= $this->te('bk.account') ?></dt><dd><?= $this->te('wallet.' . ($loan['owner_type'] === 'company' ? 'company' : 'personal')) ?></dd></div>
+          <div><dt><?= $this->te($loan['purpose'] === 'pledge' ? 'bk.collateral_value' : 'catalog.price') ?></dt><dd><?= $this->money($loan['price_cents']) ?></dd></div>
+          <?php if ($loan['purpose'] === 'purchase'): ?><div><dt><?= $this->te('bank.down') ?></dt><dd><?= $this->money($loan['price_cents'] - $loan['principal_cents']) ?></dd></div><?php endif ?>
           <div><dt><?= $this->te('bank.principal') ?></dt><dd><?= $this->money($loan['principal_cents']) ?></dd></div>
           <div><dt><?= $this->te('bank.rate') ?></dt><dd><?= $this->num($loan['rate_bp'] / 100, 2) ?> %</dd></div>
           <div><dt><?= $this->te('bank.apr') ?></dt><dd><?= $this->num(Loans::apr((int) $loan['principal_cents'], (int) $loan['fee_cents'], (int) $loan['rate_bp'], (int) $loan['months']) * 100, 2) ?> %</dd></div>
