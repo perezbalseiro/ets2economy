@@ -13,13 +13,11 @@ $this->meta = [
     <p class="lead"><?= $this->te('catalog.lead', ['trucks' => $totals['trucks'], 'trailers' => $totals['trailers'], 'parts' => $this->num($totals['parts'])]) ?></p>
   </header>
   <?php $kinds = ['truck', 'trailer', 'bus']; ?>
-  <nav class="tabs" aria-label="<?= $this->te('catalog.h1') ?>" data-kind-tabs>
-    <?php foreach ($kinds as $kind): ?>
-    <a href="#<?= $kind ?>s" data-kind="<?= $kind ?>"><?= $this->te('vehicle.' . $kind . 's') ?> <span class="muted small"><?= array_sum(array_map('count', $byKind[$kind] ?? [])) ?></span></a>
-    <?php endforeach ?>
-  </nav>
+  <?= $this->include('partials/tabs', ['label' => $this->t('catalog.h1'), 'tabs' => array_map(fn (string $k): array => [
+      'url' => "#{$k}s", 'icon' => $k, 'label' => $this->t("vehicle.{$k}s"), 'n' => array_sum(array_map('count', $byKind[$k] ?? [])), 'on' => $k === 'truck',
+  ], $kinds)]) ?>
   <?php foreach ($kinds as $kind): $brands = array_keys($byKind[$kind] ?? []); ?>
-  <section class="section catalog" id="<?= $kind ?>s" data-catalog data-kind-panel="<?= $kind ?>">
+  <section class="section catalog tabpanel" id="<?= $kind ?>s" data-catalog<?= $kind === 'truck' ? ' data-on' : '' ?>>
     <?php if (!$brands): ?>
     <h2 class="section__title"><?= $this->te('vehicle.' . $kind . 's') ?></h2>
     <p class="muted"><?= $this->te($kind === 'bus' ? 'catalog.bus_note' : 'catalog.empty') ?></p>

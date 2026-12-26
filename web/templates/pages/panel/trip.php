@@ -33,7 +33,6 @@ if (count($line) > 1) {
 }
 ?>
 <div class="wrap panel">
-  <?= $this->include('partials/panel_nav') ?>
   <div class="panel__main">
     <header class="row-head">
       <p><a href="<?= $this->url('panel.trips') ?>">← <?= $this->te('trips.back') ?></a></p>

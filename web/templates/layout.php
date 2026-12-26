@@ -17,6 +17,7 @@ if (!$private) {
 $otherLang = $lang === 'es' ? 'en' : 'es';
 $switchUrl = $this->route !== 'notfound' ? $this->url($this->route, $this->routeParams, $otherLang) : '/' . $otherLang . '/';
 $p = $this->player;
+$side = $p && \Ets2Economy\Web\Routes::hasSideMenu($this->route);
 ?><!doctype html>
 <html lang="<?= $lang ?>">
 <head>
@@ -41,30 +42,27 @@ $p = $this->player;
 <meta name="twitter:card" content="summary">
 <?php endif ?>
 <meta name="theme-color" content="#0a1418">
-<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="icon" href="<?= $this->asset('icon.svg') ?>" type="image/svg+xml">
 <link rel="stylesheet" href="<?= $this->asset('app.css') ?>">
 <script src="<?= $this->asset('app.js') ?>" defer></script>
 <?php foreach ($m['jsonld'] as $ld) {
     echo $this->jsonLd($ld), "\n";
 } ?>
 </head>
-<body class="page-<?= $this->e(str_replace('.', '-', $this->route)) ?>">
+<body class="page-<?= $this->e(str_replace('.', '-', $this->route)) ?><?= $p ? ' has-player' : '' ?>">
 <a class="skip" href="#main"><?= $this->te('nav.skip') ?></a>
 <header class="top">
   <div class="top__bar">
-    <a class="brand" href="<?= $this->url('home') ?>" aria-label="ETS2 Economy"><img src="/assets/icon.svg" alt="" width="28" height="28"><span>ETS2<b>Economy</b></span></a>
-    <span class="alpha-tag" title="<?= $this->te('site.alpha') ?>">Alpha</span>
+    <a class="brand" href="<?= $this->url('home') ?>" title="<?= $this->te('site.alpha') ?>"><img src="<?= $this->asset('icon.svg') ?>" alt="" width="40" height="40"><span class="brand__name">ETS2 Economy<small>Alpha</small></span></a>
     <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav"><span class="sr"><?= $this->te('nav.menu') ?></span><span aria-hidden="true"></span></button>
     <nav id="nav" class="nav" aria-label="<?= $this->te('nav.main') ?>">
       <a href="<?= $this->url('map') ?>"<?= $this->active('map') ?>><?= $this->te('nav.map') ?></a>
-      <?php if ($p): ?><a href="<?= $this->url('panel.jobs') ?>"<?= $this->active('panel.jobs') ?>><?= $this->te('panel.jobs') ?></a><?php endif ?>
-      <a href="<?= $this->url('companies') ?>"<?= $this->active('companies', 'company') ?>><?= $this->te('nav.companies') ?></a>
-      <a href="<?= $this->url('market') ?>"<?= $this->active('market') ?>><?= $this->te('nav.market') ?></a>
+      <a href="<?= $this->url('panel') ?>"<?= $side ? ' aria-current="true"' : '' ?>><?= $this->te('nav.panel') ?></a>
       <a class="nav__guide" href="<?= $this->url('guide') ?>"<?= $this->active('guide') ?>><?= $this->te('nav.guide') ?></a>
     </nav>
     <div class="top__right">
       <?php if ($p): ?>
-        <a class="cash" href="<?= $this->url('panel.ledger') ?>" title="<?= $this->te('panel.cash') ?>"><span class="cash__icon" aria-hidden="true">v<b>€</b></span><?= $this->money($p['cash_cents'] ?? 0) ?></a>
+        <a class="cash" href="<?= $this->url('panel.ledger') ?>" title="<?= $this->te('panel.cash') ?>"><?= $this->icon('wallet') ?><span><?= $this->money($p['cash_cents'] ?? 0) ?></span></a>
       <?php endif ?>
       <?php if ($p): ?>
         <details class="me">
@@ -73,9 +71,10 @@ $p = $this->player;
             <div class="me__head">
               <a class="me__photo" href="<?= $this->url('panel.settings') ?>#avatar" title="<?= $this->te('settings.avatar_change') ?>"><?= $this->avatar($p, 'avatar avatar--big') ?><span><?= $this->te($p['avatar'] ? 'settings.avatar_change' : 'settings.avatar_add') ?></span></a>
               <strong><?= $this->e($p['display_name']) ?></strong><span class="muted small"><?= $this->te('stage.' . $p['stage']) ?></span>
+              <?= $this->include('partials/player_facts') ?>
             </div>
             <?php foreach (array_keys(\Ets2Economy\Web\Routes::PANEL_MENU) as $r): ?>
-            <a href="<?= $this->url($r) ?>"><?= $this->icon($r) ?><span><?= $this->te($r === 'panel' ? 'nav.panel' : $r) ?></span></a>
+            <a href="<?= $this->url($r) ?>"><?= $this->icon($r) ?><span><?= $this->menuLabel($r) ?></span></a>
             <?php endforeach ?>
             <form method="post" action="<?= $this->url('logout') ?>"><?= $this->csrf() ?><button class="link" type="submit"><?= $this->icon('logout') ?><span><?= $this->te('nav.logout') ?></span></button></form>
           </div>
@@ -89,6 +88,10 @@ $p = $this->player;
   </div>
 </header>
 
+<?php if ($side): ?>
+<div class="shell">
+<?= $this->include('partials/side') ?>
+<?php endif ?>
 <main id="main">
 <?php if ($this->flash): ?>
   <div class="wrap flashes" role="status">
@@ -99,6 +102,9 @@ $p = $this->player;
 <?php endif ?>
 <?= $content ?>
 </main>
+<?php if ($side): ?>
+</div>
+<?php endif ?>
 
 <footer class="foot">
   <p class="wrap foot__legal"><?= $this->te('foot.legal') ?> · <?= $this->te('foot.by') ?> Jorge Pérez Balseiro · <a href="https://perezbalseiro.com" rel="author noopener" target="_blank">perezbalseiro.com</a> · <a href="<?= $this->url('sitemap') ?>"><?= $this->te('foot.sitemap') ?></a></p>

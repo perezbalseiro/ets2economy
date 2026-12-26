@@ -7,9 +7,7 @@ $clean = max(0, (int) $c['trips'] - (int) $c['trips_with']);
 $link = fn (?string $f, int $p = 1): string => $this->url('panel.trips') . (($q = http_build_query(array_filter(['show' => $f, 'page' => $p > 1 ? $p : null]))) ? '?' . $q : '');
 ?>
 <div class="wrap panel">
-  <?= $this->include('partials/panel_nav') ?>
   <div class="panel__main">
-    <?= $this->include('partials/player_bar') ?>
     <header class="row-head">
       <h1><?= $this->te('panel.trips') ?></h1>
       <p class="muted"><?= $this->te('trips.lead') ?></p>
