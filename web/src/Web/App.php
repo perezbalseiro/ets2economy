@@ -496,8 +496,6 @@ final class App
             'own' => JobBoard::ownTruck($p),
             'job' => $job,
             'city' => $this->city($p['current_city']),
-            'simulate' => !empty($this->cfg['alpha_simulation']),
-            'eta' => $job ? (int) ceil($job['distance_km'] / JobBoard::AVG_KMH * 60) : 0,
         ]);
     }
 
@@ -869,11 +867,6 @@ final class App
                     } elseif ($action === 'abandon') {
                         $board->abandon($p);
                         Session::flash('info', 'flash.job_abandoned');
-                    } elseif ($action === 'simulate' && !empty($this->cfg['alpha_simulation'])) {
-                        $job = $board->active((int) $p['id']) ?? throw new GameError('err.job_none');
-                        $r = $board->deliver($p, (int) ceil($job['distance_km'] / JobBoard::AVG_KMH * 60) + 45 * intdiv((int) $job['distance_km'], 290));
-                        Session::flash('ok', $r['late'] ? 'flash.job_delivered_late' : 'flash.job_delivered', ['pay' => $this->i18n->money($r['pay_cents'])]);
-                        $back = $this->url('panel');
                     }
                     break;
                 case 'panel.travel':

@@ -441,7 +441,7 @@ final class Api
                 $payCents = 0;
                 if ($job !== null && $e['type'] === 'job_delivered') {
                     $paid = $board->deliver((new Players($this->db))->byUser((int) $player['user_id']), max(0, (int) ($data['delivery.time'] ?? 0)),
-                        $trips->cargoDamage($trip), false, $trips->running($trip), $trips->ownTruck($trip));
+                        $trips->cargoDamage($trip), $trips->running($trip), $trips->ownTruck($trip));
                     $trips->markPaid($trip, (int) $job['id'], $paid);
                     $payCents = $paid['pay_cents'];
                 } elseif ($job !== null) {

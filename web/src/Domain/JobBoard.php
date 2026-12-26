@@ -252,16 +252,15 @@ final class JobBoard
     }
 
     /**
-     * Liquida la entrega que confirma la telemetría del cliente. En la alpha también se puede simular desde la web (tiempo de
-     * viaje a velocidad media, sin daños); solo entonces suma los km del trabajo, porque los reales los apunta la telemetría.
+     * Liquida la entrega que confirma la telemetría del cliente. Los km no los suma aquí: los apunta la telemetría.
      * Con camión propio o alquilado cobra el flete entero y paga el gasóleo y los peajes; con el de la empresa, su parte y sin gastos.
      * Si ya hay una transacción abierta, trabaja dentro de ella.
      *
-     * @param ?array{km:float, litres:float, toll_cents:int} $trip lo medido en el viaje; null si es simulado
+     * @param ?array{km:float, litres:float, toll_cents:int} $trip lo medido en el viaje; null si no se siguió
      * @param ?bool $ownTruck si ha conducido su camión; null = el que tenga elegido en la web
      * @return array{pay_cents:int, fuel_cents:int, toll_cents:int, late:bool, job:array}
      */
-    public function deliver(array $player, int $durationMin, float $cargoDamage = 0.0, bool $addKm = true, ?array $trip = null, ?bool $ownTruck = null): array
+    public function deliver(array $player, int $durationMin, float $cargoDamage = 0.0, ?array $trip = null, ?bool $ownTruck = null): array
     {
         $job = $this->active((int) $player['id']) ?? throw new GameError('err.job_none');
         $arrival = (int) $player['game_time_min'] + $durationMin;
@@ -279,9 +278,8 @@ final class JobBoard
             $this->db->prepare('UPDATE job_legs SET delivered_game_time_min = ?, cargo_damage = ? WHERE job_id = ? AND seq = 1')
                 ->execute([$arrival, $cargoDamage, $job['id']]);
             $this->db->prepare(
-                'UPDATE players SET current_city = ?, game_time_min = ?, driven_km = driven_km + ?, deliveries = deliveries + 1,
-                 reputation = reputation + ? WHERE id = ?'
-            )->execute([$job['to_city'], $arrival, $addKm ? $job['distance_km'] : 0, $late ? -1 : 1, $player['id']]);
+                'UPDATE players SET current_city = ?, game_time_min = ?, deliveries = deliveries + 1, reputation = reputation + ? WHERE id = ?'
+            )->execute([$job['to_city'], $arrival, $late ? -1 : 1, $player['id']]);
             $cash = $this->ledger->account('player', (int) $player['id'], 'cash');
             $route = "#{$job['id']} {$job['from_city']} → {$job['to_city']}";
             $this->ledger->post("Porte {$route}", [$cash => $pay, $this->ledger->account('system', null, 'jobs') => -$pay], 'job', (int) $job['id'], $arrival);
@@ -289,10 +287,6 @@ final class JobBoard
                 if ($cents > 0) {
                     $this->ledger->post("{$name} {$route}", [$cash => -$cents, $this->ledger->account('system', null, $kind) => $cents], $kind, (int) $job['id'], $arrival);
                 }
-            }
-            if ($addKm) {
-                // Entrega simulada: los vehículos del jugador también hacen el viaje
-                (new VehicleState($this->db))->travel((int) $player['id'], (int) $job['distance_km']);
             }
             if ($own) {
                 $this->db->commit();
