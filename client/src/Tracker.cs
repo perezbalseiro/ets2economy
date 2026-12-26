@@ -15,6 +15,7 @@ namespace Ets2Economy
         private Tachograph _tacho = new Tachograph();
         private string? _profile;
         private TachoLog? _log;
+        private readonly string _telemetry;
         private string _file = "";
         private bool _dirty;
         private DateTime _saved = DateTime.MinValue;
@@ -29,8 +30,10 @@ namespace Ets2Economy
         private OverlayForm? _overlay;
 
         /// <param name="save">false: no guarda la posición de las ventanas (pruebas).</param>
-        public Tracker(Settings settings, bool save = true)
+        /// <param name="telemetry">Carpeta donde deja las infracciones y horas para la web.</param>
+        public Tracker(Settings settings, bool save = true, string? telemetry = null)
         {
+            _telemetry = telemetry ?? TelemetryReader.DefaultDir;
             _saveSettings = save;
             _settings = settings;
             _timer.Tick += (_, _) => Tick();
@@ -67,7 +70,7 @@ namespace Ets2Economy
             if (profile == _profile && file == _file) return;
             // Al reconectar pasa por null: se conserva lo que hay hasta saber quién entra
             _profile = profile;
-            _log = profile == null ? null : new TachoLog(TelemetryReader.DefaultDir, profile);
+            _log = profile == null ? null : new TachoLog(_telemetry, profile);
             if (profile == null) { Save(); return; }
             if (file == _file) return;
             Save();

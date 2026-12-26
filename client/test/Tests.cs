@@ -41,7 +41,7 @@ public static class Tests
             Sync(Path.Combine(tmp, "sync"));
             Log(Path.Combine(tmp, "log"));
             Render(Environment.GetEnvironmentVariable("ETS2E_TEST_RENDER") ?? Path.Combine(tmp, "render"));
-            if (Environment.OSVersion.Platform == PlatformID.Win32NT) Windows(Environment.GetEnvironmentVariable("ETS2E_TEST_RENDER"));
+            if (Environment.OSVersion.Platform == PlatformID.Win32NT) Windows(Environment.GetEnvironmentVariable("ETS2E_TEST_RENDER"), tmp);
             string? url = Environment.GetEnvironmentVariable("ETS2E_TEST_URL");
             if (!string.IsNullOrEmpty(url)) EndToEnd(tmp, new WebApi(url, Environment.GetEnvironmentVariable("ETS2E_TEST_TOKEN") ?? ""));
         }
@@ -526,7 +526,7 @@ public static class Tests
     }
 
     /// <summary>Las ventanas de verdad, con otra a pantalla completa que hace de ETS2.</summary>
-    private static void Windows(string? shots)
+    private static void Windows(string? shots, string tmp)
     {
         using var game = new System.Windows.Forms.Form { FormBorderStyle = System.Windows.Forms.FormBorderStyle.None, WindowState = System.Windows.Forms.FormWindowState.Maximized, BackColor = System.Drawing.Color.SteelBlue };
         using var map = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew(LiveReader.MapName, 8192);
@@ -536,7 +536,7 @@ public static class Tests
         view.WriteArray(8, json, 0, json.Length);
         view.Write(0, 2);
         string owner = "prueba-" + Guid.NewGuid().ToString("N");
-        using var tracker = new Tracker(new Settings(), save: false);
+        using var tracker = new Tracker(new Settings(), save: false, Path.Combine(tmp, "telemetry"));
         tracker.UseProfile("ETS2 Economy", owner);
         game.Show();
         game.Activate();
