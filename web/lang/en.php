@@ -114,7 +114,7 @@ return [
     'guide.money_fuel_t' => 'Fuel.',
     'guide.money_fuel' => 'Diesel costs v€1.35 per litre. On delivery you are charged for what your truck used on the trip. In the company\'s truck, the company pays.',
     'guide.money_damage_t' => 'Damage.',
-    'guide.money_damage' => 'Each vehicle\'s wear is kept between sessions; repairs cost money and workshop time.',
+    'guide.money_damage' => 'Wear and knocks stay with each vehicle between sessions; you fix them in the website\'s Workshop, with your own money.',
     'guide.money_bank_t' => 'Banking.',
     'guide.money_bank' => 'Loans and leasing with interest based on creditworthiness, for anyone who cannot afford a licence or a truck. Defaulting leads to repossession. Details coming soon.',
     'guide.money_insurance_t' => 'Insurance.',
