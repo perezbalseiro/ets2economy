@@ -27,6 +27,7 @@ return [
     'store.needs' => 'Necesita {what}',
     'store.confirm' => 'Confirmar la compra',
     'store.instead' => 'en lugar de {part}',
+    'store.same_name' => 'versión compatible',
     'store.goes' => 'se quita',
     'store.chain' => 'Algunas piezas que llevas no encajan con la nueva. Se cambian por la compatible más parecida o, si no hay ninguna, se quitan.',
     'store.total' => 'Total',

@@ -62,7 +62,7 @@ $row = function (array $p, string $action, string $note = '') use ($details): st
       <dl class="kv">
         <div><dt><?= $this->e($this->slotName($part['slot'])) ?>: <?= $this->e($this->name($part)) ?><?= $old ? ' (' . $this->te('store.instead', ['part' => $this->name($old)]) . ')' : '' ?></dt><dd><?= $this->money(Store::price($part)) ?></dd></div>
         <?php foreach ($quote['replaced'] as $r): ?>
-        <div><dt><?= $this->e($this->slotName($r['new']['slot'])) ?>: <?= $this->e($this->name($r['new'])) ?> (<?= $this->te('store.instead', ['part' => $this->name($r['old'])]) ?>)</dt><dd><?= $this->money(Store::price($r['new'])) ?></dd></div>
+        <div><dt><?= $this->e($this->slotName($r['new']['slot'])) ?>: <?= $this->e($this->name($r['new'])) ?> (<?= $this->name($r['old']) === $this->name($r['new']) ? $this->te('store.same_name') : $this->te('store.instead', ['part' => $this->name($r['old'])]) ?>)</dt><dd><?= $this->money(Store::price($r['new'])) ?></dd></div>
         <?php endforeach ?>
         <?php foreach ($quote['removed'] as $r): ?>
         <div><dt><?= $this->e($this->slotName($r['slot'])) ?>: <?= $this->e($this->name($r)) ?></dt><dd><?= $this->te('store.goes') ?></dd></div>

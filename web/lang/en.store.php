@@ -27,6 +27,7 @@ return [
     'store.needs' => 'Needs {what}',
     'store.confirm' => 'Confirm purchase',
     'store.instead' => 'instead of {part}',
+    'store.same_name' => 'compatible version',
     'store.goes' => 'removed',
     'store.chain' => 'Some of your current parts do not fit the new one. They are swapped for the closest compatible part or, if there is none, removed.',
     'store.total' => 'Total',

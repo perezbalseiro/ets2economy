@@ -84,10 +84,9 @@ final class Store
      * @param array<string, array> $installed pieza montada por hueco
      * @param array<string, list<array>> $options piezas que el jugador puede comprar, por hueco
      * @param array<string, list<string>> $fixed unidades de serie fuera del catálogo, por hueco
-     * @param list<string> $essential huecos que no pueden quedar vacíos
      * @return array{replaced:list<array{old:array, new:array}>, removed:list<array>}
      */
-    public static function consequences(PartFit $fit, array $installed, string $slot, ?array $part, array $options, array $fixed, array $essential): array
+    public static function consequences(PartFit $fit, array $installed, string $slot, ?array $part, array $options, array $fixed): array
     {
         $parts = $installed;
         unset($parts[$slot]);
@@ -119,7 +118,7 @@ final class Store
                         [$new, $alike] = [$o, $n];
                     }
                 }
-                if ($new === null && in_array($s, $essential, true)) {
+                if ($new === null && in_array($s, self::ESSENTIAL, true)) {
                     throw new GameError('err.part_no_replacement');
                 }
                 if ($new === null) {
@@ -203,7 +202,7 @@ final class Store
             throw new GameError('err.part_unfit');
         }
         $buyable = array_map(static fn (array $l): array => array_filter($l, static fn (array $p): bool => $p['dlc_ok']), $g['options']);
-        $c = self::consequences($g['fit'], $g['installed'], $part['slot'], $part, $buyable, $g['fixed'], $g['essential']);
+        $c = self::consequences($g['fit'], $g['installed'], $part['slot'], $part, $buyable, $g['fixed']);
         return ['part' => $part, 'total' => self::price($part) + array_sum(array_map(static fn (array $r): int => self::price($r['new']), $c['replaced'])),
             'replaced' => $c['replaced'], 'removed' => $c['removed']];
     }
@@ -267,7 +266,7 @@ final class Store
                 throw new GameError('err.part_essential');
             }
             // Quitar es gratis, así que no puede arrastrar cambios de otras piezas
-            $c = self::consequences($g['fit'], $g['installed'], $slot, null, [], $g['fixed'], $g['essential']);
+            $c = self::consequences($g['fit'], $g['installed'], $slot, null, [], $g['fixed']);
             if ($c['removed']) {
                 throw new GameError('err.part_needed');
             }
@@ -279,8 +278,8 @@ final class Store
     // ------------------------------------------------------------------ internos
 
     /**
-     * Lo que el modelo trae de serie y no se vende (insignias, cables…), que el catálogo no tiene, y los huecos que no pueden
-     * quedar vacíos: los básicos y los que llevan todas las configuraciones del modelo.
+     * Lo que el modelo trae de serie y no se vende (insignias, cables…), que el catálogo no tiene, y los huecos que el jugador
+     * no puede vaciar: los básicos y los que llevan todas las configuraciones del modelo.
      * @return array{0:array<string, list<string>>, 1:array<string, list<string>>, 2:list<string>} de la configuración más parecida, de todas, huecos
      */
     private function factory(string $model, array $installed): array
