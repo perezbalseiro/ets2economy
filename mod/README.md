@@ -28,6 +28,8 @@ python3 mod/build.py                                  # mod/build/ets2economy.sc
 python3 mod/check.py <def extraído> <locale extraído>  # con cada versión nueva de ETS2 (ver tools/vehicles/README.md)
 ```
 
+`build.py` comprueba que las entradas del zip no lleven marcas de Unix: ETS2 las rechaza con `[zipfs] Failed to process incompatible zip entry` en `game.log.txt` y el mod queda activo pero vacío.
+
 Los ficheros de `def/` sustituyen enteros a los del juego. Si `check.py` avisa de que SCS ha añadido campos, hay que rehacerlos sobre los nuevos y cambiar `compatible_versions` en `manifest.sii`.
 
 ## Instalación

@@ -25,9 +25,20 @@ $this->meta = [
     <article class="card">
       <h2><?= $this->te('city.garages') ?></h2>
       <p class="big"><?= $this->num($city['garages']) ?> <span class="muted">/ <?= $this->num($city['garage_slots']) ?></span></p>
+      <?php if (!$city['has_garage']): ?><p class="muted"><?= $this->te('garage.none_in_game') ?></p>
+      <?php else: ?>
       <p class="muted"><?= $city['garages'] < $city['garage_slots']
           ? $this->te('city.garages_free', ['n' => $this->num($city['garage_slots'] - $city['garages']), 'price' => $this->money($city['garage_price_cents'])])
           : $this->te('city.garages_full') ?></p>
+      <?php if ($city['garages'] < $city['garage_slots']): ?>
+      <p class="muted"><?= $this->te('garage.rent_from', ['rent' => $this->money(\Ets2Economy\Domain\Rentals::garageRent((int) $city['garage_price_cents']))]) ?></p>
+      <?php if ($this->player): ?>
+      <form class="actions" method="post" action="<?= $this->url('panel.garages') ?>"><?= $this->csrf() ?><input type="hidden" name="city" value="<?= $this->e($city['code']) ?>">
+        <button class="btn btn--small" type="submit" name="action" value="buy"><?= $this->te('market.buy') ?></button>
+        <button class="btn btn--small btn--ghost" type="submit" name="action" value="rent"><?= $this->te('rental.rent') ?></button></form>
+      <?php endif ?>
+      <?php endif ?>
+      <?php endif ?>
     </article>
     <article class="card">
       <h2><?= $this->te('city.residents') ?></h2>
@@ -53,6 +64,13 @@ $this->meta = [
     </ul>
     <p class="muted small"><?= $this->te('city.distance_note') ?></p>
   </section>
+
+  <?php if ($garageListings): ?>
+  <section class="section">
+    <h2 class="section__title"><?= $this->te('garage.market_t') ?></h2>
+    <?= $this->include('partials/garage_listings', ['listings' => $garageListings]) ?>
+  </section>
+  <?php endif ?>
 
   <?php if ($listings): ?>
   <section class="section">

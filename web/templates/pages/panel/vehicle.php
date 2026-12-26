@@ -27,16 +27,21 @@ foreach ($options as $slot => $list) {
           <div><dt><?= $this->te('vehicle.wear') ?></dt><dd><?= $this->num(VehicleMarket::wear($veh) * 100) ?> %</dd></div>
           <div><dt><?= $this->te('vehicle.where') ?></dt><dd><?= $this->e($veh['city'] ? $this->name($veh, 'city') : '—') ?></dd></div>
         </dl>
+        <p class="small"><a href="<?= $this->url('panel.workshop') ?>#v<?= (int) $veh['id'] ?>"><?= $this->te('fleet.go_workshop') ?> →</a></p>
       </article>
       <article class="card">
         <dl class="kv">
           <div><dt><?= $this->te('vehicle.new_value') ?></dt><dd><?= $this->money($veh['new_value_cents']) ?></dd></div>
+          <?php if ($own): ?>
           <div><dt><?= $this->te('fleet.paid') ?></dt><dd><?= $veh['purchase_price_cents'] !== null ? $this->money($veh['purchase_price_cents']) : '—' ?></dd></div>
           <div><dt><?= $this->te('fleet.dealer_offer') ?></dt><dd><?= $this->money($offer) ?></dd></div>
+          <?php endif ?>
         </dl>
       </article>
       <article class="card">
-        <?php if ($listed): ?><p class="muted small"><?= $this->te('fleet.listed_lock') ?></p>
+        <?php if ($rental): ?><p><?= $this->te($own ? 'rental.to' : 'rental.terms', ['renter' => $rental['renter_name'], 'rent' => $this->money($rental['rent_cents'])]) ?></p>
+          <p><a href="<?= $this->url('panel.fleet') ?>"><?= $this->te('panel.fleet') ?> →</a></p>
+        <?php elseif ($listed): ?><p class="muted small"><?= $this->te('fleet.listed_lock') ?></p>
           <p><a href="<?= $this->url('panel.fleet') ?>"><?= $this->te('panel.fleet') ?> →</a></p>
         <?php else: ?><?= $this->include('partials/vehicle_sell', ['v' => $veh, 'offer' => $offer]) ?><?php endif ?>
       </article>
@@ -51,7 +56,7 @@ foreach ($options as $slot => $list) {
       </table></div>
     </section>
 
-    <?php if (!$listed): ?>
+    <?php if (!$listed && !$rental): ?>
     <section class="section">
       <h2 class="section__title"><?= $this->te('fleet.upgrades') ?></h2>
       <p class="muted"><?= $this->te('fleet.upgrades_lead') ?></p>
@@ -73,6 +78,11 @@ foreach ($options as $slot => $list) {
       <?php endforeach ?>
     </section>
     <?php endif ?>
+
+    <section class="card">
+      <h2><?= $this->te('workshop.log') ?></h2>
+      <?= $this->include('partials/vehicle_log', ['log' => $log]) ?>
+    </section>
 
     <?php if ($history): ?>
     <section class="card">
