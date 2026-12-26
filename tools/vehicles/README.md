@@ -10,6 +10,10 @@ Genera la migración con todos los camiones, remolques propios, configuraciones 
    configuraciones de concesionario y ruedas comunes.
 3. `python3 -I make_sql.py catalog.json ../../web/migrations/NNNN_catalogo_vehiculos.sql`.
 
+Para llevar los vehículos a la partida, con la misma carpeta en `ETS2_DEFS`: `python3 -I game_trucks.py ../../web/src/Game/data/trucks`
+y `python3 -I game_trailers.py ../../web/src/Game/data/trailers`. Hacen falta todos los DLC de pinturas, ruedas y remolques del
+catálogo: si falta uno, sus pinturas se escribirían con un nombre que el juego no tiene.
+
 Notas
 - `city103.py` es CityHash64 v1.0.3, el que usa SCS para las rutas de HashFS (el paquete `cityhash` de PyPI es v1.1 y no sirve).
 - Los nombres comerciales de modelos y remolques están en `make_sql.py` (las claves de marca/serie no vienen en `locale.scs`).

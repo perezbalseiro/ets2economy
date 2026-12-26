@@ -6,12 +6,13 @@ namespace Ets2Economy\Game;
 use Ets2Economy\Sii\SiiDocument;
 
 /**
- * Pone en la partida el camión que el jugador conduce en la web, con sus piezas y su desgaste, y quita los camiones y remolques
- * que haya comprado dentro del juego.
+ * Pone en la partida el camión y el remolque que el jugador conduce en la web, con sus piezas y su desgaste, y quita los que haya
+ * comprado dentro del juego.
  *
  * El camión está en varios sitios del guardado: la lista del jugador (con su registro de beneficios en la misma posición), una
- * plaza del garaje de la sede y dos player_vehicles, el asignado y el primero de los propios. Se le reconoce por la matrícula,
- * porque el juego cambia los ids cada vez que guarda.
+ * plaza del garaje de la sede y dos player_vehicles, el asignado y el primero de los propios. El remolque, en la lista del jugador
+ * (con su registro de uso y su definición en la misma posición) y en la del garaje; un tren de carretera es una cadena de remolques.
+ * Se les reconoce por la matrícula, porque el juego cambia los ids cada vez que guarda.
  */
 final class OwnedVehicles
 {
@@ -28,6 +29,15 @@ final class OwnedVehicles
         'license_plate_type' => '""', 'chassis_wear' => '0', 'chassis_wear_unfixable' => '0', 'wheels_wear' => '0', 'wheels_wear_unfixable' => '0',
         'sliding_axle_offset' => '0',
     ];
+    /** Atributos de un remolque nuevo, con el mismo criterio. */
+    private const TRAILER = [
+        'trailer_definition' => 'null', 'oversize' => 'false', 'cargo_mass' => '0', 'cargo_damage' => '0', 'virtual_rear_wheels_offset' => '0',
+        'slave_trailer' => 'null', 'is_private' => 'true', 'trailer_body_wear' => '0', 'trailer_body_wear_unfixable' => '0', 'accessories' => '0',
+        'odometer' => '0', 'odometer_float_part' => '0', 'integrity_odometer' => '0', 'integrity_odometer_float_part' => '0', 'trip_fuel_l' => '0',
+        'trip_fuel' => '0', 'trip_recuperation_kwh' => '0', 'trip_recuperation' => '0', 'trip_distance_km' => '0', 'trip_distance' => '0',
+        'trip_time_min' => '0', 'trip_time' => '0', 'license_plate' => '""', 'license_plate_type' => '""', 'chassis_wear' => '0',
+        'chassis_wear_unfixable' => '0', 'wheels_wear' => '0', 'wheels_wear_unfixable' => '0', 'sliding_axle_offset' => '0',
+    ];
     /** Solo se escriben las que haya que cambiar de una pieza del camión. */
     private const PARTS = ['engine', 'transmission', 'cabin', 'chassis'];
 
@@ -39,10 +49,12 @@ final class OwnedVehicles
 
     /**
      * @param ?array{model:string, plate:string, odometer_km:int, wear:array<string, array{wear:float, unfixable:float}>,
-     *               parts:array<string, string>, paint_color:?string} $truck null si conduce el de la empresa del trabajo
+     *               parts:array<string, array{unit:string, suitable:list<string>, usable:bool}>, paint_color:?string} $truck null si conduce
+     *               el de la empresa del trabajo
+     * @param ?array $trailer lo mismo
      * @return bool false si no se ha tocado nada porque hay un trabajo en marcha
      */
-    public function apply(?array $truck): bool
+    public function apply(?array $truck, ?array $trailer = null): bool
     {
         $player = $this->player();
         foreach (['current_job', 'current_bus_job', 'current_car_job'] as $job) {
@@ -54,6 +66,12 @@ final class OwnedVehicles
         if ($this->doc->first('company') === null) {
             return false;
         }
+        // Las piezas se preparan antes de tocar nada: si el modelo no existe en el juego, la partida se queda como estaba
+        $truckParts = $truck === null ? null : new TruckParts($truck['model']);
+        $trailerParts = $trailer === null ? null : new TrailerParts($trailer['model']);
+        $codes = $truckParts?->complete(array_map(static fn (array $p): string => $p['unit'], array_filter($truck['parts'], static fn (array $p): bool => $p['usable'])));
+        $chain = $trailerParts?->chain($trailer['parts']);
+        $definition = $trailerParts?->definition($chain);
         $keep = null;
         foreach ($this->list('trucks') as $id) {
             if ($truck !== null && $keep === null && self::plate((string) $this->doc->get($id, 'license_plate')) === self::plate($truck['plate'])) {
@@ -62,18 +80,19 @@ final class OwnedVehicles
                 $this->removeTruck($id);
             }
         }
-        $this->removeTrailers();
+        if ($trailer === null) {
+            $this->removeTrailers();
+        } else {
+            $this->putTrailer($trailer, $trailerParts, $chain, $definition);
+        }
         if ($truck === null) {
             $this->assign('null');
             $this->write($player['id'], ['my_vehicles_mode' => 'none']);
             return true;
         }
-        // Las piezas se preparan antes de tocar nada: si el modelo no existe en el juego, la partida se queda como estaba
-        $parts = new TruckParts($truck['model']);
-        $codes = $parts->complete($truck['parts']);
         $id = $keep ?? $this->addTruck();
-        $this->accessories($id, $parts->units($codes, $truck['paint_color']));
-        $this->state($id, $truck, array_sum($parts->axles($codes)));
+        $this->accessories($id, $truckParts->units($codes, $truck['paint_color']));
+        $this->state($id, $truck, array_sum($truckParts->axles($codes)));
         return true;
     }
 
@@ -81,12 +100,79 @@ final class OwnedVehicles
     {
         $set = ['odometer' => (string) $truck['odometer_km'], 'license_plate' => '"' . $truck['plate'] . '|spain"'];
         foreach (self::PARTS as $part) {
-            $set["{$part}_wear"] = self::number($truck['wear'][$part]['wear']);
-            $set["{$part}_wear_unfixable"] = self::number($truck['wear'][$part]['unfixable']);
+            $set += self::wear($part, $truck['wear'][$part]);
         }
-        $set['wheels_wear'] = array_fill(0, $axles, self::number($truck['wear']['wheels']['wear']));
-        $set['wheels_wear_unfixable'] = array_fill(0, $axles, self::number($truck['wear']['wheels']['unfixable']));
-        $this->write($id, $set);
+        $this->write($id, $set + self::wear('wheels', $truck['wear']['wheels'], $axles));
+    }
+
+    /** @return array<string, string|list<string>> desgaste de una pieza; con $axles, uno por eje */
+    private static function wear(string $attribute, array $wear, ?int $axles = null): array
+    {
+        $value = static fn (float $w): string|array => $axles === null ? self::number($w) : array_fill(0, $axles, self::number($w));
+        return ["{$attribute}_wear" => $value($wear['wear']), "{$attribute}_wear_unfixable" => $value($wear['unfixable'])];
+    }
+
+    /** Actualiza el remolque de la web, esté donde esté, o lo deja en la sede si no estaba en la partida. */
+    private function putTrailer(array $trailer, TrailerParts $parts, array $chain, array $definition): void
+    {
+        $ids = [];
+        foreach ($this->list('trailers') as $i => $id) {
+            if (self::plate((string) $this->doc->get($id, 'license_plate')) === self::plate($trailer['plate']) && count($this->linked($id)) === count($chain)
+                && isset($this->list('trailer_defs')[$i])) {
+                $ids = $this->linked($id);
+                $def = $this->list('trailer_defs')[$i];
+                break;
+            }
+        }
+        $this->removeTrailers($ids[0] ?? null);
+        if (!$ids) {
+            [$ids, $def] = $this->addTrailer(count($chain), $definition);
+        }
+        $this->write($def, $definition);
+        $axles = $parts->axles($chain);
+        foreach ($ids as $n => $id) {
+            $this->accessories($id, $parts->units($chain[$n], $trailer['paint_color']));
+            $this->write($id, ['trailer_definition' => $n === 0 ? $def : 'null', 'odometer' => (string) $trailer['odometer_km'], 'license_plate' => '"' . $trailer['plate'] . '|spain"']
+                + self::wear('trailer_body', $trailer['wear']['body']) + self::wear('chassis', $trailer['wear']['chassis'])
+                + self::wear('wheels', $trailer['wear']['wheels'], $axles[$n]));
+        }
+    }
+
+    /** @return array{0:list<string>, 1:string} ids de los remolques enganchados y de su definición */
+    private function addTrailer(int $count, array $definition): array
+    {
+        $ids = [];
+        for ($i = 0; $i < $count; $i++) {
+            $ids[] = $this->id();
+        }
+        $model = $this->doc->first('trailer');
+        $attributes = $model === null ? self::TRAILER : array_intersect_key(self::TRAILER, $model['attributes']);
+        foreach ($ids as $i => $id) {
+            $this->doc->add(['class' => 'trailer', 'id' => $id, 'attributes' => ['slave_trailer' => $ids[$i + 1] ?? 'null'] + $attributes]);
+        }
+        $def = $this->id();
+        $this->doc->add(['class' => 'trailer_def', 'id' => $def, 'attributes' => $definition]);
+        $log = $this->id();
+        $this->doc->add(['class' => 'trailer_utilization_log', 'id' => $log, 'attributes' => ['entries' => '0', 'total_driven_distance_km' => '0',
+            'total_transported_cargoes' => '0', 'total_transported_weight' => '0']]);
+        $player = $this->player();
+        foreach (['trailers' => $ids[0], 'trailer_utilization_logs' => $log, 'trailer_defs' => $def] as $list => $id) {
+            $this->doc->set($player['id'], $list, [...$this->list($list), $id]);
+        }
+        $garage = 'garage.' . $player['attributes']['hq_city'];
+        $parked = $this->doc->get($garage, 'trailers');
+        $this->write($garage, ['trailers' => [...(is_array($parked) ? $parked : []), $ids[0]]]);
+        return [$ids, $def];
+    }
+
+    /** El remolque y los que lleva enganchados detrás. @return list<string> */
+    private function linked(string $id): array
+    {
+        $out = [];
+        for ($t = $id; $t !== null && $t !== 'null' && $this->doc->byId($t) !== null; $t = $this->doc->get($t, 'slave_trailer')) {
+            $out[] = $t;
+        }
+        return $out;
     }
 
     /** Camión nuevo en la partida: con el jugador dentro, donde dejó el último que llevaba. */
@@ -155,29 +241,32 @@ final class OwnedVehicles
         $this->doc->remove($id);
     }
 
-    private function removeTrailers(): void
+    /** Quita los remolques del jugador, menos $keep. */
+    private function removeTrailers(?string $keep = null): void
     {
         $player = $this->player()['id'];
-        foreach ($this->list('trailers') as $id) {
-            // Un doble es una cadena de remolques
-            for ($t = $id; $t !== null && $t !== 'null' && $this->doc->byId($t) !== null; $t = $next) {
-                $next = $this->doc->get($t, 'slave_trailer');
-                $this->forget($t);
-                $this->accessories($t, []);
-                $this->doc->remove($t);
-            }
+        $lists = ['trailers' => [], 'trailer_utilization_logs' => [], 'trailer_defs' => []];
+        foreach ($lists as $name => $_) {
+            $lists[$name] = $this->list($name);
         }
-        foreach (['trailer_utilization_logs', 'trailer_defs'] as $list) {
-            foreach ($this->list($list) as $id) {
-                foreach ((array) ($this->doc->get($id, 'entries') ?? []) as $entry) {
+        $kept = $keep === null ? false : array_search($keep, $lists['trailers'], true);
+        foreach ($lists as $name => $ids) {
+            foreach ($ids as $i => $id) {
+                if ($i === $kept) {
+                    continue;
+                }
+                foreach ($name === 'trailers' ? $this->linked($id) : [] as $t) {
+                    $this->forget($t);
+                    $this->accessories($t, []);
+                    $this->doc->remove($t);
+                }
+                foreach ((array) ($name === 'trailer_utilization_logs' ? $this->doc->get($id, 'entries') ?? [] : []) as $entry) {
                     $this->doc->remove($entry);
                 }
                 $this->doc->remove($id);
             }
-        }
-        foreach (['trailers', 'trailer_utilization_logs', 'trailer_defs'] as $list) {
-            if ($this->list($list)) {
-                $this->doc->set($player, $list, '0');
+            if ($ids) {
+                $this->doc->set($player, $name, $kept === false ? '0' : [$ids[$kept]]);
             }
         }
     }

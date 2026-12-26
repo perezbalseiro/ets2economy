@@ -1,0 +1,15 @@
+<?php
+// Generado por tools/vehicles/game_trailers.py desde los ficheros del juego. No editar a mano.
+return [
+    'configs' => ['krone_profiliner_hd' => [['accessory/chs_f_l/side_skirt_02_store_02', 'accessory/chs_f_r/side_skirt_02_store_02', 'accessory/chs_r_l/store_01', 'accessory/chs_r_r/store_01', 'accessory/markers/markers_01', 'accessory/r_bumper/bumper_01', 'accessory/r_mudflap/mudflap_01', 'body/profilinerhd', 'chassis/chassis', 'paint_job/prof_hd', 'wheel/trailer_wheel/r_disc/disc_120_01_matt_gray', 'wheel/trailer_wheel/r_hub/hub_krone', 'wheel/trailer_wheel/r_nuts/nuts_steel_120_01', 'wheel/trailer_wheel/r_tire/385_65_r22_krone']]],
+    'axles' => ['chassis/chassis' => 3],
+    'sets' => ['chassis|profilinerhd' => 'trailer_def.krone.profilinerhd.single_3.flatbed'],
+    'defs' => ['trailer_def.krone.profilinerhd.single_3.flatbed' => ['gross_trailer_weight_limit' => '35000', 'chassis_mass' => '7150', 'body_mass' => '0', 'axles' => '3', 'volume' => '87', 'body_type' => 'flatbed', 'chain_type' => 'single', 'length' => '13.7', 'country_validity' => [], 'mass_ratio' => ['1']]],
+    'require' => ['accessory/markers', 'accessory/r_bumper'],
+    'defaults' => [],
+    'names' => ['accessory/chs_f_l/side_skirt_02_store_02' => 'chs_f_l:side02s2', 'accessory/chs_f_r/side_skirt_02_store_02' => 'chs_f_r:side02s2', 'accessory/chs_r_l/store_01' => 'chs_r_l:store01', 'accessory/chs_r_r/store_01' => 'chs_r_r:store01', 'accessory/markers/markers_01' => 'markers:markers01', 'accessory/r_bumper/bumper_01' => 'r_bumper:bumper01', 'accessory/r_mudflap/mudflap_01' => 'r_mudflap:mud01', 'body/profilinerhd' => 'body:flatbed', 'chassis/chassis' => 'chassis:chassis', 'paint_job/prof_hd' => 'paint_job:prof_hd', 'wheel/trailer_wheel/r_disc/disc_120_01_matt_gray' => 'rdisc:01_mg', 'wheel/trailer_wheel/r_hub/hub_krone' => 'rhub:krone', 'wheel/trailer_wheel/r_nuts/nuts_steel_120_01' => 'rnuts:120_steel_01', 'wheel/trailer_wheel/r_tire/385_65_r22_krone' => 'rtire:385_65_r22_k'],
+    'suitable' => [],
+    'free' => [],
+    'paint' => ['paint' => ['paint_job/color1' => [], 'paint_job/color2' => [], 'paint_job/color3' => [], 'paint_job/color4' => [], 'paint_job/color5' => []], 'paint_job/color' => ['paint_job/color_custom' => [], 'paint_job/color_metallic' => []], 'paint_job/prof' => ['paint_job/prof_hd' => []]],
+    'color' => ['paint_job/color1' => ['base_color' => '(0.1046, 0.1714, 0.0684)'], 'paint_job/color2' => ['base_color' => '(0.2925, 0.0068, 0.0205)'], 'paint_job/color3' => ['base_color' => '(0.9386, 0.584, 0.0152)'], 'paint_job/color4' => ['base_color' => '(0.0262, 0.107, 0.2874)'], 'paint_job/color5' => ['base_color' => '(0.830700, 0.830700, 0.830700)'], 'paint_job/color_custom' => ['base_color' => '(1, 1, 1)'], 'paint_job/color_metallic' => ['base_color' => '(0.4, 0.4, 0.4)', 'flip_color' => '(0.15, 0.15, 0.15)', 'flake_color' => '(1, 1, 1)'], 'paint_job/prof_hd' => ['mask_b_color' => '(1.000000, 1.000000, 1.000000)', 'mask_g_color' => '(1.000000, 1.000000, 1.000000)', 'mask_r_color' => '(0.000000, 0.054480, 0.223213)']],
+];

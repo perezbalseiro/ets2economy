@@ -7,40 +7,8 @@
 # free: piezas sin precio, que el catálogo no incluye. suitable: con qué es compatible cada pieza de las anteriores.
 # paint: variantes por cabina de una pintura del catálogo. color: colores de fábrica de las pinturas.
 import os, re, sys
-
-ROOT = os.environ['ETS2_DEFS']
-VFS = {}
-for a in ['def'] + sorted(d for d in os.listdir(ROOT) if d.startswith('dlc_')):
-    base = os.path.join(ROOT, a)
-    for dp, _, fn in os.walk(base):
-        for f in fn:
-            ab = os.path.join(dp, f)
-            VFS[os.path.relpath(ab, base)] = ab
-
-def read(rel):
-    if rel not in VFS: return ''
-    t = open(VFS[rel], encoding='utf-8', errors='replace').read()
-    def inc(m):
-        p = m.group(1)
-        return read(p[1:] if p.startswith('/') else os.path.normpath(os.path.join(os.path.dirname(rel), p)))
-    t = re.sub(r'^\s*@include\s+"([^"]+)"', inc, t, flags=re.M)
-    return re.sub(r'^\s*(#|//).*$', '', t, flags=re.M)
-
-def short(model, path):
-    path = re.sub(r'\.sii$', '', path)
-    own = '/def/vehicle/truck/%s/' % model
-    return path[len(own):] if path.startswith(own) else 'wheel/' + path[len('/def/vehicle/'):]
-
-def values(text, key):
-    return re.findall(r'^\s*%s\[\w*\]\s*:\s*"?([^"\s]+)' % key, text, re.M)
-
-def unit(text):
-    m = re.search(r'^\s*accessory_\w+\s*:\s*([\w.\-]+)', text, re.M)
-    return m.group(1) if m else ''
-
-def brief(name):  # 4x2.volvo.fh16_2012.chassis -> chassis:4x2
-    p = name.split('.')
-    return p[-1] + ':' + p[0]
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from game_defs import VFS, brief, read, save, short, unit, values
 
 FALLBACK = {'mirror': 'accessory/mirror'}
 out = {}
@@ -92,16 +60,4 @@ for rel in sorted(VFS):
     out[model] = {'axles': axles, 'require': ['accessory/' + x for x in values(data, 'require')], 'fallback': fallback, 'defaults': defaults, 'overrides': overrides,
                   'free': free, 'names': names, 'suitable': suits, 'paint': paint, 'color': color}
 
-def php(v):
-    if isinstance(v, dict): return '[' + ', '.join('%s => %s' % (php(k), php(x)) for k, x in v.items()) + ']'
-    if isinstance(v, list): return '[' + ', '.join(map(php, v)) + ']'
-    return str(v) if isinstance(v, int) else "'" + v.replace('\\', '\\\\').replace("'", "\\'") + "'"
-
-os.makedirs(sys.argv[1], exist_ok=True)
-for model, d in out.items():
-    with open(os.path.join(sys.argv[1], model + '.php'), 'w', encoding='utf-8') as f:
-        f.write('<?php\n// Generado por tools/vehicles/game_trucks.py desde los ficheros del juego. No editar a mano.\nreturn [\n')
-        for k, v in d.items():
-            f.write('    %s => %s,\n' % (php(k), php(v)))
-        f.write('];\n')
-print(len(out), 'modelos')
+save(sys.argv[1], out, 'game_trucks.py')

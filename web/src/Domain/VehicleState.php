@@ -188,7 +188,8 @@ final class VehicleState
             // El remolque no tiene cuentakilómetros: hace los del camión que tira de él
             $tractor = $kind === 'trailer' ? self::plate($data['truck_plate'] ?? null) : '';
             $written = $last['written'] ?? null;
-            if ($written !== null && self::distance($written, (float) $odometer, $wear) < self::distance($last, (float) $odometer, $wear)) {
+            $odo = $kind === 'truck' ? (float) $odometer : null;
+            if ($written !== null && self::distance($written, $odo, $wear) < self::distance($last, $odo, $wear)) {
                 // El juego acaba de cargar lo que escribió la web: la diferencia con la muestra anterior no es un golpe ni un viaje
                 $last = null;
                 $written = null;
@@ -239,10 +240,10 @@ final class VehicleState
         $this->db->prepare('UPDATE vehicles SET game_sample = ? WHERE id = ?')->execute([json_encode($sample), $vehicleId]);
     }
 
-    /** Cuánto se parece una muestra a un estado: un kilómetro pesa como una milésima de desgaste. */
-    private static function distance(array $state, float $odometer, array $wear): float
+    /** Cuánto se parece una muestra a un estado: un kilómetro pesa como una milésima de desgaste. Los de un remolque no se comparan. */
+    private static function distance(array $state, ?float $odometer, array $wear): float
     {
-        $d = abs($odometer - $state['odo']) / 1000;
+        $d = $odometer === null ? 0.0 : abs($odometer - $state['odo']) / 1000;
         foreach ($wear as $part => $w) {
             $d += abs($w - $state['wear'][$part]);
         }
