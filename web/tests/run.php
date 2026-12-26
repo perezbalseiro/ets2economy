@@ -9,6 +9,7 @@ use Ets2Economy\Domain\RoadMap;
 use Ets2Economy\Game\OwnedGarages;
 use Ets2Economy\Game\OwnedVehicles;
 use Ets2Economy\Game\SaveState;
+use Ets2Economy\Game\TrailerParts;
 use Ets2Economy\Game\TruckParts;
 use Ets2Economy\Domain\IntroJob;
 use Ets2Economy\Sii\BsiiDecoder;
@@ -559,14 +560,17 @@ foreach (['damage', 'fine', 'repair', 'renew', 'service', 'charge', 'upgrade'] a
 
 // Camión y garajes de la web en la partida
 $unit = static fn (string $class, string $id, string $body) => "{$class} : {$id} {\n{$body}}\n";
-$truckless = "SiiNunit\n{\n" . $unit('company', 'company.volatile.acc.murcia', " job_offer: 0\n") . $unit('player', 'pl', " hq_city: murcia\n my_vehicles_mode: none\n my_vehicles: 1\n my_vehicles[0]: pv1\n assigned_vehicles_mode: none\n assigned_vehicles: pv0\n schedule_transfer_to_hq: false\n trailers: 0\n trucks: 1\n trucks[0]: ajeno\n truck_profit_logs: 1\n truck_profit_logs[0]: plog\n drivers: 1\n drivers[0]: yo\n")
+$truckless = "SiiNunit\n{\n" . $unit('company', 'company.volatile.acc.murcia', " job_offer: 0\n") . $unit('player', 'pl', " hq_city: murcia\n my_vehicles_mode: none\n my_vehicles: 1\n my_vehicles[0]: pv1\n assigned_vehicles_mode: none\n assigned_vehicles: pv0\n schedule_transfer_to_hq: false\n trailers: 1\n trailers[0]: rem\n trailer_utilization_logs: 1\n trailer_utilization_logs[0]: rlog\n trailer_defs: 1\n trailer_defs[0]: rdef\n trucks: 1\n trucks[0]: ajeno\n truck_profit_logs: 1\n truck_profit_logs[0]: plog\n drivers: 1\n drivers[0]: yo\n")
     . $unit('player_vehicles', 'pv0', " vehicle: ajeno\n stored_vehicle_placement: (0, 0, 0) (1; 0, 0, 0)\n trailer: null\n") . $unit('player_vehicles', 'pv1', " vehicle: ajeno\n stored_vehicle_placement: (0, 0, 0) (1; 0, 0, 0)\n trailer: null\n")
     . $unit('vehicle', 'ajeno', " engine_wear: 0\n engine_wear_unfixable: 0\n accessories: 1\n accessories[0]: acc0\n odometer: 5\n license_plate: \"0000 AAA|spain\"\n wheels_wear: 0\n wheels_wear_unfixable: 0\n") . $unit('vehicle_accessory', 'acc0', " data_path: \"x\"\n")
     . $unit('profit_log', 'plog', " stats_data: 0\n")
-    . $unit('garage', 'garage.murcia', " vehicles: 1\n vehicles[0]: ajeno\n drivers: 1\n drivers[0]: yo\n trailers: 0\n status: 6\n")
+    . $unit('garage', 'garage.murcia', " vehicles: 1\n vehicles[0]: ajeno\n drivers: 1\n drivers[0]: yo\n trailers: 1\n trailers[0]: rem\n status: 6\n")
+    . $unit('trailer', 'rem', " trailer_definition: rdef\n slave_trailer: rem2\n is_private: true\n trailer_body_wear: 0\n trailer_body_wear_unfixable: 0\n accessories: 0\n odometer: 9\n license_plate: \"1111 BBB|spain\"\n chassis_wear: 0\n chassis_wear_unfixable: 0\n wheels_wear: 0\n wheels_wear_unfixable: 0\n")
+    . $unit('trailer', 'rem2', " trailer_definition: null\n slave_trailer: null\n accessories: 1\n accessories[0]: acc1\n") . $unit('vehicle_accessory', 'acc1', " data_path: \"x\"\n")
+    . $unit('trailer_def', 'rdef', " trailer: \"\"\n") . $unit('trailer_utilization_log', 'rlog', " entries: 0\n")
     . $unit('garage', 'garage.madrid', " vehicles: 0\n drivers: 0\n trailers: 0\n status: 0\n") . $unit('garage', 'garage.lyon', " vehicles: 5\n vehicles[0]: null\n vehicles[1]: null\n vehicles[2]: null\n vehicles[3]: null\n vehicles[4]: null\n drivers: 5\n drivers[0]: null\n drivers[1]: null\n drivers[2]: null\n drivers[3]: null\n drivers[4]: null\n trailers: 0\n status: 3\n") . "}\n";
 $worn = static fn (float $w): array => ['wear' => $w, 'unfixable' => $w / 4];
-$mine = ['model' => 'daf.xd', 'plate' => '1234 BCD', 'odometer_km' => 54321, 'parts' => ['chassis/6x2g_sl' => '6x2g_sl'], 'paint_color' => null,
+$mine = ['model' => 'daf.xd', 'plate' => '1234 BCD', 'odometer_km' => 54321, 'parts' => ['chassis/6x2g_sl' => ['unit' => '6x2g_sl', 'suitable' => [], 'usable' => true]], 'paint_color' => null,
     'wear' => ['engine' => $worn(0.05), 'transmission' => $worn(0.0), 'cabin' => $worn(0.0), 'chassis' => $worn(0.0), 'wheels' => $worn(0.2)]];
 $save = SiiDocument::parse($truckless);
 $put = new OwnedVehicles($save);
@@ -582,6 +586,56 @@ $again = SiiDocument::parse($save->toText());
 check($again->get('pl', 'trucks') === [$own] && $again->get($own, 'odometer') === '60000', 'camión: el mismo se actualiza, no se duplica');
 (new OwnedVehicles($again))->apply(null);
 check($again->get('pl', 'trucks') === '0' && $again->get('garage.murcia', 'vehicles') === ['null'] && $again->get('pv0', 'vehicle') === 'null' && !$again->unitsOf('vehicle') && !$again->unitsOf('vehicle_accessory'), 'camión: al dejarlo en la web desaparece entero');
+check($save->get('pl', 'trailers') === '0' && !$save->unitsOf('trailer') && !$save->unitsOf('trailer_def') && !$save->unitsOf('trailer_utilization_log') && $save->get('garage.murcia', 'trailers') === '0', 'remolque: el comprado en el juego se va con los que lleva enganchados');
+$stockParts = static function (string $model, string $config): array {
+    $d = require __DIR__ . "/../src/Game/data/trailers/{$model}.php";
+    $out = [];
+    foreach (array_diff(array_merge(...$d['configs'][$config]), $d['free']) as $code) {
+        $out[dirname($code)] = $code; // la web guarda una pieza por hueco
+    }
+    return array_map(static fn (string $c): array => ['unit' => substr((string) strstr($d['names'][$c], ':'), 1), 'suitable' => $d['suitable'][$c] ?? [], 'usable' => true], array_combine($out, $out));
+};
+$towed = ['model' => 'scs.box', 'plate' => 'R 1234 BBB', 'odometer_km' => 700, 'parts' => $stockParts('scs.box', 'scs_box_curt_double'), 'paint_color' => null,
+    'wear' => ['body' => $worn(0.04), 'chassis' => $worn(0.0), 'wheels' => $worn(0.1)]];
+$save = SiiDocument::parse($truckless);
+(new OwnedVehicles($save))->apply($mine, $towed);
+$head = $save->get('pl', 'trailers')[0];
+$tail = $save->get($head, 'slave_trailer');
+$def = $save->get('pl', 'trailer_defs')[0];
+check(count($save->get('pl', 'trailers')) === 1 && $save->get('garage.murcia', 'trailers') === [$head] && $save->byId('rem') === null && $save->byId('rem2') === null, 'remolque: en la sede y sin los del juego');
+check($tail !== 'null' && $save->get($tail, 'slave_trailer') === 'null' && $save->get($head, 'trailer_definition') === $def && $save->get($def, 'chain_type') === 'double', 'remolque: los dobles son dos enganchados');
+check($save->get($head, 'trailer_body_wear') === '0.04' && count($save->get($head, 'wheels_wear')) + count($save->get($tail, 'wheels_wear')) === (int) $save->get($def, 'axles') && $save->get($head, 'license_plate') === '"R 1234 BBB|spain"', 'remolque: matrícula, desgaste y un neumático por eje');
+$save->set('garage.murcia', 'trailers', '0'); // el jugador se lo ha llevado
+$again = SiiDocument::parse($save->toText());
+(new OwnedVehicles($again))->apply($mine, ['odometer_km' => 900] + $towed);
+check($again->get('pl', 'trailers') === [$head] && $again->get($head, 'odometer') === '900' && $again->get('garage.murcia', 'trailers') === '0' && count($again->unitsOf('trailer')) === 2, 'remolque: el mismo se actualiza donde esté');
+(new OwnedVehicles($again))->apply($mine);
+check($again->get('pl', 'trailers') === '0' && $again->get('pl', 'trailer_defs') === '0' && !$again->unitsOf('trailer') && !$again->unitsOf('trailer_def'), 'remolque: al dejarlo en la web desaparece');
+foreach (glob(__DIR__ . '/../src/Game/data/trailers/*.php') as $f) {
+    $model = basename($f, '.php');
+    $t = new TrailerParts($model);
+    foreach ((require $f)['configs'] as $name => $chain) {
+        $got = $t->chain($stockParts($model, $name));
+        $strip = static fn (array $c): array => array_map(static fn (array $p): array => array_values(array_filter($p, static fn (string $x): bool => !str_starts_with($x, 'accessory/') && !str_starts_with($x, 'wheel/') && !str_starts_with($x, 'paint'))), $c);
+        check(array_map(static fn ($c) => array_values(array_intersect($c, array_merge(...$strip($chain)))), $got) === array_map(static function ($c) { sort($c); return $c; }, $strip($chain))
+            && (int) $t->definition($got)['axles'] === array_sum($t->axles($got)), "remolque: configuración {$name}");
+    }
+}
+$box = new TrailerParts('scs.box');
+$cut = $stockParts('scs.box', 'scs_box_curtain_3');
+unset($cut[current(preg_grep('~^accessory/chs_f_l/~', array_keys($cut)))]);
+$cut = array_filter($cut, static fn (string $c): bool => !str_starts_with($c, 'body/') && !str_starts_with($c, 'accessory/markers'), ARRAY_FILTER_USE_KEY)
+    + ['body/reefer_136' => ['unit' => 'reefer_136', 'suitable' => [], 'usable' => true]];
+$got = $box->chain($cut);
+check($got[0]['body'] === 'body/reefer_136' && $box->definition($got)['body_type'] === 'refrigerated' && !isset($got[0]['accessory/chs_f_l']) && isset($got[0]['accessory/markers']), 'remolque: caja cambiada, accesorio quitado y piezas obligatorias');
+$krone = new TrailerParts('krone.dryliner');
+$long = array_filter($stockParts('krone.dryliner', 'krone_dryliner'), static fn (string $c): bool => !str_starts_with($c, 'body/') && !str_starts_with($c, 'chassis/'), ARRAY_FILTER_USE_KEY);
+$swap = static fn (string ...$codes): array => $krone->chain($long + array_fill_keys($codes, ['unit' => '', 'suitable' => [], 'usable' => true]))[0];
+$stock15 = array_merge(...(require __DIR__ . '/../src/Game/data/trailers/krone.dryliner.php')['configs']['krone_dry15']);
+[$body15] = array_values(preg_grep('~^body/~', $stock15));
+[$chassis15] = array_values(preg_grep('~^chassis/~', $stock15));
+check($swap($body15, $chassis15)['chassis'] === $chassis15 && $swap($body15, $chassis15)['body'] === $body15 && $swap($body15)['body'] !== $body15, 'remolque: un chasis largo solo va con su caja');
+$own = $save->get('pl', 'trucks')[0];
 (new OwnedGarages($save))->apply(['madrid' => 3]);
 check($save->get('garage.madrid', 'status') === '2' && $save->get('garage.madrid', 'vehicles') === ['null', 'null', 'null'] && $save->get('garage.murcia', 'status') === '6'
     && $save->get('garage.lyon', 'status') === '0' && $save->get('garage.lyon', 'drivers') === '0', 'garajes: los de la web, la sede siempre y los demás fuera');

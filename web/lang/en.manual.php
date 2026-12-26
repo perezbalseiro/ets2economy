@@ -71,7 +71,7 @@ return [
     'manual.limits_t' => 'What it does not do yet',
     'manual.limits1' => 'Fines, fuel and tolls in the game are not charged on the website yet.',
     'manual.limits2' => 'Except for the introductory job, deliveries that do not come from the website job board are not paid, but their kilometres do count towards your licences.',
-    'manual.limits3' => 'Trailers you buy on the website do not appear in the game yet. The truck you choose in the Workshop and your garages do.',
+    'manual.limits3' => 'The trailer you choose in the Workshop appears in the garage of your home city, and its knocks and kilometres count on the website. For now, jobs from the board always use the company’s trailer.',
     'manual.help_t' => 'If something goes wrong',
     'manual.problem' => 'What happens',
     'manual.solution' => 'What to do',

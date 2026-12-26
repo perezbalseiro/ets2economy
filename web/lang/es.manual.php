@@ -71,7 +71,7 @@ return [
     'manual.limits_t' => 'Lo que todavía no hace',
     'manual.limits1' => 'Las multas, el combustible y los peajes del juego todavía no se cobran en la web.',
     'manual.limits2' => 'Salvo el trabajo de introducción, las entregas que no vengan de la bolsa de la web no se pagan, aunque sus kilómetros sí cuentan para los carnets.',
-    'manual.limits3' => 'Los remolques que compres en la web todavía no aparecen en el juego. El camión que elijas en el Taller y tus garajes, sí.',
+    'manual.limits3' => 'El remolque que elijas en el Taller aparece en el garaje de tu ciudad de residencia, y sus golpes y kilómetros cuentan en la web. Los trabajos de la bolsa, de momento, siempre llevan el remolque de la empresa.',
     'manual.help_t' => 'Si algo falla',
     'manual.problem' => 'Qué pasa',
     'manual.solution' => 'Qué hacer',

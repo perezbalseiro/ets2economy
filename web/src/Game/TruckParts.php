@@ -109,48 +109,27 @@ final class TruckParts
      */
     public function units(array $codes, ?string $color): array
     {
-        $out = [['class' => 'vehicle_accessory', 'attributes' => $this->tail('data')]];
+        $out = [Accessory::main($this->path('data'))];
         [$front, $rear] = $this->axles($codes);
         foreach ($codes as $code) {
             $slot = dirname($code);
             if (str_starts_with($slot, 'wheel/')) {
-                $axles = str_starts_with($slot, 'wheel/f_') ? $front : $rear;
-                for ($i = 0; $i < $axles; $i++) {
-                    $out[] = ['class' => 'vehicle_wheel_accessory', 'attributes' => ['offset' => (string) (2 * $i), 'paint_color' => '(1, 1, 1)'] + $this->tail($code)];
-                }
+                array_push($out, ...Accessory::wheels($code, str_starts_with($slot, 'wheel/f_') ? $front : $rear));
             } elseif ($slot === 'paint_job') {
-                $out[] = ['class' => 'vehicle_paint_job_accessory', 'attributes' => $this->colors($code, $color) + $this->tail($code)];
+                $own = $this->data['color'][$code] ?? $this->data['color'][(string) preg_replace('/_[abc]$/', '', $code)] ?? [];
+                $out[] = Accessory::paint($this->path($code), $own, $color);
             } elseif (in_array($slot, self::MAIN, true)) {
-                $out[] = ['class' => 'vehicle_accessory', 'attributes' => $this->tail($code)];
+                $out[] = Accessory::main($this->path($code));
             } else {
-                $plate = in_array($slot, ['accessory/drv_plate', 'accessory/codrv_plate'], true);
-                $out[] = ['class' => $plate ? 'vehicle_drv_plate_accessory' : 'vehicle_addon_accessory', 'attributes' => ($plate ? ['text' => '""'] : [])
-                    + ['slot_name' => '0', 'slot_hookup' => '0', 'paint_color' => '(1, 1, 1)'] + $this->tail($code)];
+                $out[] = in_array($slot, ['accessory/drv_plate', 'accessory/codrv_plate'], true) ? Accessory::plate($this->path($code)) : Accessory::addon($this->path($code));
             }
         }
         return $out;
     }
 
-    private function tail(string $code): array
+    private function path(string $code): string
     {
-        $path = str_starts_with($code, 'wheel/') ? substr($code, 6) : "truck/{$this->model}/{$code}";
-        return ['data_path' => "\"/def/vehicle/{$path}.sii\"", 'refund' => '0'];
-    }
-
-    /** Colores de fábrica de la pintura o, si es de color libre, el elegido. El juego los quiere en espacio lineal. */
-    private function colors(string $code, ?string $color): array
-    {
-        $own = $this->data['color'][$code] ?? $this->data['color'][(string) preg_replace('/_[abc]$/', '', $code)] ?? [];
-        if ($color !== null && preg_match('/^[0-9a-f]{6}$/i', $color)) {
-            $rgb = array_map(static function (string $h): string {
-                $c = hexdec($h) / 255;
-                return rtrim(rtrim(sprintf('%.6F', $c <= 0.04045 ? $c / 12.92 : (($c + 0.055) / 1.055) ** 2.4), '0'), '.');
-            }, str_split($color, 2));
-            $own['base_color'] = '(' . implode(', ', $rgb) . ')';
-        }
-        $all = ['mask_r_color' => '(1, 0, 0)', 'mask_g_color' => '(0, 1, 0)', 'mask_b_color' => '(0, 0, 1)', 'flake_color' => '(0, 1, 0)',
-            'flip_color' => '(1, 0, 0)', 'base_color' => '(1, 1, 1)'];
-        return array_merge($all, array_intersect_key($own, $all));
+        return "truck/{$this->model}/{$code}";
     }
 
     /** El catálogo tiene una sola entrada por pintura; en el juego puede haber una por tamaño de cabina. */
