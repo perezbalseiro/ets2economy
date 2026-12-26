@@ -45,7 +45,7 @@ return [
     'manual.tracker2_t' => 'Tachograph over the game.',
     'manual.tracker2' => 'It appears by itself when a job starts and closes once you finish it and leave to the menu; your hours keep counting. The “TACHOGRAPH” button or Ctrl+F9 show and hide it whenever you like. To play without it, untick Settings › Play with the tachograph. Drag it out of the way. The arrows switch screens, OK goes back to the main one and the back key opens the tracker. Right-click to change its size, opacity, display colour and warning sound. It is visible when ETS2 runs in borderless full screen or in a window, and the app already sets up the website profile that way.',
     'manual.tracker3_t' => 'Instructions over the game.',
-    'manual.tracker3' => 'The centre of the screen shows for a few seconds what to do when you open ETS2, start a job, arrive, finish it and need to stop for a rest. Clicks go through them and the game does not stop. Turn them off under Settings › Instructions over the game.',
+    'manual.tracker3' => 'For a few seconds over the game (in the centre while driving, at the top in menus) you see what to do when you open ETS2, start a job, arrive, finish it and need to stop for a rest. Clicks go through them and the game does not stop. Turn them off under Settings › Instructions over the game.',
     'manual.tacho_t' => 'How the tachograph counts',
     'manual.tacho' => 'It applies Regulation (EC) 561/2006 and Directive 2002/15/EC using the game clock, which runs at the map scale: a 45-minute break is about 2 real minutes on the road and about 15 in a city.',
     'manual.tacho1_t' => 'Driving.',
