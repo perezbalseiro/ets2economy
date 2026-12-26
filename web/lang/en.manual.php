@@ -39,7 +39,7 @@ return [
     'manual.jobs3_t' => 'Deliver it',
     'manual.jobs3' => 'The website pays you the amount of the job, less any deduction for damage and delay. A few seconds later, the program reloads the save with your website money. Whatever ETS2 says you earned does not count.',
     'manual.tracker_t' => 'The program window',
-    'manual.tracker' => 'The tracker is always in view. Above it are the “PLAY” and “TACHOGRAPH” buttons, and what to do at each moment.',
+    'manual.tracker' => 'The tracker is always in view. Above it are the “PLAY”, “TACHOGRAPH” and “EXIT” buttons, and what to do at each moment.',
     'manual.tracker1_t' => 'Tracker.',
     'manual.tracker1' => 'Drag the window to your second screen if you have one. It shows your speed and the limit, the job, the distance, the arrival time and the deadline. F11 leaves only the tracker, in full screen.',
     'manual.tracker2_t' => 'Tachograph over the game.',
