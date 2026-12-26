@@ -53,9 +53,9 @@ $this->meta = ['title' => $this->t('leasing.h1') . ' · ETS2 Economy'];
     <?php endif ?>
 
     <section>
-      <h2><?= $this->icon('document') ?><?= $this->te('leasing.contracts_t') ?></h2>
+      <h2><?= $this->te('leasing.contracts_t') ?></h2>
       <?php if ($leases): ?>
-      <div class="grid grid--firms"><?php foreach ($leases as $r): ?>
+      <div class="grid"><?php foreach ($leases as $r): ?>
         <article class="card">
           <h3><?= $this->e($r['model_name'] ? $this->name($r, 'model_name') : $r['model']) ?> <span class="muted small"><?= $this->e($r['plate']) ?></span></h3>
           <?php if ($r['status'] === 'active'): ?><?= $this->include('partials/lease_box', ['lease' => $r, 'odometer' => (int) $r['odometer_km']]) ?>

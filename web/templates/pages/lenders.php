@@ -15,7 +15,7 @@ $n = fn (string $k, int $v): string => $this->te("lender.{$k}_" . ($this->i18n->
     <h1><?= $this->te('lenders.h1') ?></h1>
     <p class="lead"><?= $this->te('lenders.lead') ?></p>
   </header>
-  <div class="grid grid--firms">
+  <div class="grid grid--five">
     <?php foreach (Lenders::ALL as $code => $l): ?><?= $this->include('partials/firm_card', ['code' => $code, 'city' => $cities[$l['city']]]) ?><?php endforeach ?>
   </div>
   <section class="section">

@@ -50,7 +50,7 @@ final class Lenders
         $l = self::ALL[$code] ?? throw new GameError('err.lender_unknown');
         $rent = max(self::MIN_CENTS, (int) round($priceCents * ($l['price_bp'] / 10000 + $l['rate_bp'] / 120000) / 100) * 100);
         $deposit = $rent * $l['deposit'];
-        return ['lender' => $code, 'rent' => $rent, 'interest' => min($rent, (int) round($priceCents * $l['rate_bp'] / 120000)),
+        return ['lender' => $code, 'rent' => $rent, 'interest' => min($rent, (int) round($priceCents * $l['rate_bp'] / 12000000) * 100),
             'deposit' => $deposit, 'today' => $rent + $deposit, 'terms' => array_intersect_key($l, array_flip(['term', 'exit', 'late', 'seize', 'km', 'km_cents']))];
     }
 

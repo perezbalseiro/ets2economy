@@ -11,7 +11,7 @@ $used = max(0, $odometer - (int) $lease['billed_km']);
 $end = (int) $lease['started_game_min'] + $t['term'] * Economy::MONTH_MIN;
 ?>
 <div class="rental firm--<?= $this->e($lease['lender']) ?>">
-  <p class="firm__id"><?= $this->include('partials/firm_logo', ['code' => $lease['lender']]) ?><span><strong><a href="<?= $this->url('lender', ['slug' => $lease['lender']]) ?>"><?= $this->e($name) ?></a></strong><br><?= $this->te('rental.terms', ['rent' => $this->money($lease['rent_cents'])]) ?></span></p>
+  <p class="firm__id"><?= $this->include('partials/firm_logo', ['code' => $lease['lender']]) ?><span><strong><a href="<?= $this->url('lender', ['slug' => $lease['lender']]) ?>"><?= $this->e($name) ?></a></strong><span><?= $this->te('rental.terms', ['rent' => $this->money($lease['rent_cents'])]) ?></span></span></p>
   <?php if ((int) $lease['debt_cents'] > 0): ?>
   <p class="neg"><?= $this->te('lease.unpaid', ['name' => $name, 'debt' => $this->money($lease['debt_cents']), 'n' => $lease['missed'], 'max' => $t['seize']]) ?></p>
   <?php else: ?>

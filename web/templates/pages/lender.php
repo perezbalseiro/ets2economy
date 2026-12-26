@@ -32,7 +32,7 @@ $examples = $l['stock'] === 'new' ? ['truck_new' => 12000000, 'trailer_new' => 4
       </div>
     </div>
   </header>
-  <div class="grid grid--2">
+  <div class="grid firm-cols">
     <section class="firm-story">
       <p><?= $this->te("lender.{$code}.p1") ?></p>
       <p><?= $this->te("lender.{$code}.p2") ?></p>

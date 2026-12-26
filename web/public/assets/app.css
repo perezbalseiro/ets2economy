@@ -612,6 +612,8 @@ a.tile .price { margin-top: auto; }
 .firm--navigli { --firm: #ff6b8b; }
 .firm--hansekontor { --firm: #93a8ff; }
 .grid--firms { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+.grid--five { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.firm-cols { grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); }
 .firm { border-top: 3px solid var(--firm); color: var(--text); text-decoration: none; align-content: start; }
 .firm.card:hover { border-color: var(--firm); }
 .firm--off { opacity: .8; }
@@ -628,4 +630,5 @@ a.tile .price { margin-top: auto; }
 .firm-hero .firm__logo { width: 6.5rem; height: 6.5rem; border-radius: 18px; }
 .firm-hero h1 { font-size: clamp(1.8rem, 4vw, 2.7rem); }
 .firm-hero .firm__motto { font-size: 1.15rem; }
+.rental { display: grid; gap: .5rem; }
 .firm-story { display: grid; gap: 1rem; align-content: start; max-width: 62ch; }
