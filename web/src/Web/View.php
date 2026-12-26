@@ -220,6 +220,7 @@ final class View
         return match (true) {
             $r['reference_type'] === 'job' => $this->t('ledger.job', ['id' => $r['reference_id'], 'route' => $route]),
             in_array($r['reference_type'], ['fuel', 'toll'], true) => $this->t('ledger.' . $r['reference_type'], ['id' => $r['reference_id'], 'route' => $route]),
+            $r['reference_type'] === 'intro_job' => $this->t('ledger.intro_job'),
             $r['reference_type'] === 'fine' => $this->t('ledger.fine'),
             $r['reference_type'] === 'trip' => $this->t('ledger.trip', ['mode' => mb_strtolower($this->t('travel.mode_' . $r['trip_mode'])), 'route' => $route]),
             $r['reference_type'] === 'license' && preg_match('/^Curso (\S+)$/', $r['description'], $m) === 1 => $this->t('ledger.license', ['code' => $m[1]]),
