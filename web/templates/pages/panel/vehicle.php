@@ -27,12 +27,16 @@ $this->meta = ['title' => $title . ' · ' . $this->t('panel.fleet') . ' · ETS2 
       <article class="card">
         <dl class="kv">
           <div><dt><?= $this->te('vehicle.new_value') ?></dt><dd><?= $this->money($veh['new_value_cents']) ?></dd></div>
+          <?php if ($own): ?>
           <div><dt><?= $this->te('fleet.paid') ?></dt><dd><?= $veh['purchase_price_cents'] !== null ? $this->money($veh['purchase_price_cents']) : '—' ?></dd></div>
           <div><dt><?= $this->te('fleet.dealer_offer') ?></dt><dd><?= $this->money($offer) ?></dd></div>
+          <?php endif ?>
         </dl>
       </article>
       <article class="card">
-        <?php if ($listed): ?><p class="muted small"><?= $this->te('fleet.listed_lock') ?></p>
+        <?php if ($rental): ?><p><?= $this->te($own ? 'rental.to' : 'rental.terms', ['renter' => $rental['renter_name'], 'rent' => $this->money($rental['rent_cents'])]) ?></p>
+          <p><a href="<?= $this->url('panel.fleet') ?>"><?= $this->te('panel.fleet') ?> →</a></p>
+        <?php elseif ($listed): ?><p class="muted small"><?= $this->te('fleet.listed_lock') ?></p>
           <p><a href="<?= $this->url('panel.fleet') ?>"><?= $this->te('panel.fleet') ?> →</a></p>
         <?php else: ?><?= $this->include('partials/vehicle_sell', ['v' => $veh, 'offer' => $offer]) ?><?php endif ?>
       </article>
@@ -40,7 +44,7 @@ $this->meta = ['title' => $title . ' · ' . $this->t('panel.fleet') . ' · ETS2 
 
     <section class="card">
       <h2><?= $this->te('fleet.installed') ?></h2>
-      <?php if ($veh['model_code']): ?><p><a href="<?= $this->url('panel.store.vehicle', ['slug' => $veh['id']]) ?>"><?= $this->te('fleet.upgrades') ?> →</a></p><?php endif ?>
+      <?php if ($own && !$rental && $veh['model_code']): ?><p><a href="<?= $this->url('panel.store.vehicle', ['slug' => $veh['id']]) ?>"><?= $this->te('fleet.upgrades') ?> →</a></p><?php endif ?>
       <div class="table-wrap"><table>
         <tbody><?php foreach ($installed as $slot => $p): ?>
           <tr><td class="muted small"><?= $this->e($this->slotName($slot)) ?></td><td><?= $this->e($this->name($p)) ?></td><td class="num"><?= $this->money($p['price_cents']) ?></td></tr>

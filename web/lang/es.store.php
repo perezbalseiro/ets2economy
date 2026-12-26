@@ -8,7 +8,7 @@ return [
     'store.no_vehicles' => 'Para comprar mejoras necesitas un vehículo propio.',
     'store.pick' => 'Elige el vehículo',
     'store.other' => 'Elegir otro vehículo',
-    'store.vehicle_lead' => 'La pieza que quitas se desecha. La mejora se queda en el vehículo, también si lo vendes. Las reparaciones y el mantenimiento van aparte.',
+    'store.vehicle_lead' => 'La pieza que quitas se desecha. La mejora se queda en el vehículo, también si lo vendes. Las reparaciones y el mantenimiento se hacen en el Taller.',
     'store.cat.mechanics' => 'Mecánica',
     'store.cat.cabin' => 'Cabina e interior',
     'store.cat.exterior' => 'Exterior',

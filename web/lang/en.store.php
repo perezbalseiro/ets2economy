@@ -8,7 +8,7 @@ return [
     'store.no_vehicles' => 'You need a vehicle of your own to buy upgrades.',
     'store.pick' => 'Choose a vehicle',
     'store.other' => 'Choose another vehicle',
-    'store.vehicle_lead' => 'The part you take off is scrapped. The upgrade stays with the vehicle, even if you sell it. Repairs and maintenance are separate.',
+    'store.vehicle_lead' => 'The part you take off is scrapped. The upgrade stays with the vehicle, even if you sell it. Repairs and maintenance are done in the workshop.',
     'store.cat.mechanics' => 'Mechanics',
     'store.cat.cabin' => 'Cabin and interior',
     'store.cat.exterior' => 'Exterior',

@@ -20,7 +20,7 @@ $this->meta = ['title' => $this->t('panel.store') . ' · ETS2 Economy'];
       <a class="tile" href="<?= $this->url('panel.store.vehicle', ['slug' => $v['id']]) ?>">
         <span><?= $this->te('vehicle.' . $v['kind']) ?> · <?= $this->e($v['plate']) ?></span>
         <strong><?= $this->e($v['model_name'] ? $this->name($v, 'model_name') : $v['model']) ?></strong>
-        <?php if ($v['listing_id']): ?><em class="muted small"><?= $this->te('fleet.listed', ['price' => $this->money($v['listing_price'])]) ?></em><?php endif ?>
+        <?php if ($v['listing_id'] || $v['rental_id']): ?><em class="muted small"><?= $v['rental_id'] ? $this->te('rental.to', ['renter' => $v['renter_name']]) : $this->te('rental.listed') ?></em><?php endif ?>
       </a>
       <?php endforeach ?>
     </div>

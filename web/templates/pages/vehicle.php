@@ -44,9 +44,11 @@ $specs = static fn (array $p) => $p['specs'] ? json_decode((string) $p['specs'],
           <?php foreach ($main as $p): ?><li><span class="muted"><?= $this->te('slot.' . $p['slot']) ?>:</span> <?= $this->e($this->name($p)) ?></li><?php endforeach ?>
         </ul>
         <p class="price"><?= $this->money($c['price_cents']) ?></p>
+        <?php if ($model['sold_new']): ?><p class="muted"><?= $this->te('rental.or_month', ['rent' => $this->money(\Ets2Economy\Domain\Rentals::vehicleRent((int) $c['price_cents']))]) ?></p><?php endif ?>
         <?php if ($model['sold_new'] && $this->player): ?>
-        <form method="post"><?= $this->csrf() ?><input type="hidden" name="action" value="buy_new"><input type="hidden" name="config" value="<?= (int) $c['id'] ?>">
-          <button class="btn btn--small" type="submit"<?= $cash < (int) $c['price_cents'] ? ' disabled' : '' ?>><?= $this->te('catalog.buy_new') ?></button>
+        <form method="post"><?= $this->csrf() ?><input type="hidden" name="config" value="<?= (int) $c['id'] ?>">
+          <button class="btn btn--small" type="submit" name="action" value="buy_new"<?= $cash < (int) $c['price_cents'] ? ' disabled' : '' ?>><?= $this->te('catalog.buy_new') ?></button>
+          <button class="btn btn--small btn--ghost" type="submit" name="action" value="rent_new"><?= $this->te('rental.rent') ?></button>
           <?php if ($cash < (int) $c['price_cents']): ?><span class="muted small"><?= $this->te('err.no_money') ?></span><?php endif ?>
         </form>
         <?php endif ?>

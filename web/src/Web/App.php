@@ -8,6 +8,7 @@ use Ets2Economy\Domain\Activity;
 use Ets2Economy\Domain\Dlcs;
 use Ets2Economy\Domain\GameError;
 use Ets2Economy\Domain\GameLink;
+use Ets2Economy\Domain\Garages;
 use Ets2Economy\Domain\Geo;
 use Ets2Economy\Domain\Insurance;
 use Ets2Economy\Domain\JobBoard;
@@ -16,6 +17,7 @@ use Ets2Economy\Domain\Licenses;
 use Ets2Economy\Domain\LiveMap;
 use Ets2Economy\Domain\MapProjection;
 use Ets2Economy\Domain\Players;
+use Ets2Economy\Domain\Rentals;
 use Ets2Economy\Domain\Restart;
 use Ets2Economy\Domain\Store;
 use Ets2Economy\Domain\Travel;
@@ -43,7 +45,7 @@ final class App
 
     /** Garajes ocupados (g.n) y empresas presentes, con sede o garaje (e.n), por ciudad. */
     private const GARAGE_JOINS = 'LEFT JOIN (SELECT city_code, COUNT(*) AS n FROM garages GROUP BY city_code) g ON g.city_code = c.code
-             LEFT JOIN (SELECT city, COUNT(DISTINCT company) AS n FROM (SELECT city_code AS city, owner_company_id AS company FROM garages
+             LEFT JOIN (SELECT city, COUNT(DISTINCT company) AS n FROM (SELECT city_code AS city, owner_company_id AS company FROM garages WHERE owner_company_id IS NOT NULL
                         UNION SELECT hq_city, id FROM companies) x GROUP BY city) e ON e.city = c.code';
 
     public function __construct(private readonly \Closure $dbFactory, private readonly array $cfg)
@@ -118,6 +120,8 @@ final class App
                 $this->player = (new Players($this->db()))->byUser($uid);
                 if (!$this->player) {
                     Session::logout();
+                } elseif ($this->rentals()->settle((int) $this->player['id'])) {
+                    $this->player = (new Players($this->db()))->byUser($uid); // ha cambiado su dinero
                 }
             }
         }
@@ -273,6 +277,7 @@ final class App
             'companies' => $companies->fetchAll(),
             'residents' => (int) $residents->fetchColumn(),
             'listings' => $this->listings($city['code']),
+            'garageListings' => $this->garages()->listings($city['code']),
         ]);
     }
 
@@ -296,7 +301,7 @@ final class App
         );
         $q->execute([$this->params['slug']]);
         $company = $q->fetch() ?: throw new NotFound();
-        $g = $this->db()->prepare('SELECT c.name, c.name_en, c.slug, g.size FROM garages g JOIN cities c ON c.code = g.city_code WHERE g.owner_company_id = ?');
+        $g = $this->db()->prepare('SELECT c.name, c.name_en, c.slug, g.places FROM garages g JOIN cities c ON c.code = g.city_code WHERE g.owner_company_id = ?');
         $g->execute([$company['id']]);
         return $v->render('company', ['company' => $company, 'garages' => $g->fetchAll()]);
     }
@@ -310,8 +315,22 @@ final class App
             'kind' => $kind,
             'dealer' => $market->listings('system', $kind),
             'private' => $market->listings('private', $kind),
+            'garages' => $kind ? [] : $this->garages()->listings(),
             'models' => array_filter((new VehicleCatalog($this->db()))->models($kind), static fn ($m) => $m['sold_new'] && $m['kind'] !== 'bus'),
             'cash' => $this->player ? $this->ledger()->balance($this->ledger()->account('player', (int) $this->player['id'], 'cash')) : null,
+        ]);
+    }
+
+    /** Un anuncio con todo lo que se sabe del vehículo: lo acompaña aunque cambie de dueño. */
+    private function pageListing(View $v): string
+    {
+        $market = $this->market();
+        $slug = $this->params['slug'];
+        $l = (ctype_digit($slug) && strlen($slug) < 19 ? $market->listings(id: (int) $slug)[0] ?? null : null) ?? throw new NotFound();
+        $id = (int) $l['vehicle_id'];
+        return $v->render('listing', [
+            'l' => $l, 'veh' => $market->vehicle($id), 'installed' => $market->installed($id),
+            'history' => $market->transfers($id), 'log' => (new VehicleState($this->db()))->history($id),
         ]);
     }
 
@@ -341,6 +360,16 @@ final class App
     private function listings(?string $city = null): array
     {
         return $this->market()->listings(null, null, $city);
+    }
+
+    private function rentals(): Rentals
+    {
+        return new Rentals($this->db(), $this->ledger());
+    }
+
+    private function garages(): Garages
+    {
+        return new Garages($this->db(), $this->ledger());
     }
 
     private function market(): VehicleMarket
@@ -517,23 +546,47 @@ final class App
         ]);
     }
 
+    private function pagePanelGarages(View $v): string
+    {
+        $id = (int) $this->player['id'];
+        $players = new Players($this->db());
+        $garages = $this->garages()->ofPlayer($id);
+        $taken = array_column($garages, 'city_code');
+        $cities = [];
+        foreach ($this->citySelect(true) as $country => $list) {
+            if ($list = array_filter($list, static fn ($c) => !in_array($c['code'], $taken, true) && $players->canUseDlc($id, $c['dlc']))) {
+                $cities[$country] = $list;
+            }
+        }
+        return $v->render('panel/garages', [
+            'garages' => $garages,
+            'places' => $this->garages()->places($id),
+            'listings' => array_filter($this->garages()->listings(), static fn ($l) => (int) $l['owner_player_id'] !== $id),
+            'cities' => $cities,
+            'home' => $this->city($this->player['residence_city']),
+            'cash' => $this->ledger()->balance($this->ledger()->account('player', $id, 'cash')),
+        ]);
+    }
+
     private function pagePanelVehicle(View $v): string
     {
         $market = $this->market();
         $veh = $market->vehicle((int) $this->params['slug']);
-        if (!$veh || $veh['owner_type'] !== 'player' || (int) $veh['owner_id'] !== (int) $this->player['id']) {
+        $me = (int) $this->player['id'];
+        $own = $veh && $veh['owner_type'] === 'player' && (int) $veh['owner_id'] === $me;
+        if (!$own && (!$veh || (int) $veh['renter_player_id'] !== $me)) {
             throw new NotFound();
         }
         $listed = $this->db()->prepare("SELECT COUNT(*) FROM vehicle_listings WHERE vehicle_id = ? AND status = 'active'");
         $listed->execute([$veh['id']]);
-        $history = $this->db()->prepare('SELECT * FROM vehicle_transfers WHERE vehicle_id = ? ORDER BY id DESC');
-        $history->execute([$veh['id']]);
         return $v->render('panel/vehicle', [
             'veh' => $veh,
             'installed' => $market->installed((int) $veh['id']),
             'listed' => (int) $listed->fetchColumn() > 0,
             'offer' => VehicleMarket::dealerOffer((int) $veh['new_value_cents'], (int) $veh['odometer_km'], VehicleMarket::wear($veh)),
-            'history' => $history->fetchAll(),
+            'history' => $market->transfers((int) $veh['id']),
+            'own' => $own,
+            'rental' => $this->rentals()->active('vehicle', (int) $veh['id']),
             'log' => (new VehicleState($this->db()))->history((int) $veh['id']),
             'cash' => $this->ledger()->balance($this->ledger()->account('player', (int) $this->player['id'], 'cash')),
         ]);
@@ -541,7 +594,10 @@ final class App
 
     private function pagePanelStore(View $v): string
     {
-        return $v->render('panel/store', ['fleet' => $this->market()->fleet((int) $this->player['id'])]);
+        $id = (int) $this->player['id'];
+        // Solo los suyos: a uno alquilado no se le cambian piezas
+        $own = array_filter($this->market()->fleet($id), static fn (array $r) => $r['owner_type'] === 'player' && (int) $r['owner_id'] === $id);
+        return $v->render('panel/store', ['fleet' => $own]);
     }
 
     private function pagePanelStoreVehicle(View $v): string
@@ -771,6 +827,9 @@ final class App
                     if (($in['action'] ?? '') === 'buy_new') {
                         $id = $market->buyNew($p, (int) ($in['config'] ?? 0));
                         Session::flash('ok', 'flash.vehicle_bought');
+                    } elseif (in_array($in['action'] ?? '', ['rent_new', 'rent_listing'], true)) {
+                        $id = $in['action'] === 'rent_new' ? $market->rentNew($p, (int) ($in['config'] ?? 0)) : $market->rentListing($p, (int) ($in['listing'] ?? 0));
+                        Session::flash('ok', 'flash.vehicle_rented');
                     } else {
                         $id = $market->buyListing($p, (int) ($in['listing'] ?? 0));
                         Session::flash('ok', 'flash.vehicle_bought_used');
@@ -779,6 +838,10 @@ final class App
                     break;
                 case 'panel.fleet':
                 case 'panel.vehicle':
+                    if ($this->postRental($p, $in)) {
+                        $back = $this->url('panel.fleet');
+                        break;
+                    }
                     $market = $this->market();
                     $vid = (int) ($in['vehicle'] ?? 0);
                     switch ($in['action'] ?? '') {
@@ -788,7 +851,8 @@ final class App
                             $back = $this->url('panel.fleet');
                             break;
                         case 'list':
-                            $market->listPrivate($p, $vid, self::cents((string) ($in['price'] ?? '')), (string) ($in['description'] ?? ''));
+                            $market->listPrivate($p, $vid, self::cents((string) ($in['price'] ?? '')), (string) ($in['description'] ?? ''),
+                                self::cents((string) ($in['rent'] ?? '')));
                             Session::flash('ok', 'flash.vehicle_listed');
                             break;
                         case 'withdraw':
@@ -818,6 +882,11 @@ final class App
                     } else {
                         $q = $store->buy($p, $vid, (int) ($in['part'] ?? 0), is_string($in['colour'] ?? null) ? $in['colour'] : null, (int) ($in['total'] ?? -1));
                         Session::flash('ok', 'flash.part_installed', ['amount' => $this->i18n->money($q['total'])]);
+                    }
+                    break;
+                case 'panel.garages':
+                    if (!$this->postRental($p, $in)) {
+                        $this->postGarage($p, $in);
                     }
                     break;
                 case 'panel.insurance':
@@ -947,6 +1016,63 @@ final class App
             Session::keepOld($in);
         }
         $this->redirect($back);
+    }
+
+    /** Devolver lo alquilado o decidir si se renueva, sea vehículo o garaje. @return bool false si la acción es otra */
+    private function postRental(array $p, array $in): bool
+    {
+        $id = (int) ($in['rental'] ?? 0);
+        switch ($in['action'] ?? '') {
+            case 'rental_return':
+                $this->rentals()->giveBack($p, $id);
+                Session::flash('ok', 'flash.rental_returned');
+                return true;
+            case 'rental_notice':
+                $this->rentals()->setNotice($p, $id, true);
+                Session::flash('ok', 'flash.rental_notice');
+                return true;
+            case 'rental_renew':
+                $this->rentals()->setNotice($p, $id, false);
+                Session::flash('ok', 'flash.rental_renew');
+                return true;
+        }
+        return false;
+    }
+
+    private function postGarage(array $p, array $in): void
+    {
+        $garages = $this->garages();
+        $id = (int) ($in['garage'] ?? 0);
+        $listing = (int) ($in['listing'] ?? 0);
+        switch ($in['action'] ?? '') {
+            case 'buy':
+            case 'rent':
+                $garages->take($p, (string) ($in['city'] ?? ''), $in['action'] === 'rent');
+                Session::flash('ok', $in['action'] === 'rent' ? 'flash.garage_rented' : 'flash.garage_bought');
+                break;
+            case 'buy_listing':
+            case 'rent_listing':
+                $garages->takeListing($p, $listing, $in['action'] === 'rent_listing');
+                Session::flash('ok', $in['action'] === 'rent_listing' ? 'flash.garage_rented' : 'flash.garage_bought');
+                break;
+            case 'upgrade':
+                $garages->upgrade($p, $id);
+                Session::flash('ok', 'flash.garage_upgraded');
+                break;
+            case 'sell_system':
+                Session::flash('ok', 'flash.garage_sold', ['amount' => $this->i18n->money($garages->sellToSystem($p, $id))]);
+                break;
+            case 'list':
+                $garages->list($p, $id, self::cents((string) ($in['price'] ?? '')), self::cents((string) ($in['rent'] ?? '')), (string) ($in['description'] ?? ''));
+                Session::flash('ok', 'flash.vehicle_listed');
+                break;
+            case 'withdraw':
+                $garages->withdraw($p, $listing);
+                Session::flash('ok', 'flash.vehicle_withdrawn');
+                break;
+            default:
+                throw new NotFound();
+        }
     }
 
     /** Importe escrito por el jugador ("45.000", "45000,50", "45 000 €") a céntimos. */
@@ -1087,7 +1213,7 @@ final class App
     {
         $en = $this->i18n->lang === 'en';
         $rows = $this->db()->query(
-            'SELECT c.code, c.name, c.name_en, c.dlc, c.lat, c.lon, co.name AS country, co.name_en AS country_en
+            'SELECT c.code, c.name, c.name_en, c.dlc, c.lat, c.lon, c.garage_price_cents, co.name AS country, co.name_en AS country_en
              FROM cities c JOIN countries co ON co.code = c.country_code' . ($home ? ' WHERE c.has_garage = 1' : '')
         )->fetchAll();
         $coll = $this->collator();
