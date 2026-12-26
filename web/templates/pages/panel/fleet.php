@@ -19,6 +19,8 @@ $this->meta = ['title' => $this->t('panel.fleet') . ' · ETS2 Economy'];
       <article class="card">
         <p class="tag"><?= $this->te('vehicle.' . $v['kind']) ?> · <?= $this->e($v['plate']) ?></p>
         <h3><a href="<?= $this->url('panel.vehicle', ['slug' => $v['id']]) ?>"><?= $this->e($v['model_name'] ? $this->name($v, 'model_name') : $v['model']) ?></a></h3>
+        <?php $drives = in_array($v['id'], $driving, true); $overdue = \Ets2Economy\Domain\VehicleState::serviceIn($v) < 0;
+        if ($drives || $overdue): ?><p><?php if ($drives): ?><span class="tag tag--done"><?= $this->te('fleet.driving') ?></span> <?php endif ?><?php if ($overdue): ?><span class="tag tag--bad"><?= $this->te('fleet.service_due') ?></span><?php endif ?></p><?php endif ?>
         <dl class="kv">
           <div><dt><?= $this->te('vehicle.odometer') ?></dt><dd><?= $this->num($v['odometer_km']) ?> km</dd></div>
           <div><dt><?= $this->te('vehicle.wear') ?></dt><dd><?= $this->num($wear * 100) ?> %</dd></div>
@@ -31,9 +33,11 @@ $this->meta = ['title' => $this->t('panel.fleet') . ' · ETS2 Economy'];
           <form method="post"><?= $this->csrf() ?><input type="hidden" name="action" value="withdraw"><input type="hidden" name="listing" value="<?= (int) $v['listing_id'] ?>">
             <button class="btn btn--small btn--ghost" type="submit"><?= $this->te('fleet.withdraw') ?></button></form>
         <?php else: ?>
+          <form method="post"><?= $this->csrf() ?><input type="hidden" name="action" value="<?= $drives ? 'park' : 'drive' ?>"><input type="hidden" name="vehicle" value="<?= (int) $v['id'] ?>"><input type="hidden" name="kind" value="<?= $this->e($v['kind']) ?>">
+            <button class="btn btn--small<?= $drives ? ' btn--ghost' : '' ?>" type="submit"><?= $this->te($drives ? 'fleet.park' : 'fleet.drive') ?></button></form>
           <?= $this->include('partials/vehicle_sell', ['v' => $v, 'offer' => (int) $v['dealer_offer']]) ?>
         <?php endif ?>
-        <p class="small"><a href="<?= $this->url('panel.vehicle', ['slug' => $v['id']]) ?>"><?= $this->te('fleet.workshop') ?> →</a></p>
+        <p class="small"><a href="<?= $this->url('panel.vehicle', ['slug' => $v['id']]) ?>"><?= $this->te('fleet.details') ?> →</a> · <a href="<?= $this->url('panel.workshop') ?>#v<?= (int) $v['id'] ?>"><?= $this->te('fleet.go_workshop') ?> →</a></p>
       </article>
       <?php endforeach ?>
     </div>

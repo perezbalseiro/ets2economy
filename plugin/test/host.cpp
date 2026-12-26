@@ -97,8 +97,11 @@ int main(int argc, char **argv)
     if (!inputInit || !inputShutdown || inputInit(SCS_INPUT_VERSION_1_00, &in) != SCS_RESULT_ok) { printf("no registra los mandos\n"); return 1; }
 
     const scs_named_value_t end{};
-    scs_named_value_t truck[] = {str("brand", "Volvo"), str("name", "FH \"Globetrotter\""), str("id", "vehicle.volvo.fh_2024"), end};
+    scs_named_value_t truck[] = {str("brand", "Volvo"), str("name", "FH \"Globetrotter\""), str("id", "vehicle.volvo.fh_2024"), str("license.plate", "1234 BCD"), end};
     config("truck", truck);
+    scs_named_value_t trailer[] = {str("id", "scs.box"), str("license.plate", "R 5678 FGH"), end}, hitch[] = {str("license.plate", "otra"), end};
+    config("trailer.0", trailer);
+    config("trailer.1", hitch);
     scs_value_t v{}; v.type = SCS_VALUE_TYPE_u32; v.value_u32.value = 5000; channel("game.time", v);
     v = {}; v.type = SCS_VALUE_TYPE_float; v.value_float.value = 22.5f; channel("truck.speed", v);
     v = {}; v.type = SCS_VALUE_TYPE_float; v.value_float.value = 1234.5f; channel("truck.odometer", v);

@@ -116,7 +116,7 @@ return [
     'guide.money_fuel_t' => 'Combustible.',
     'guide.money_fuel' => 'El gasóleo cuesta 1,35 v€ por litro. Al entregar se descuenta el que ha gastado tu camión en el viaje. Con el camión de la empresa lo paga ella.',
     'guide.money_damage_t' => 'Daños.',
-    'guide.money_damage' => 'El desgaste de cada vehículo se guarda entre sesiones; repararlo cuesta dinero y tiempo de taller.',
+    'guide.money_damage' => 'El desgaste y los golpes de cada vehículo se guardan entre sesiones; se arreglan en el Taller de la web, con tu dinero.',
     'guide.money_bank_t' => 'Banca.',
     'guide.money_bank' => 'Préstamos y leasing con interés según la solvencia, para quien no llegue a pagar un carnet o un camión. Un impago acaba en embargo. Se detallará próximamente.',
     'guide.money_insurance_t' => 'Seguros.',

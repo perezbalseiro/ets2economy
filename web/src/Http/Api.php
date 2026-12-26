@@ -400,27 +400,24 @@ final class Api
                 $payCents = 0;
                 if ($job !== null && $e['type'] === 'job_delivered') {
                     $paid = $board->deliver((new Players($this->db))->byUser((int) $player['user_id']), max(0, (int) ($data['delivery.time'] ?? 0)),
-                        $trips->cargoDamage($trip), false, $trips->running($trip));
+                        $trips->cargoDamage($trip), false, $trips->running($trip), $trips->ownTruck($trip));
                     $trips->markPaid($trip, (int) $job['id'], $paid);
                     $payCents = $paid['pay_cents'];
                 } elseif ($job !== null) {
                     $board->setStarted((int) $job['id'], $e['type'] === 'job_started');
                 }
                 if ($e['type'] === 'job_delivered' || $e['type'] === 'job_cancelled') {
-                    (new Damages($this->db, $this->ledger))->settle((int) $player['id'], $trip, $payCents, $e['game_time']);
                     $q = $this->db->prepare('SELECT game_time_min FROM players WHERE id = ?');
                     $q->execute([$player['id']]);
-                    (new Fines($this->db, $this->ledger))->settle((int) $player['id'], $trip, (int) $q->fetchColumn());
+                    $clock = (int) $q->fetchColumn();
+                    (new Fines($this->db, $this->ledger))->settle((int) $player['id'], $trip, $clock);
+                    (new Damages($this->db, $this->ledger))->settle((int) $player['id'], $trip, $payCents, $clock);
                     $truck = $trips->truckId($trip);
                     $insurance->closeTrip((int) $player['id'], $trip, $truck);
                     if ($job !== null && $e['type'] === 'job_delivered') {
                         $insurance->cargoDamage((int) $player['id'], $trip, $truck, $trips->cargoDamage($trip), $job);
                     }
-                } elseif ($e['type'] === 'fine') {
-                    (new VehicleState($this->db))->fine((int) $player['id'], $trip, $e['game_time'], is_string($data['fine.offence'] ?? null) ? $data['fine.offence'] : '',
-                        (int) round(max(0, min(1e6, is_numeric($data['fine.amount'] ?? null) ? (float) $data['fine.amount'] : 0)) * 100));
-                }
-                if ($e['type'] === 'tacho_infringement' || ($e['type'] === 'fine' && ($data['fine.offence'] ?? null) !== 'crash')) {
+                } elseif ($e['type'] === 'tacho_infringement' || ($e['type'] === 'fine' && ($data['fine.offence'] ?? null) !== 'crash')) {
                     $insurance->offence((int) $player['id']);
                 }
                 if ($e['type'] === 'job_delivered') {

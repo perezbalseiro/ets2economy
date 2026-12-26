@@ -49,6 +49,9 @@ if (count($line) > 1) {
       <?php endforeach ?>
       <?php if ($t['paid_cents'] !== null): ?>
       <div class="kpi"><span><?= $this->te('trips.pay_web') ?></span><strong class="<?= $t['paid_cents'] < 0 ? 'neg' : 'pos' ?>"><?= $this->money($t['paid_cents']) ?></strong><?php if ($t['fuel_cents'] || $t['toll_cents']): ?><small class="muted"><?= $this->te('trips.expenses', ['fuel' => $this->money($t['fuel_cents']), 'toll' => $this->money($t['toll_cents'])]) ?></small><?php endif ?></div>
+      <?php if ($t['damage_charge_cents'] > 0): ?>
+      <div class="kpi"><span><?= $this->te('trips.damage_charge') ?></span><strong class="neg"><?= $this->money(-$t['damage_charge_cents']) ?></strong><small class="muted"><?= $this->te('trips.damage_charge_note') ?></small></div>
+      <?php endif ?>
       <?php elseif ($t['game_revenue'] !== null): ?>
       <div class="kpi"><span><?= $this->te($t['game_revenue'] < 0 ? 'trips.penalty_game' : 'trips.pay_game') ?></span><strong><?= $this->num(abs((int) $t['game_revenue'])) ?> €</strong></div>
       <?php endif ?>

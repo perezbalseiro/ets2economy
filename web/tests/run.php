@@ -407,5 +407,22 @@ check($tv->tripEvent('truck_damage', ['parts' => ['cabin' => 0.0125, 'chassis' =
 check($tv->tripDuration(['started_game_min' => 0, 'finished_game_min' => 665]) === null, 'viajes: sin hora de salida no se inventa la duración');
 check($tv->tripCity(['from_name' => null, 'from_city' => 'san_x'], 'from') === 'San x', 'viajes: ciudad que la web no conoce');
 
+// Taller y desgaste
+use Ets2Economy\Domain\VehicleState;
+use Ets2Economy\Domain\Workshop;
+check(VehicleState::plate('1234 BCD|spain') === '1234BCD' && VehicleState::plate(' 1234-bcd ') === '1234BCD' && VehicleState::plate(null) === '', 'taller: matrícula de la partida y de la web');
+$wear = VehicleState::kmWear('truck', 1000, false);
+check(array_keys($wear) === VehicleState::PARTS['truck'] && abs($wear['wheels'] - 0.01) < 1e-9, 'taller: desgaste por kilómetros');
+$late = VehicleState::kmWear('truck', 1000, true);
+check($late['engine'] === $wear['engine'] * VehicleState::OVERDUE_FACTOR && $late['wheels'] === $wear['wheels'], 'taller: sin revisión se gastan más motor y caja');
+check(VehicleState::serviceIn(['last_service_km' => 1000, 'odometer_km' => 32000]) === -1000, 'taller: revisión pasada');
+check(array_keys(VehicleState::wear(['kind' => 'trailer', 'wear_body' => '0.2'])) === ['body', 'chassis', 'wheels'], 'taller: piezas de un remolque');
+check(Workshop::repairCost(['chassis' => 2000000, 'wheels' => 500000], ['chassis' => 0.1, 'wheels' => 0.1]) === 100000, 'taller: piezas reparadas y neumáticos en proporción');
+check($tv->vehicleLog(['kind' => 'damage', 'data' => ['parts' => ['cabin' => 0.045]]]) === 'Cabina +4,5 %' && $tv->vehicleLog(['kind' => 'repair', 'data' => ['parts' => ['engine' => 0.1]]]) === 'Motor −10,0 %'
+    && $tv->vehicleLog(['kind' => 'fine', 'data' => []]) === 'Otra infracción', 'taller: historial del vehículo');
+foreach (['damage', 'fine', 'repair', 'renew', 'service', 'charge', 'upgrade'] as $k) {
+    check($tv->t('vlog.' . $k) !== 'vlog.' . $k, "taller: nombre del apunte {$k}");
+}
+
 echo ($tests - $failures) . "/{$tests} tests OK\n";
 exit($failures ? 1 : 0);

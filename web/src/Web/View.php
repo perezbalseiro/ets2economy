@@ -80,6 +80,7 @@ final class View
         'panel.trips' => '<circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 19h8a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h8"/>',
         'panel.travel' => '<path d="M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/>',
         'panel.fleet' => '<path d="M2 6h11v10H2zM13 9h4l4 4v3h-8z"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+        'panel.workshop' => '<path d="M14.7 6.3a4 4 0 0 0-5.4 5l-6 6a1.9 1.9 0 0 0 2.7 2.7l6-6a4 4 0 0 0 5-5.4l-2.6 2.6-2.3-.6-.6-2.3z"/>',
         'panel.insurance' => '<path d="M12 3l8 3v5c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
         'panel.licenses' => '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.7-1.6 1.8-2.3 3-2.3s2.3.7 3 2.3M14 10h4M14 13h3"/>',
         'panel.ledger' => '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
@@ -143,6 +144,22 @@ final class View
             )),
             'rest' => $this->i18n->duration((int) $num('minutes')),
             'tacho_infringement' => $text('text_' . $this->i18n->lang) ?: $text('code'),
+            default => '',
+        };
+    }
+
+    /** Un apunte del historial de un vehículo, en una frase. */
+    public function vehicleLog(array $l): string
+    {
+        $parts = [];
+        foreach ((array) ($l['data']['parts'] ?? []) as $part => $w) {
+            $parts[] = $this->t('part.' . $part) . (is_numeric($w) ? ' ' . ($l['kind'] === 'damage' ? '+' : '−') . $this->num($w * 100, 1) . ' %' : '');
+        }
+        $offence = 'trips.fine.' . (is_string($l['data']['offence'] ?? null) ? $l['data']['offence'] : '');
+        return match (true) {
+            $parts !== [] => implode(', ', $parts),
+            $l['kind'] === 'fine' => $this->t($this->i18n->has($offence) ? $offence : 'trips.fine.generic'),
+            is_string($l['data']['name'] ?? null) => $l['data']['name'],
             default => '',
         };
     }

@@ -89,6 +89,15 @@ final class Trips
         return ['km' => (float) $t['distance_km'], 'litres' => (float) $t['fuel_used_l'], 'toll_cents' => $toll];
     }
 
+    /** ¿Se hizo con un camión propio o alquilado en la web? null si no llegó ninguna muestra y no se sabe. */
+    public function ownTruck(int $tripId): ?bool
+    {
+        $q = $this->db->prepare('SELECT truck_vehicle_id, last_sample IS NULL AS blind FROM trips WHERE id = ?');
+        $q->execute([$tripId]);
+        $t = $q->fetch();
+        return $t['truck_vehicle_id'] !== null ? true : ($t['blind'] ? null : false);
+    }
+
     /** La entrega ha liquidado un trabajo de la bolsa. @param array{pay_cents:int, fuel_cents:int, toll_cents:int} $paid */
     public function markPaid(int $tripId, int $jobId, array $paid): void
     {

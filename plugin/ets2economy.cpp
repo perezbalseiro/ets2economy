@@ -34,7 +34,7 @@ struct State {
     float speed = 0, odometer = 0, fuel = 0, cargoDamage = 0;
     double x = 0, z = 0;
     bool paused = true;
-    std::string truck, truckId, jobKey, cargo, from, to;
+    std::string truck, truckId, plate, trailerPlate, jobKey, cargo, from, to;
     // Solo para el tracker
     float scale = 0, limit = 0, cruise = 0, rpm = 0, range = 0, navDistance = 0, navTime = 0, fuelCapacity = 0, rpmLimit = 0;
     float wear[5] = {}, trailerWear[TRAILERS][3] = {};
@@ -303,8 +303,14 @@ SCSAPI_VOID onConfiguration(const scs_event_t, const void *const info, const scs
     if (strcmp(c->id, SCS_TELEMETRY_CONFIG_truck) == 0) {
         st.truckId = text(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_id);
         st.truck = text(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_brand) + " " + text(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_name);
+        st.plate = text(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_license_plate);
         st.fuelCapacity = real(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_fuel_capacity);
         st.rpmLimit = real(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_rpm_limit);
+        return;
+    }
+    // Con varios remolques, el primero: es el que va enganchado al camión
+    if (strcmp(c->id, SCS_TELEMETRY_CONFIG_trailer ".0") == 0) {
+        st.trailerPlate = text(c->attributes, SCS_TELEMETRY_CONFIG_ATTRIBUTE_license_plate);
         return;
     }
     if (strcmp(c->id, SCS_TELEMETRY_CONFIG_job) != 0) return;
@@ -362,7 +368,8 @@ SCSAPI_VOID onFrameEnd(const scs_event_t, const void *const, const scs_context_t
     std::string d = "{\"speed_kmh\":" + number(std::fabs(st.speed) * 3.6) + ",\"odometer_km\":" + number(st.odometer)
         + ",\"fuel_l\":" + number(st.fuel) + ",\"cargo_damage\":" + number(st.cargoDamage) + wearJson()
         + ",\"x\":" + number(st.x) + ",\"z\":" + number(st.z) + ",\"paused\":" + (st.paused ? "true" : "false")
-        + ",\"truck\":" + quote(st.truck.c_str()) + ",\"truck_id\":" + quote(st.truckId.c_str());
+        + ",\"truck\":" + quote(st.truck.c_str()) + ",\"truck_id\":" + quote(st.truckId.c_str()) + ",\"truck_plate\":" + quote(st.plate.c_str());
+    if (st.trailer[0]) d += ",\"trailer_plate\":" + quote(st.trailerPlate.c_str());
     if (!st.jobKey.empty()) {
         d += ",\"cargo\":" + quote(st.cargo.c_str()) + ",\"from\":" + quote(st.from.c_str()) + ",\"to\":" + quote(st.to.c_str());
     }
