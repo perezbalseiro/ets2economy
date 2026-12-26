@@ -3,9 +3,7 @@
 $this->meta = ['title' => $this->t('panel.licenses') . ' · ETS2 Economy'];
 ?>
 <div class="wrap panel">
-  <?= $this->include('partials/panel_nav') ?>
   <div class="panel__main">
-    <?= $this->include('partials/player_bar') ?>
     <header class="row-head">
       <h1><?= $this->te('panel.licenses') ?></h1>
       <p class="muted"><?= $this->te('lic.lead', ['km' => $this->num($this->player['driven_km']), 'cash' => $this->money($cash)]) ?></p>

@@ -4,9 +4,7 @@
 $this->meta = ['title' => $this->t('panel.store') . ' · ETS2 Economy'];
 ?>
 <div class="wrap panel">
-  <?= $this->include('partials/panel_nav') ?>
   <div class="panel__main">
-    <?= $this->include('partials/player_bar') ?>
     <header class="row-head">
       <h1><?= $this->te('panel.store') ?></h1>
       <p class="muted"><?= $this->te('store.lead') ?></p>

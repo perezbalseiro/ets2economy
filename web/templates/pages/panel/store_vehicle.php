@@ -37,9 +37,7 @@ $row = function (array $p, string $action, string $note = '') use ($details): st
 };
 ?>
 <div class="wrap panel">
-  <?= $this->include('partials/panel_nav') ?>
   <div class="panel__main">
-    <?= $this->include('partials/player_bar') ?>
     <header class="row-head">
       <p class="muted small"><a href="<?= $this->url('panel.store') ?>">← <?= $this->te('store.other') ?></a></p>
       <h1><?= $this->e($title) ?> <span class="muted small"><?= $this->e($veh['plate']) ?></span></h1>

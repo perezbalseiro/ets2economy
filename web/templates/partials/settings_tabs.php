@@ -1,9 +1,12 @@
-<?php /** @var \Ets2Economy\Web\View $this */ ?>
+<?php
+/** @var \Ets2Economy\Web\View $this */
+use Ets2Economy\Web\Routes;
+
+$icons = ['panel.settings' => 'user', 'panel.security' => 'lock', 'panel.client' => 'plug', 'panel.dlc' => 'puzzle'];
+?>
 <header class="row-head">
   <h1><?= $this->te('panel.settings') ?></h1>
 </header>
-<nav class="tabs" aria-label="<?= $this->te('panel.settings') ?>">
-  <?php foreach (\Ets2Economy\Web\Routes::SETTINGS_TABS as $tab): ?>
-  <a href="<?= $this->url($tab) ?>"<?= $this->active($tab) ?>><?= $this->te('settings.tab.' . $tab) ?></a>
-  <?php endforeach ?>
-</nav>
+<?= $this->include('partials/tabs', ['label' => $this->t('panel.settings'), 'tabs' => array_map(fn (string $r): array => [
+    'url' => $this->url($r), 'icon' => $icons[$r], 'label' => $this->t('settings.tab.' . $r), 'on' => $this->route === $r,
+], Routes::SETTINGS_TABS)]) ?>

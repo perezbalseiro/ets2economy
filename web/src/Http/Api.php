@@ -214,7 +214,8 @@ final class Api
     {
         $vehicles = new GameVehicle($this->db);
         return substr(hash('sha256', (string) json_encode([$player['career'], $state, $job['id'] ?? null, $this->introPending((int) $player['id']),
-            $vehicles->fingerprint((int) $player['id'], 'truck'), $vehicles->fingerprint((int) $player['id'], 'trailer'), $this->garages()->forGame((int) $player['id'])])), 0, 16);
+            $vehicles->fingerprint((int) $player['id'], 'truck'), $vehicles->fingerprint((int) $player['id'], 'trailer'), $this->garages()->forGame((int) $player['id']),
+            ...(($player['empty_trip_to'] ?? null) === null ? [] : [$player['empty_trip_to']])])), 0, 16);
     }
 
     /** ¿Le falta la entrega con la que ETS2 obliga a empezar? Es un trabajo de introducción: no viene de la bolsa. */

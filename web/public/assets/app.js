@@ -31,6 +31,10 @@
         });
     });
 
+    // Menú lateral en el móvil: es una tira que se desliza; se coloca en la página actual
+    const here = document.querySelector('.side__nav [aria-current]');
+    if (here) here.parentElement.scrollLeft = here.offsetLeft - here.parentElement.offsetLeft - 16;
+
     // Confirmaciones
     document.querySelectorAll('[data-confirm]').forEach((el) => {
         el.addEventListener('click', (e) => {
@@ -74,18 +78,18 @@
         update();
     }
 
-    // Catálogo de vehículos: pestañas Camiones / Remolques / Autobuses (sin JS se ven las tres seguidas)
-    const kindTabs = document.querySelector('[data-kind-tabs]');
-    if (kindTabs) {
-        const tabs = kindTabs.querySelectorAll('[data-kind]');
-        const pick = (k) => {
-            tabs.forEach((t) => t.toggleAttribute('aria-current', t.dataset.kind === k));
-            document.querySelectorAll('[data-kind-panel]').forEach((p) => { p.hidden = p.dataset.kindPanel !== k; });
-        };
-        tabs.forEach((t) => t.addEventListener('click', (e) => { e.preventDefault(); pick(t.dataset.kind); history.replaceState(null, '', t.hash); }));
-        const fromHash = [...tabs].find((t) => t.hash === location.hash);
-        pick((fromHash || tabs[0]).dataset.kind);
-    }
+    // Pestañas que cambian de bloque sin salir de la página (partials/tabs.php); sin JS se ven todos los bloques seguidos
+    document.querySelectorAll('[data-tabs]').forEach((nav) => {
+        const tabs = [...nav.querySelectorAll('a')], panel = (t) => document.getElementById(t.hash.slice(1));
+        const pick = (on) => tabs.forEach((t) => {
+            if (t === on) t.setAttribute('aria-current', 'true'); else t.removeAttribute('aria-current');
+            panel(t).toggleAttribute('data-on', t === on);
+        });
+        // la dirección puede llevar a un bloque de unas pestañas que están dentro de otras
+        const fromHash = () => { const to = document.getElementById(location.hash.slice(1)), t = to && tabs.find((x) => panel(x).contains(to)); if (t) pick(t); };
+        tabs.forEach((t) => t.addEventListener('click', (e) => { e.preventDefault(); pick(t); history.replaceState(null, '', t.hash); }));
+        fromHash(); window.addEventListener('hashchange', fromHash);
+    });
 
     // Catálogo de vehículos: un desplegable por marca muestra solo los modelos de esa marca
     document.querySelectorAll('[data-catalog]').forEach((sec) => {

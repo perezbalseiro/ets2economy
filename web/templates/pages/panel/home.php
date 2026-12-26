@@ -8,9 +8,7 @@ $p = $this->player;
 $owned = array_values(array_filter($licenses, static fn ($l) => $l['owned']));
 ?>
 <div class="wrap panel">
-  <?= $this->include('partials/panel_nav') ?>
   <div class="panel__main">
-    <?= $this->include('partials/player_bar') ?>
     <?php foreach ($loans as $l): if ((int) $l['overdue_n'] === 0) { continue; } ?>
     <p class="notice"><strong><?= $this->e($l['vehicle_name']) ?>:</strong> <?= $this->te('bank.status.overdue', ['n' => (int) $l['overdue_n']]) ?>. <a href="<?= $this->url('panel.loan', ['slug' => $l['id']]) ?>"><?= $this->te('bank.see') ?> →</a></p>
     <?php endforeach ?>
@@ -25,9 +23,10 @@ $owned = array_values(array_filter($licenses, static fn ($l) => $l['owned']));
     <p class="notice"><?= $this->te('ins.notice_' . $what, ['n' => $n]) ?> <a href="<?= $this->url('panel.insurance') ?>"><?= $this->te('ins.go') ?> →</a></p>
     <?php endif; endforeach ?>
 
-    <div class="grid grid--2">
+    <div class="split">
+    <div>
       <section class="card">
-        <h2><?= $this->te('panel.current_job') ?></h2>
+        <h2><?= $this->icon('panel.jobs') ?><?= $this->te('panel.current_job') ?></h2>
         <?php if ($job): ?>
           <p class="route"><strong><?= $this->e($this->name($job, 'from_name')) ?></strong> → <strong><?= $this->e($this->name($job, 'to_name')) ?></strong></p>
           <p class="muted"><?= $this->e($this->name($job, 'cargo_name')) ?> · <?= $this->num($job['distance_km']) ?> km · <?= $this->money(Economy::pay((int) $job['reward_cents'], JobBoard::ownTruck($p))) ?></p>
@@ -38,36 +37,6 @@ $owned = array_values(array_filter($licenses, static fn ($l) => $l['owned']));
           <a class="btn btn--small" href="<?= $this->url('panel.jobs') ?>"><?= $this->te('panel.find_jobs') ?></a>
         <?php endif ?>
       </section>
-
-      <section class="card">
-        <h2><?= $this->te('panel.home_city') ?></h2>
-        <p><strong><?= $this->e($this->name($home)) ?></strong> <span class="muted">· <?= $this->e($this->name($home, 'country')) ?></span></p>
-        <?php if ($home['code'] !== $city['code']): ?>
-          <p class="muted"><?= $this->te('panel.away_from_home') ?></p>
-          <a class="btn btn--small btn--ghost" href="<?= $this->url('panel.travel') ?>"><?= $this->te('travel.go_home') ?></a>
-        <?php else: ?>
-          <p class="muted"><?= $this->te('panel.at_home') ?></p>
-        <?php endif ?>
-      </section>
-
-      <section class="card">
-        <h2><?= $this->te('panel.licenses') ?></h2>
-        <ul class="chips"><?php foreach ($owned as $l): ?><li class="chip chip--on"><?= $this->e($this->name($l)) ?></li><?php endforeach ?></ul>
-        <a href="<?= $this->url('panel.licenses') ?>"><?= $this->te('panel.see_licenses') ?> →</a>
-      </section>
-
-      <section class="card">
-        <h2><?= $this->te('panel.recent') ?></h2>
-        <?php if ($statement): ?>
-          <ul class="ledger-mini">
-          <?php foreach ($statement as $r): ?><li><span><?= $this->e($this->ledgerLabel($r)) ?></span><strong class="<?= $r['amount_cents'] < 0 ? 'neg' : 'pos' ?>"><?= $this->money($r['amount_cents']) ?></strong></li><?php endforeach ?>
-          </ul>
-        <?php else: ?>
-          <p class="muted"><?= $this->te('panel.no_moves') ?></p>
-        <?php endif ?>
-        <a href="<?= $this->url('panel.ledger') ?>"><?= $this->te('panel.see_ledger') ?> →</a>
-      </section>
-    </div>
 
     <section class="card">
       <p class="eyebrow"><?= $this->te('career.eyebrow') ?></p>
@@ -89,8 +58,42 @@ $owned = array_values(array_filter($licenses, static fn ($l) => $l['owned']));
       </div>
     </section>
 
+    <?php if ($feed): ?>
+    <section>
+      <p class="eyebrow"><?= $this->te('feed.mine') ?></p>
+      <?= $this->include('partials/feed', ['feed' => $feed]) ?>
+    </section>
+    <?php endif ?>
+    </div>
+    <aside>
+      <section class="card">
+        <h2><?= $this->icon('transfer') ?><?= $this->te('panel.recent') ?></h2>
+        <?php if ($statement): ?>
+          <ul class="ledger-mini">
+          <?php foreach ($statement as $r): ?><li><span><?= $this->e($this->ledgerLabel($r)) ?></span><strong class="<?= $r['amount_cents'] < 0 ? 'neg' : 'pos' ?>"><?= $this->money($r['amount_cents']) ?></strong></li><?php endforeach ?>
+          </ul>
+        <?php else: ?>
+          <p class="muted"><?= $this->te('panel.no_moves') ?></p>
+        <?php endif ?>
+        <a href="<?= $this->url('panel.ledger') ?>"><?= $this->te('panel.see_ledger') ?> →</a>
+      </section>
+      <section class="card">
+        <h2><?= $this->icon('pin') ?><?= $this->te('panel.home_city') ?></h2>
+        <p><strong><?= $this->e($this->name($home)) ?></strong> <span class="muted">· <?= $this->e($this->name($home, 'country')) ?></span></p>
+        <?php if ($home['code'] !== $city['code']): ?>
+          <p class="muted"><?= $this->te('panel.away_from_home') ?></p>
+          <a class="btn btn--small btn--ghost" href="<?= $this->url('panel.travel') ?>"><?= $this->te('travel.go_home') ?></a>
+        <?php else: ?>
+          <p class="muted"><?= $this->te('panel.at_home') ?></p>
+        <?php endif ?>
+      </section>
+      <section class="card">
+        <h2><?= $this->icon('panel.licenses') ?><?= $this->te('panel.licenses') ?></h2>
+        <ul class="chips"><?php foreach ($owned as $l): ?><li class="chip chip--on"><?= $this->e($this->name($l)) ?></li><?php endforeach ?></ul>
+        <a href="<?= $this->url('panel.licenses') ?>"><?= $this->te('panel.see_licenses') ?> →</a>
+      </section>
     <section class="card">
-      <h2><?= $this->te('panel.next_steps') ?></h2>
+      <h2><?= $this->icon('check') ?><?= $this->te('panel.next_steps') ?></h2>
       <ol class="checklist">
         <li class="<?= $p['driven_km'] > 0 ? 'done' : '' ?>"><?= $this->te('panel.step_intro') ?></li>
         <li class="<?= $p['deliveries'] > 0 ? 'done' : '' ?>"><?= $this->te('panel.step_job') ?></li>
@@ -99,11 +102,7 @@ $owned = array_values(array_filter($licenses, static fn ($l) => $l['owned']));
       </ol>
       <p class="muted small"><?= $dlcs ? $this->te('panel.dlcs_synced', ['n' => count($dlcs)]) : $this->te('panel.dlcs_pending') ?></p>
     </section>
-    <?php if ($feed): ?>
-    <section>
-      <p class="eyebrow"><?= $this->te('feed.mine') ?></p>
-      <?= $this->include('partials/feed', ['feed' => $feed]) ?>
-    </section>
-    <?php endif ?>
+    </aside>
+    </div>
   </div>
 </div>

@@ -5,7 +5,6 @@ $p = $this->player;
 $home = $this->old['residence_city'] ?? $p['residence_city'];
 ?>
 <div class="wrap panel">
-  <?= $this->include('partials/panel_nav') ?>
   <div class="panel__main settings">
     <?= $this->include('partials/settings_tabs') ?>
 
