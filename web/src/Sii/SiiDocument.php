@@ -69,13 +69,16 @@ final class SiiDocument
     }
 
     /**
-     * Las partidas que la web preparó hasta el 2026-12-26 llevan los valores vacíos como número y los giros con coma, y ETS2 no las
-     * abre. Se corrigen al leerlas para poder seguir con ellas.
+     * Las partidas que la web preparó hasta el 2026-12-26 llevan negativos en campos sin signo («Expecting unsigned value, found '-'»),
+     * los valores vacíos como número y los giros con coma. Se corrigen al leerlas para poder seguir con ellas.
      */
     private static function repair(string $name, string $value): string
     {
         if ($value === '4294967295' || ($value === '65535' && $name === 'urgency') || ($value === '-1' && $name === 'online_job_id')) {
             return 'nil';
+        }
+        if ($name === 'company_check_hash' && $value[0] === '-') {
+            return sprintf('%u', (int) $value);
         }
         return $value !== '' && $value[0] === '(' ? preg_replace('/^\(([^,;()]+), ([^,;()]+, [^,;()]+, [^,;()]+)\)$/', '($1; $2)', $value) : $value;
     }

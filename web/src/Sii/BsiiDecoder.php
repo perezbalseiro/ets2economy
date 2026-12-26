@@ -144,7 +144,9 @@ final class BsiiDecoder
             case 0x29: return self::orNil($this->unpack('s', 2), 0x7FFF);
             case 0x2B: return self::orNil($this->unpack('v', 2), 0xFFFF);
             case 0x31: return (string) $this->unpack('q', 8);
-            case 0x33: return self::orNil($this->unpack('P', 8), -1); // PHP lo lee con signo
+            case 0x33:
+                $v = $this->unpack('P', 8);
+                return $v === -1 ? 'nil' : sprintf('%u', $v); // PHP lo lee con signo y ETS2 no admite uno negativo
             case 0x35: return $this->u8() ? 'true' : 'false';
             case 0x39:
             case 0x3B:
@@ -216,7 +218,7 @@ final class BsiiDecoder
         return '"' . addcslashes($s, "\"\\") . '"';
     }
 
-    /** Al valor vacío de cada tipo de entero el juego lo llama nil; escrito como número no carga la partida. */
+    /** Al valor vacío de cada tipo de entero el juego lo llama nil. */
     private static function orNil(int $v, int $empty): string
     {
         return $v === $empty ? 'nil' : (string) $v;
