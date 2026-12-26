@@ -658,8 +658,22 @@ public static class Tests
         if (shots == null) return; // usa los ajustes del usuario: solo en el servidor de pruebas
         tracker.Dispose();
         new Settings { Url = "http://127.0.0.1:9" }.Save();
+        // Con Application.Run, como en el programa. Sin él, el menú instala un gancho de mensajes que nadie quita
+        // y Windows puede llamarlo al cerrar, con .NET ya parado: el proceso acaba en 0xC000041D con todo bien.
         using var main = new MainForm(true);
-        main.Show();
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? error = null;
+        main.Shown += (_, _) =>
+        {
+            try { ProgramWindow(main, shots); }
+            catch (Exception e) { error = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e); }
+            finally { main.Close(); }
+        };
+        System.Windows.Forms.Application.Run(main);
+        error?.Throw();
+    }
+
+    private static void ProgramWindow(MainForm main, string shots)
+    {
         main.Activate();
         Wait(4000);
         Capture(shots, "win-programa");
@@ -675,7 +689,6 @@ public static class Tests
         Check(main.Controls.OfType<TrackerView>().Single() is { Visible: true, Height: > 200 }, "el tracker está siempre en la ventana");
         Capture(shots, "win-menu");
         settings.HideDropDown();
-        main.Close();
     }
 
     private static void Capture(string? dir, string name)
