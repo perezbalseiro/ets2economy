@@ -206,6 +206,7 @@ final class JobBoard
                 ->execute([$player['id'], $deadline, $jobId]);
             $this->db->prepare('UPDATE job_legs SET driver_player_id = ?, started_game_time_min = ? WHERE job_id = ? AND seq = 1')
                 ->execute([$player['id'], $player['game_time_min'], $jobId]);
+            (new Travel($this->db, $this->ledger))->cancel((int) $player['id']); // si iba en vacío a otra ciudad, ya no
             $this->db->commit();
         } catch (\Throwable $e) {
             $this->db->rollBack();
@@ -280,6 +281,7 @@ final class JobBoard
             $this->db->prepare(
                 'UPDATE players SET current_city = ?, game_time_min = ?, deliveries = deliveries + 1, reputation = reputation + ? WHERE id = ?'
             )->execute([$job['to_city'], $arrival, $late ? -1 : 1, $player['id']]);
+            (new VehicleState($this->db))->follow((int) $player['id']);
             $cash = $this->ledger->account('player', (int) $player['id'], 'cash');
             $route = "#{$job['id']} {$job['from_city']} → {$job['to_city']}";
             $this->ledger->post("Porte {$route}", [$cash => $pay, $this->ledger->account('system', null, 'jobs') => -$pay], 'job', (int) $job['id'], $arrival);

@@ -79,7 +79,7 @@ final class View
 
     /** Nombre localizado de una fila con name / name_en (o prefijo dado). */
     /** Foto o logo del jugador, o la inicial de su nombre si no tiene. */
-    /** Iconos de línea del menú del panel (24 x 24, heredan el color del texto). */
+    /** Iconos de línea de toda la web (24 x 24, heredan el color del texto). Los del menú se llaman como su ruta. */
     public const ICONS = [
         'panel' => '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
         'panel.jobs' => '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
@@ -93,10 +93,63 @@ final class View
         'panel.licenses' => '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.7-1.6 1.8-2.3 3-2.3s2.3.7 3 2.3M14 10h4M14 13h3"/>',
         'panel.ledger' => '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
         'panel.bank' => '<path d="M3 9l9-5 9 5v1H3zM5 10v8M10 10v8M14 10v8M19 10v8M3 20h18"/>',
+        'market' => '<path d="M4 10v10h16V10M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M10 20v-5h4v5"/>',
+        'companies' => '<path d="M4 21V4h10v17M14 9h6v12M2 21h20"/><path d="M8 8h2M8 12h2M8 16h2M17 13h.01M17 17h.01"/>',
+        // Iconos sueltos para botones, pestañas y títulos de bloque
+        'wallet' => '<path d="M19 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V6"/><path d="M21 12h-4a2 2 0 0 0 0 4h4"/>',
+        'truck' => '<path d="M2 6h11v10H2zM13 9h4l4 4v3h-8z"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+        'trailer' => '<path d="M2 5h17v10H2zM19 15h3M6 5v10M10.5 5v10M15 5v10"/><circle cx="7" cy="18" r="2"/><circle cx="12" cy="18" r="2"/>',
+        'bus' => '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M3 11h18M9 5v6M15 5v6"/><circle cx="7.5" cy="18" r="2"/><circle cx="16.5" cy="18" r="2"/>',
+        'train' => '<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M8 21l2-4M16 21l-2-4M9 7h6"/><circle cx="8.8" cy="14" r=".6"/><circle cx="15.2" cy="14" r=".6"/>',
+        'plane' => '<path d="M21 3c-1-1-2.500-.5-3.500.5L14 7 5 4.500 3.500 6l7 4.500L7 14l-3-.5L2.500 15l4 2.500 2.500 4 1.500-1.500L10 17l3.500-3.500 4.500 7 1.500-1.500L17 10l3.500-3.500C21.500 5.500 22 4 21 3z"/>',
+        'crane' => '<path d="M4 21V6l14-3v3L4 9M18 6v5"/><path d="M18 11a2 2 0 1 1-2 2M2 21h10M8 21v-9H4"/>',
+        'new' => '<path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2zM19 16v5M16.5 18.5h5"/>',
+        'used' => '<path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/>',
+        'tag' => '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="8" cy="8" r="1.5"/>',
+        'user' => '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4.5 4-7 8-7s7.2 2.5 8 7"/>',
+        'users' => '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-4 3.2-6 6.5-6s5.9 2 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.5c2 .8 3.2 2.7 3.5 5.5"/>',
+        'world' => '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3.5 6 3.5 9s-.5 6-3.5 9c-3-3-3.5-6-3.5-9S9 6 12 3z"/>',
+        'pin' => '<path d="M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/>',
+        'compass' => '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+        'transfer' => '<path d="M4 8h15l-4-4M20 16H5l4 4"/>',
+        'deposit' => '<path d="M12 3v11M7.5 9.5L12 14l4.5-4.5M4 16v4h16v-4"/>',
+        'withdraw' => '<path d="M12 14V3M7.5 7.5L12 3l4.5 4.5M4 16v4h16v-4"/>',
+        'card' => '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/>',
+        'coins' => '<ellipse cx="9" cy="6.5" rx="6" ry="3"/><path d="M3 6.5v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/><path d="M9 14.5V17c0 1.7 2.7 3 6 3s6-1.3 6-3v-5c0-1.5-2.5-2.8-6-3"/>',
+        'percent' => '<path d="M19 5L5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>',
+        'trend' => '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
+        'list' => '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+        'document' => '<path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h6M9 17h6"/>',
+        'calculator' => '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>',
+        'download' => '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',
+        'plus' => '<path d="M12 5v14M5 12h14"/>',
+        'check' => '<path d="M4 12.5l5 5L20 6.5"/>',
+        'close' => '<path d="M6 6l12 12M18 6L6 18"/>',
+        'alert' => '<path d="M12 4l9.5 16h-19zM12 10v4M12 17h.01"/>',
+        'lock' => '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+        'unlock' => '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/>',
+        'key' => '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>',
+        'plug' => '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>',
+        'puzzle' => '<path d="M4 8h4a2.5 2.5 0 1 1 5 0h4v4a2.5 2.5 0 1 1 0 5v4H4z"/>',
+        'search' => '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>',
+        'clock' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+        'star' => '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>',
+        'fuel' => '<path d="M4 21V4h10v17M3 21h12M7 8h4M14 11h2.5a1.5 1.5 0 0 1 1.5 1.5V16a1.5 1.5 0 0 0 3 0V8l-3-3"/>',
+        'handshake' => '<path d="M2 7l4-2 6 2 6-2 4 2v8l-3 1-6 4-7-5-4-1z"/><path d="M12 7l-3 4c1.5 1.5 3 1 4-.5l5 5"/>',
         'panel.settings' => '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
         'guide' => '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3M8 7h8M8 11h6"/>',
         'logout' => '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H3"/>',
     ];
+
+    /** Nombre de una entrada de Routes::PANEL_MENU. */
+    public function menuLabel(string $route): string
+    {
+        return $this->te(match (true) {
+            $route === 'panel' => 'panel.home',
+            str_starts_with($route, 'panel.') => $route,
+            default => 'nav.' . $route,
+        });
+    }
 
     public function icon(string $name): string
     {
@@ -112,6 +165,17 @@ final class View
             return '<span class="vphoto vphoto--none">' . $this->icon('panel.fleet') . '<span class="small">' . $this->te('catalog.photo_soon') . '</span></span>';
         }
         return '<span class="vphoto"><img src="' . $this->asset($file) . '" alt="' . $this->e($name) . '"' . ($lazy ? ' loading="lazy"' : '') . ' width="960" height="540"></span>';
+    }
+
+    /** «Scania Valencia» o el nombre propio de una tienda de segunda mano. */
+    public function shopName(array $shop): string
+    {
+        return $shop['name'] ?? $this->brand($shop['brand']) . ' ' . $this->name($shop, 'city');
+    }
+
+    public function brand(string $brand): string
+    {
+        return $brand === 'Genérico' ? $this->t('catalog.generic') : $brand;
     }
 
     public function avatar(array $user, string $class = 'avatar'): string
@@ -240,6 +304,7 @@ final class View
             in_array($r['reference_type'], ['fuel', 'toll'], true) => $this->t('ledger.' . $r['reference_type'], ['id' => $r['reference_id'], 'route' => $route]),
             $r['reference_type'] === 'intro_job' => $this->t('ledger.intro_job'),
             $r['reference_type'] === 'fine' => $this->t('ledger.fine'),
+            $r['reference_type'] === 'trip' && $r['trip_mode'] === 'truck' => $this->t('ledger.trip_truck', ['route' => $route]),
             $r['reference_type'] === 'trip' => $this->t('ledger.trip', ['mode' => mb_strtolower($this->t('travel.mode_' . $r['trip_mode'])), 'route' => $route]),
             $r['reference_type'] === 'license' && preg_match('/^Curso (\S+)$/', $r['description'], $m) === 1 => $this->t('ledger.license', ['code' => $m[1]]),
             $r['reference_type'] === 'license_exam' && preg_match('/^Tasa de examen (\S+)$/', $r['description'], $m) === 1 => $this->t('ledger.license_exam', ['code' => $m[1]]),

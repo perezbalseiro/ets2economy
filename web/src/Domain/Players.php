@@ -79,6 +79,8 @@ final class Players
             "SELECT p.*, u.display_name, u.email, u.locale, u.avatar, u.totp_enabled_at, u.email_verified_at,
                     (SELECT COALESCE(SUM(lp.amount_cents), 0) FROM ledger_accounts a JOIN ledger_postings lp ON lp.account_id = a.id
                      WHERE a.owner_type = 'player' AND a.owner_id = p.id AND a.kind = 'cash') AS cash_cents,
+                    (SELECT cc.lat FROM cities cc WHERE cc.code = p.current_city) AS city_lat,
+                    (SELECT cc.lon FROM cities cc WHERE cc.code = p.current_city) AS city_lon,
                     (SELECT j.id FROM jobs j WHERE j.assigned_player_id = p.id AND j.status IN ('assigned','in_progress') LIMIT 1) AS active_job_id
              FROM players p JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND u.deleted_at IS NULL"
         );

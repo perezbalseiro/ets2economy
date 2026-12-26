@@ -38,27 +38,16 @@ $specs = static fn (array $p) => $p['specs'] ? json_decode((string) $p['specs'],
   <?php if ($configs): ?>
   <section class="section">
     <h2 class="section__title"><?= $this->te($model['sold_new'] ? 'catalog.configs_t' : 'catalog.configs_ref_t') ?></h2>
-    <div class="grid grid--3">
-      <?php foreach ($configs as $c): $main = array_filter($c['part_rows'], static fn ($p) => in_array($p['slot'], ['chassis', 'cabin', 'engine', 'transmission', 'body'], true)); ?>
-      <article class="card">
-        <p class="tag"><?= $this->e($this->name($c)) ?><?= $c['dlc'] && $c['dlc'] !== $model['dlc'] ? ' · DLC' : '' ?></p>
-        <ul class="plain small">
-          <?php foreach ($main as $p): ?><li><span class="muted"><?= $this->te('slot.' . $p['slot']) ?>:</span> <?= $this->e($this->name($p)) ?></li><?php endforeach ?>
-        </ul>
-        <p class="price"><?= $this->money($c['price_cents']) ?></p>
-        <?php if ($model['sold_new']): ?><p class="muted"><?= $this->te('rental.or_month', ['rent' => $this->money(\Ets2Economy\Domain\Rentals::vehicleRent((int) $c['price_cents']))]) ?></p><?php endif ?>
-        <?php if ($model['sold_new'] && $this->player): ?>
-        <form method="post"><?= $this->csrf() ?><input type="hidden" name="config" value="<?= (int) $c['id'] ?>">
-          <button class="btn btn--small" type="submit" name="action" value="buy_new"<?= $cash < (int) $c['price_cents'] ? ' disabled' : '' ?>><?= $this->te('catalog.buy_new') ?></button>
-          <a class="btn btn--small btn--ghost" href="<?= $this->url('panel.bank') ?>?config=<?= (int) $c['id'] ?>"><?= $this->te('bank.finance') ?></a>
-          <button class="btn btn--small btn--ghost" type="submit" name="action" value="rent_new"><?= $this->te('rental.rent') ?></button>
-          <?php if ($cash < (int) $c['price_cents']): ?><span class="muted small"><?= $this->te('err.no_money') ?></span><?php endif ?>
-        </form>
-        <?php endif ?>
-      </article>
-      <?php endforeach ?>
+    <?php if ($dealers): ?>
+    <p class="muted"><?= $this->te($this->player ? 'shop.where_near' : 'shop.where') ?></p>
+    <ul class="chips">
+      <?php foreach ($dealers as $d): ?><li><a class="btn btn--small btn--ghost" href="<?= $this->url('market.dealer', ['slug' => $d['slug']]) ?>?model=<?= $this->e($model['slug']) ?>#models"><?= $this->icon('pin') ?><?= $this->e($this->shopName($d)) ?><?php if (isset($d['km'])): ?> · <?= $d['km'] === 0 ? $this->te('shop.here') : $this->num($d['km']) . ' km' ?><?php endif ?></a></li><?php endforeach ?>
+      <li><a class="btn btn--small btn--ghost" href="<?= $this->url('market.brand', ['slug' => $dealers[0]['brand_slug']]) ?>"><?= $this->te('shop.all_dealers') ?></a></li>
+    </ul>
+    <?php endif ?>
+    <div class="grid section">
+      <?php foreach ($configs as $c): ?><?= $this->include('partials/config_card', ['c' => $c, 'model' => $model]) ?><?php endforeach ?>
     </div>
-    <?php if ($model['sold_new'] && $this->player): ?><p class="muted small"><?= $this->te('catalog.buy_where') ?></p><?php endif ?>
   </section>
   <?php endif ?>
 

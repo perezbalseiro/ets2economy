@@ -19,6 +19,7 @@ use Ets2Economy\Domain\LiveMap;
 use Ets2Economy\Domain\Loans;
 use Ets2Economy\Domain\Players;
 use Ets2Economy\Domain\Rentals;
+use Ets2Economy\Domain\Travel;
 use Ets2Economy\Domain\Trips;
 use Ets2Economy\Domain\VehicleState;
 use Ets2Economy\Game\JobOffers;
@@ -213,7 +214,8 @@ final class Api
     {
         $vehicles = new GameVehicle($this->db);
         return substr(hash('sha256', (string) json_encode([$player['career'], $state, $job['id'] ?? null, $this->introPending((int) $player['id']),
-            $vehicles->fingerprint((int) $player['id'], 'truck'), $vehicles->fingerprint((int) $player['id'], 'trailer'), $this->garages()->forGame((int) $player['id'])])), 0, 16);
+            $vehicles->fingerprint((int) $player['id'], 'truck'), $vehicles->fingerprint((int) $player['id'], 'trailer'), $this->garages()->forGame((int) $player['id']),
+            ...(($player['empty_trip_to'] ?? null) === null ? [] : [$player['empty_trip_to']])])), 0, 16);
     }
 
     /** ¿Le falta la entrega con la que ETS2 obliga a empezar? Es un trabajo de introducción: no viene de la bolsa. */
@@ -248,11 +250,24 @@ final class Api
                 // Los del juego: el programa cierra ETS2 si se conduce con otro trabajo
                 'cargo_id' => $job['cargo'], 'from_id' => $job['from_game'], 'to_id' => $job['to_game']],
             'intro' => !$this->delivered($id),
+            // Viaje en vacío: el programa deja conducir sin trabajo hasta esa ciudad
+            'empty_trip' => $this->emptyTrip($player),
             // Con camión propio el trabajo se coge en «Mercado de transportes»: «Trabajo rápido» siempre presta uno
             'own_truck' => (new GameVehicle($this->db))->forGame($id, 'truck') !== null,
             'sync' => $this->syncKey($player, $job, $state), 'display_name' => $user['display_name'], 'current_city' => $player['current_city'],
             'residence_name' => $user['residence'] ?? false,
             'state' => $state];
+    }
+
+    /** @return array{to:string, to_en:string}|null ciudad a la que va con su camión, sin carga */
+    private function emptyTrip(array $player): ?array
+    {
+        if ($player['empty_trip_to'] === null) {
+            return null;
+        }
+        $q = $this->db->prepare('SELECT name AS `to`, name_en AS to_en FROM cities WHERE code = ?');
+        $q->execute([$player['empty_trip_to']]);
+        return $q->fetch() ?: null;
     }
 
     /** Ficheros dlc_*.scs de la instalación del jugador: deciden sus zonas, vehículos y piezas. */
@@ -400,6 +415,7 @@ final class Api
                 'UPDATE players p JOIN cities c ON c.game_code = ? AND c.has_garage = 1
                  SET p.current_city = IF(p.current_city = p.residence_city, c.code, p.current_city), p.residence_city = c.code WHERE p.id = ?'
             )->execute([$hq, $player['id']]);
+            (new VehicleState($this->db))->follow((int) $player['id']);
             return;
         }
         if ($doc->byId('garage.' . $home['game_code']) !== null) {
@@ -484,6 +500,7 @@ final class Api
                         // Fuera de la bolsa también se llega al destino. Si la web no conoce la ciudad, se queda donde estaba
                         $this->db->prepare('UPDATE players p JOIN cities c ON c.game_code = ? SET p.current_city = c.code WHERE p.id = ?')
                             ->execute([is_string($data['destination.city.id'] ?? null) ? $data['destination.city.id'] : '', $player['id']]);
+                        (new VehicleState($this->db))->follow((int) $player['id']);
                     }
                 }
             }
@@ -506,6 +523,9 @@ final class Api
                 $this->db->rollBack();
                 throw $x;
             }
+        }
+        if ($sample !== null && (new Travel($this->db, $this->ledger))->reach($player, (array) ($sample['data'] ?? []))) {
+            $player = (new Players($this->db))->byUser((int) $player['user_id']); // el viaje en vacío ha terminado
         }
         (new Rentals($this->db, $this->ledger))->settle((int) $player['id']);
         $job = $this->activeJob($player);

@@ -6,9 +6,7 @@ $this->meta = ['title' => $loan['vehicle_name'] . ' · ' . $this->t('panel.bank'
 $cash = (int) $this->player['cash_cents'];
 ?>
 <div class="wrap panel">
-  <?= $this->include('partials/panel_nav') ?>
   <div class="panel__main">
-    <?= $this->include('partials/player_bar') ?>
     <header class="row-head">
       <p class="muted small"><a href="<?= $this->url('panel.bank') ?>">← <?= $this->te('panel.bank') ?></a></p>
       <h1><?= $this->e($loan['vehicle_name']) ?></h1>

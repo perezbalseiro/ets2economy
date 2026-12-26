@@ -28,7 +28,16 @@ final class Routes
         'companies'     => ['es' => 'empresas',         'en' => 'companies',         'sitemap' => true, 'cat' => 'economy'],
         'company'       => ['es' => 'empresas/{slug}',  'en' => 'companies/{slug}', 'cat' => 'economy'],
         'market'        => ['es' => 'mercado',          'en' => 'market',            'sitemap' => true, 'cat' => 'economy'],
+        // Antes que 'listing', que también casa con mercado/algo
+        'market.brand'  => ['es' => 'mercado/marcas/{slug}', 'en' => 'market/brands/{slug}', 'cat' => 'economy'],
+        'market.dealer' => ['es' => 'mercado/concesionarios/{slug}', 'en' => 'market/dealers/{slug}', 'cat' => 'economy'],
+        'market.used'   => ['es' => 'mercado/segunda-mano', 'en' => 'market/second-hand', 'sitemap' => true, 'cat' => 'economy'],
+        'market.shop'   => ['es' => 'mercado/segunda-mano/{slug}', 'en' => 'market/second-hand/{slug}', 'cat' => 'economy'],
+        'market.players' => ['es' => 'mercado/jugadores', 'en' => 'market/players', 'sitemap' => true, 'cat' => 'economy'],
+        'market.garages' => ['es' => 'mercado/garajes', 'en' => 'market/garages', 'sitemap' => true, 'cat' => 'economy'],
         'listing'       => ['es' => 'mercado/{slug}',   'en' => 'market/{slug}', 'cat' => 'economy'],
+        'lenders'       => ['es' => 'financieras',      'en' => 'leasing-companies', 'sitemap' => true, 'cat' => 'economy'],
+        'lender'        => ['es' => 'financieras/{slug}', 'en' => 'leasing-companies/{slug}', 'cat' => 'economy'],
         'vehicles'      => ['es' => 'vehiculos',        'en' => 'vehicles',          'sitemap' => true, 'cat' => 'vehicles'],
         'vehicle'       => ['es' => 'vehiculos/{slug}', 'en' => 'vehicles/{slug}', 'cat' => 'vehicles'],
         'register'      => ['es' => 'registro',         'en' => 'sign-up', 'cat' => 'account'],
@@ -44,6 +53,7 @@ final class Routes
         'panel.loan'    => ['es' => 'panel/banco/{slug}', 'en' => 'dashboard/bank/{slug}', 'cat' => 'panel'],
         'panel.fleet'   => ['es' => 'panel/flota',      'en' => 'dashboard/fleet', 'cat' => 'panel'],
         'panel.vehicle' => ['es' => 'panel/flota/{slug}', 'en' => 'dashboard/fleet/{slug}', 'cat' => 'panel'],
+        'panel.leasing' => ['es' => 'panel/alquilar',   'en' => 'dashboard/rent', 'cat' => 'panel'],
         'panel.store'   => ['es' => 'panel/tienda',     'en' => 'dashboard/store', 'cat' => 'panel'],
         'panel.store.vehicle' => ['es' => 'panel/tienda/{slug}', 'en' => 'dashboard/store/{slug}', 'cat' => 'panel'],
         'panel.garages' => ['es' => 'panel/garajes',    'en' => 'dashboard/garages', 'cat' => 'panel'],
@@ -75,7 +85,8 @@ final class Routes
         'panel'          => ['panel'],
         'panel.ledger'   => ['panel.ledger'],
         'panel.bank'     => ['panel.bank', 'panel.loan'],
-        'panel.fleet'    => ['panel.fleet', 'panel.vehicle'],
+        'panel.fleet'    => ['panel.fleet', 'panel.vehicle', 'panel.leasing'],
+        'market'         => ['market', 'market.brand', 'market.dealer', 'market.used', 'market.shop', 'market.players', 'market.garages', 'listing', 'vehicles', 'vehicle', 'lenders', 'lender'],
         'panel.store'    => ['panel.store', 'panel.store.vehicle'],
         'panel.garages'  => ['panel.garages'],
         'panel.workshop' => ['panel.workshop'],
@@ -84,8 +95,17 @@ final class Routes
         'panel.jobs'     => ['panel.jobs'],
         'panel.trips'    => ['panel.trips', 'panel.trip'],
         'panel.travel'   => ['panel.travel'],
+        'companies'      => ['companies', 'company'],
         'panel.settings' => self::SETTINGS_TABS,
     ];
+
+    /** Secciones del mapa web cuyas páginas llevan el menú lateral si el jugador ha entrado. Lo pone layout.php, no cada página. */
+    public const WITH_SIDE_MENU = ['world', 'economy', 'vehicles', 'panel'];
+
+    public static function hasSideMenu(string $route): bool
+    {
+        return in_array(self::ALL[$route]['cat'] ?? null, self::WITH_SIDE_MENU, true);
+    }
 
     /** @return array{0:string, 1:array<string,string>}|null [nombre, parámetros] */
     public static function match(string $lang, string $path): ?array

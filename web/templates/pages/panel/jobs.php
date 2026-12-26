@@ -5,9 +5,8 @@ use Ets2Economy\Game\Freight;
 /** @var \Ets2Economy\Web\View $this */
 $this->meta = ['title' => $this->t('panel.jobs') . ' · ETS2 Economy'];
 ?>
-<div class="wrap panel panel--full">
+<div class="wrap panel">
   <div class="panel__main">
-    <?= $this->include('partials/player_bar') ?>
     <?php if ($job): ?>
     <section class="card card--accent">
       <h2><?= $this->te('panel.current_job') ?></h2>

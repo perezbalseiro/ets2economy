@@ -45,7 +45,7 @@ final class Loans
     public const RATES = [80 => 550, 65 => 695, 50 => 850, 35 => 995];
 
     /** Movimientos que no son gastos corrientes: inversiones, financiación y ajustes. */
-    private const NOT_RUNNING = "'^(vehicle_(new|used|private|buyback|part)|garage_(buy|private|upgrade|buyback)|loan_|license|grant|restart)'";
+    private const NOT_RUNNING = "'^(vehicle_(new|used|private|buyback|part|deposit)|garage_(buy|private|upgrade|buyback)|loan_|license|grant|restart)'";
 
     public function __construct(private readonly \PDO $db, private readonly Ledger $ledger)
     {
@@ -247,9 +247,9 @@ final class Loans
     }
 
     /** Firma el préstamo y compra el vehículo con él, todo o nada. Devuelve el id del préstamo. */
-    public function buy(array $player, string $type, int $id, int $down, int $months): int
+    public function buy(array $player, string $type, int $id, int $down, int $months, string $delivery = 'pickup'): int
     {
-        return $this->tx(function () use ($player, $type, $id, $down, $months) {
+        return $this->tx(function () use ($player, $type, $id, $down, $months, $delivery) {
             $pid = (int) $player['id'];
             $cash = $this->ledger->account('player', $pid, 'cash');
             $this->ledger->balanceForUpdate($cash);
@@ -268,7 +268,7 @@ final class Loans
             $this->ledger->post($asset['name'], [$cash => -$s['fee'], $this->bankAccount() => $s['fee']], 'loan_fee', $loan, $now);
 
             $market = new VehicleMarket($this->db, $this->ledger);
-            $vehicle = $type === 'config' ? $market->buyNew($player, $id) : $market->buyListing($player, $id);
+            $vehicle = $type === 'config' ? $market->buyNew($player, $id, $delivery) : $market->buyListing($player, $id, $delivery);
             $v = $market->vehicle($vehicle);
             if ((int) $v['purchase_price_cents'] !== $asset['price']) {
                 throw new GameError('err.loan_price'); // el vendedor lo cambió mientras se firmaba

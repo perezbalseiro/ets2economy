@@ -8,9 +8,7 @@ $me = (int) $this->player['id'];
 $atHome = in_array($home['code'], array_column($garages, 'city_code'), true);
 ?>
 <div class="wrap panel">
-  <?= $this->include('partials/panel_nav') ?>
   <div class="panel__main">
-    <?= $this->include('partials/player_bar') ?>
     <header class="row-head">
       <h1><?= $this->te('panel.garages') ?></h1>
       <p class="muted"><?= $this->te('garage.lead') ?></p>

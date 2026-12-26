@@ -5,6 +5,7 @@ namespace Ets2Economy\Web;
 
 use Ets2Economy\Domain\Accounts;
 use Ets2Economy\Domain\Activity;
+use Ets2Economy\Domain\Dealerships;
 use Ets2Economy\Domain\Dlcs;
 use Ets2Economy\Domain\GameError;
 use Ets2Economy\Domain\GameLink;
@@ -15,6 +16,7 @@ use Ets2Economy\Domain\JobBoard;
 use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Licenses;
 use Ets2Economy\Domain\LiveMap;
+use Ets2Economy\Domain\Lenders;
 use Ets2Economy\Domain\Loans;
 use Ets2Economy\Domain\MapProjection;
 use Ets2Economy\Domain\Players;
@@ -122,8 +124,14 @@ final class App
                 if (!$this->player) {
                     Session::logout();
                 } else {
-                    if ($this->rentals()->settle((int) $this->player['id'])) {
+                    $rentals = $this->rentals();
+                    if ($rentals->settle((int) $this->player['id'])) {
                         $this->player = (new Players($this->db()))->byUser($uid); // ha cambiado su dinero
+                        if ($rentals->events['withdrawn']) {
+                            Session::flash('error', 'flash.lease_withdrawn');
+                        } elseif ($rentals->events['missed']) {
+                            Session::flash('error', 'flash.lease_missed');
+                        }
                     }
                     $this->collectLoans();
                 }
@@ -301,6 +309,7 @@ final class App
             'companies' => $companies->fetchAll(),
             'residents' => (int) $residents->fetchColumn(),
             'listings' => $this->listings($city['code']),
+            'shops' => $this->shops()->inCity($city['code']),
             'garageListings' => $this->garages()->listings($city['code']),
         ]);
     }
@@ -330,19 +339,110 @@ final class App
         return $v->render('company', ['company' => $company, 'garages' => $g->fetchAll()]);
     }
 
+    private function shops(): Dealerships
+    {
+        return new Dealerships($this->db());
+    }
+
+    /** Tiendas de la más cercana al jugador a la más lejana, con 'km'; sin entrar, tal cual. */
+    private function byDistance(array $shops): array
+    {
+        return $this->player ? Dealerships::sorted($shops, Dealerships::where($this->player)) : $shops;
+    }
+
+    /** 'truck', 'trailer' o null (todo), según ?kind= */
+    private static function kind(): ?string
+    {
+        return in_array($_GET['kind'] ?? '', ['truck', 'trailer'], true) ? $_GET['kind'] : null;
+    }
+
+    private function cash(): ?int
+    {
+        return $this->player ? (int) $this->player['cash_cents'] : null;
+    }
+
+    /** Mercado: marcas con concesionario oficial. */
     private function pageMarket(View $v): string
     {
-        $market = $this->market();
-        $market->restockDealer();
-        $kind = in_array($_GET['kind'] ?? '', ['truck', 'trailer'], true) ? $_GET['kind'] : null;
-        return $v->render('market', [
-            'kind' => $kind,
-            'dealer' => $market->listings('system', $kind),
-            'private' => $market->listings('private', $kind),
-            'garages' => $kind ? [] : $this->garages()->listings(),
-            'models' => array_filter((new VehicleCatalog($this->db()))->models($kind), static fn ($m) => $m['sold_new'] && $m['kind'] !== 'bus'),
-            'cash' => $this->player ? $this->ledger()->balance($this->ledger()->account('player', (int) $this->player['id'], 'cash')) : null,
+        $kind = self::kind() ?? 'truck';
+        $dealers = [];
+        foreach ($this->byDistance($this->shops()->official()) as $d) {
+            $dealers[$d['brand']][] = $d;
+        }
+        $brands = [];
+        foreach ((new VehicleCatalog($this->db()))->models($kind) as $m) {
+            if ($m['sold_new'] && isset($dealers[$m['brand']])) {
+                $brands[$m['brand']][] = $m;
+            }
+        }
+        return $v->render('market', ['kind' => $kind, 'brands' => $brands, 'dealers' => $dealers]);
+    }
+
+    private function pageMarketBrand(View $v): string
+    {
+        $dealers = $this->shops()->ofBrand($this->params['slug']) ?: throw new NotFound();
+        return $v->render('market_brand', [
+            'brand' => $dealers[0]['brand'],
+            'dealers' => $this->byDistance($dealers),
+            'models' => $this->modelsOf($dealers[0]['brand']),
         ]);
+    }
+
+    /** Un concesionario: los modelos de su marca y, del elegido con ?model=, las configuraciones con sus precios. */
+    private function pageMarketDealer(View $v): string
+    {
+        $shop = $this->shops()->find($this->params['slug']);
+        if (!$shop || $shop['kind'] !== 'official') {
+            throw new NotFound();
+        }
+        $models = array_column($this->modelsOf($shop['brand']), null, 'slug');
+        $slug = is_string($_GET['model'] ?? null) && isset($models[$_GET['model']]) ? $_GET['model'] : array_key_first($models);
+        return $v->render('market_dealer', [
+            'shop' => $shop, 'models' => $models, 'model' => $models[$slug],
+            'configs' => (new VehicleCatalog($this->db()))->configs($models[$slug]['code']),
+            // La grúa trae los nuevos desde el concesionario de la marca que esté más cerca, sea este u otro
+            'nearest' => $this->player ? $this->shops()->nearestOfficial($shop['brand'], $this->player['current_city']) : null,
+            'cash' => $this->cash(),
+        ]);
+    }
+
+    /** @return list<array> modelos que una marca vende nuevos */
+    private function modelsOf(string $brand): array
+    {
+        return array_values(array_filter((new VehicleCatalog($this->db()))->models(),
+            static fn (array $m): bool => $m['brand'] === $brand && $m['sold_new'] && $m['kind'] !== 'bus'));
+    }
+
+    private function pageMarketUsed(View $v): string
+    {
+        return $v->render('market_used', ['shops' => $this->byDistance($this->shops()->used())]);
+    }
+
+    private function pageMarketShop(View $v): string
+    {
+        $shop = $this->shops()->find($this->params['slug']);
+        if (!$shop || $shop['kind'] !== 'used') {
+            throw new NotFound();
+        }
+        $market = $this->market();
+        $market->restock($shop['city_code']);
+        $all = $market->listings('system', null, $shop['city_code']);
+        $kind = self::kind();
+        return $v->render('market_shop', [
+            'shop' => $shop, 'kind' => $kind, 'count' => array_count_values(array_column($all, 'kind')),
+            'listings' => array_filter($all, static fn (array $l): bool => $kind === null || $l['kind'] === $kind),
+            'cash' => $this->cash(),
+        ]);
+    }
+
+    private function pageMarketPlayers(View $v): string
+    {
+        return $v->render('market_players', ['kind' => self::kind(), 'listings' => $this->market()->listings('private', self::kind()), 'cash' => $this->cash()]);
+    }
+
+    private function pageMarketGarages(View $v): string
+    {
+        return $v->render('market_garages', ['listings' => $this->garages()->listings(), 'cash' => $this->cash()]);
     }
 
     /** Un anuncio con todo lo que se sabe del vehículo: lo acompaña aunque cambie de dueño. */
@@ -353,9 +453,32 @@ final class App
         $l = (ctype_digit($slug) && strlen($slug) < 19 ? $market->listings(id: (int) $slug)[0] ?? null : null) ?? throw new NotFound();
         $id = (int) $l['vehicle_id'];
         return $v->render('listing', [
+            'cash' => $this->cash(),
             'l' => $l, 'veh' => $market->vehicle($id), 'installed' => $market->installed($id),
             'history' => $market->transfers($id), 'log' => (new VehicleState($this->db()))->history($id),
         ]);
+    }
+
+    private function pageLenders(View $v): string
+    {
+        return $v->render('lenders', ['cities' => $this->lenderCities()]);
+    }
+
+    private function pageLender(View $v): string
+    {
+        if (!isset(Lenders::ALL[$this->params['slug']])) {
+            throw new NotFound();
+        }
+        return $v->render('lender', ['code' => $this->params['slug'], 'cities' => $this->lenderCities()]);
+    }
+
+    /** @return array<string, array> sedes de las financieras, por código de ciudad */
+    private function lenderCities(): array
+    {
+        $codes = array_column(Lenders::ALL, 'city');
+        $q = $this->db()->prepare('SELECT code, slug, name, name_en FROM cities WHERE code IN (' . implode(', ', array_fill(0, count($codes), '?')) . ')');
+        $q->execute($codes);
+        return array_column($q->fetchAll(), null, 'code');
     }
 
     private function pageVehicles(View $v): string
@@ -375,6 +498,8 @@ final class App
         return $v->render('vehicle', [
             'model' => $model,
             'configs' => $cat->configs($model['code']),
+            'dealers' => $model['sold_new'] ? array_slice($this->byDistance(array_filter($this->shops()->official(),
+                static fn (array $d): bool => $d['brand'] === $model['brand'])), 0, 3) : [],
             'parts' => $cat->partsBySlot($model['code']),
             'used' => array_values(array_filter($this->market()->listings(null, $model['kind']), static fn ($l) => $l['model_code'] === $model['code'])),
             'cash' => $this->player ? $this->ledger()->balance($this->ledger()->account('player', (int) $this->player['id'], 'cash')) : null,
@@ -557,6 +682,8 @@ final class App
             'trips' => $trips->fetchAll(),
             'cash' => $this->ledger()->balance($this->ledger()->account('player', (int) $p['id'], 'cash')),
             'selected' => (string) ($_GET['to'] ?? ''),
+            'truck' => (new VehicleState($this->db()))->active((int) $p['id'], 'truck'),
+            'emptyTo' => $p['empty_trip_to'] !== null ? $this->city($p['empty_trip_to']) : null,
         ]);
     }
 
@@ -585,7 +712,7 @@ final class App
             $term = (int) $get('term');
             $offer = ['asset' => $asset, 'studies' => $studies, 'study' => $studies[$term] ?? $studies[$approved[0] ?? array_key_last($studies)]];
         }
-        return $v->render('panel/bank', ['loans' => $loans->all($id), 'history' => $history, 'offer' => $offer]);
+        return $v->render('panel/bank', ['tow' => ($_GET['delivery'] ?? '') === 'tow', 'loans' => $loans->all($id), 'history' => $history, 'offer' => $offer]);
     }
 
     private function pagePanelLoan(View $v): string
@@ -607,6 +734,29 @@ final class App
             'driving' => array_column(array_filter((new VehicleState($this->db()))->forGame((int) $this->player['id'])), 'id'),
             'cash' => $this->ledger()->balance($this->ledger()->account('player', (int) $this->player['id'], 'cash')),
         ]);
+    }
+
+    /** Contratos con financieras y, con ?config= o ?listing=, lo que ofrece cada una por ese vehículo. */
+    private function pagePanelLeasing(View $v): string
+    {
+        $lenders = new Lenders($this->db(), $this->ledger());
+        $type = isset($_GET['config']) ? 'config' : (isset($_GET['listing']) ? 'listing' : null);
+        $asset = $facts = null;
+        $offers = [];
+        if ($type !== null) {
+            try {
+                $asset = $lenders->asset($type, is_string($_GET[$type]) ? (int) $_GET[$type] : 0);
+            } catch (GameError) {
+                throw new NotFound();
+            }
+            $facts = $lenders->facts($this->player);
+            foreach (array_keys(Lenders::ALL) as $code) {
+                $offers[$code] = Lenders::offer($code, $asset['price']) + ['reasons' => Lenders::reasons($code, $asset, $facts)];
+            }
+            // Primero las que lo aceptan, de la más barata a la más cara
+            uasort($offers, static fn ($a, $b) => [$a['reasons'] !== [], $a['rent']] <=> [$b['reasons'] !== [], $b['rent']]);
+        }
+        return $v->render('panel/leasing', ['tow' => ($_GET['delivery'] ?? '') === 'tow', 'asset' => $asset, 'facts' => $facts, 'offers' => $offers, 'leases' => $this->rentals()->leases((int) $this->player['id'])]);
     }
 
     private function pagePanelGarages(View $v): string
@@ -874,23 +1024,36 @@ final class App
                     if (($in['action'] ?? '') === 'home') {
                         $to = $p['residence_city'];
                     }
+                    // Desde la página de una tienda se vuelve a ella
+                    if (preg_match('#^/(es|en)/[a-z0-9/-]*$#', (string) ($in['back'] ?? ''))) {
+                        $back = $in['back'];
+                    }
+                    if (($in['action'] ?? '') === 'cancel') {
+                        (new Travel($this->db(), $this->ledger()))->cancel((int) $p['id']);
+                        Session::flash('info', 'flash.empty_trip_cancelled');
+                        break;
+                    }
                     $r = (new Travel($this->db(), $this->ledger()))->go($p, $to, (string) ($in['mode'] ?? ''));
-                    Session::flash('ok', 'flash.travelled', [
+                    Session::flash('ok', $r['mode'] === 'truck' ? 'flash.empty_trip' : 'flash.travelled', [
                         'city' => $this->i18n->lang === 'en' ? $r['to']['name_en'] : $r['to']['name'],
                         'cost' => $this->i18n->money($r['cost_cents']), 'time' => $this->i18n->duration($r['duration_min']),
                     ]);
                     break;
                 case 'market':
-                case 'vehicle':
+                case 'market.dealer':
+                case 'market.shop':
+                case 'market.players':
+                case 'listing':
                     $market = $this->market();
+                    $delivery = ($in['delivery'] ?? '') === 'tow' ? 'tow' : 'pickup';
                     if (($in['action'] ?? '') === 'buy_new') {
-                        $id = $market->buyNew($p, (int) ($in['config'] ?? 0));
+                        $id = $market->buyNew($p, (int) ($in['config'] ?? 0), $delivery);
                         Session::flash('ok', 'flash.vehicle_bought');
-                    } elseif (in_array($in['action'] ?? '', ['rent_new', 'rent_listing'], true)) {
-                        $id = $in['action'] === 'rent_new' ? $market->rentNew($p, (int) ($in['config'] ?? 0)) : $market->rentListing($p, (int) ($in['listing'] ?? 0));
+                    } elseif (($in['action'] ?? '') === 'rent_listing') {
+                        $id = $market->rentListing($p, (int) ($in['listing'] ?? 0), null, $delivery);
                         Session::flash('ok', 'flash.vehicle_rented');
                     } else {
-                        $id = $market->buyListing($p, (int) ($in['listing'] ?? 0));
+                        $id = $market->buyListing($p, (int) ($in['listing'] ?? 0), $delivery);
                         Session::flash('ok', 'flash.vehicle_bought_used');
                     }
                     $back = $this->url('panel.vehicle', ['slug' => $id]);
@@ -918,6 +1081,9 @@ final class App
                             $market->withdraw($p, (int) ($in['listing'] ?? 0));
                             Session::flash('ok', 'flash.vehicle_withdrawn');
                             break;
+                        case 'tow':
+                            Session::flash('ok', 'flash.vehicle_towed', ['amount' => $this->i18n->money($market->tow($p, $vid))]);
+                            break;
                         case 'drive':
                             (new VehicleState($this->db()))->drive((int) $p['id'], $vid);
                             Session::flash('ok', 'flash.vehicle_drive');
@@ -930,11 +1096,23 @@ final class App
                             throw new NotFound();
                     }
                     break;
+                case 'panel.leasing':
+                    $type = isset($in['config']) ? 'config' : 'listing';
+                    $asset = (int) ($in[$type] ?? 0);
+                    $lender = is_string($in['lender'] ?? null) ? $in['lender'] : '';
+                    $delivery = ($in['delivery'] ?? '') === 'tow' ? 'tow' : 'pickup';
+                    $back .= '?' . $type . '=' . $asset . ($delivery === 'tow' ? '&delivery=tow' : '');
+                    $id = $type === 'config' ? $this->market()->rentNew($p, $asset, $lender, $delivery) : $this->market()->rentListing($p, $asset, $lender, $delivery);
+                    Session::flash('ok', 'flash.lease_signed', ['name' => Lenders::ALL[$lender]['name'] ?? '']);
+                    $back = $this->url('panel.fleet');
+                    break;
                 case 'panel.bank':
                     $type = isset($in['config']) ? 'config' : 'listing';
                     $asset = (int) ($in[$type] ?? 0);
-                    $back .= '?' . http_build_query([$type => $asset, 'down' => (string) ($in['down'] ?? ''), 'term' => (int) ($in['term'] ?? 0)]);
-                    $loan = $this->loans()->buy($p, $type, $asset, self::cents((string) ($in['down'] ?? '')), (int) ($in['term'] ?? 0));
+                    $back .= '?' . http_build_query([$type => $asset, 'down' => (string) ($in['down'] ?? ''), 'term' => (int) ($in['term'] ?? 0)]
+                        + (($in['delivery'] ?? '') === 'tow' ? ['delivery' => 'tow'] : []));
+                    $loan = $this->loans()->buy($p, $type, $asset, self::cents((string) ($in['down'] ?? '')), (int) ($in['term'] ?? 0),
+                        ($in['delivery'] ?? '') === 'tow' ? 'tow' : 'pickup');
                     Session::flash('ok', 'flash.loan_signed');
                     $back = $this->url('panel.loan', ['slug' => $loan]);
                     break;
@@ -1340,8 +1518,14 @@ final class App
             'city' => $db->query('SELECT c.slug, c.name, c.name_en, co.name AS `group`, co.name_en AS group_en
                                   FROM cities c JOIN countries co ON co.code = c.country_code ORDER BY c.slug')->fetchAll(),
             'company' => $db->query("SELECT slug, name, name AS name_en, '' AS `group`, '' AS group_en FROM companies ORDER BY name")->fetchAll(),
+            'lender' => array_map(static fn ($code, $l) => ['slug' => $code, 'name' => $l['name'], 'name_en' => $l['name'], 'group' => '', 'group_en' => ''],
+                array_keys(Lenders::ALL), Lenders::ALL),
             'vehicle' => $db->query("SELECT slug, CONCAT(brand, ' ', name) AS name, CONCAT(brand, ' ', name_en) AS name_en,
                                      kind AS `group`, kind AS group_en FROM vehicle_models ORDER BY kind = 'bus', kind, brand, sort")->fetchAll(),
+            // Los concesionarios uno a uno (casi mil) no van: se llega a ellos desde su marca o su ciudad
+            'market.brand' => $db->query("SELECT DISTINCT brand_slug AS slug, brand AS name, brand AS name_en, '' AS `group`, '' AS group_en
+                                          FROM dealerships WHERE kind = 'official' ORDER BY brand")->fetchAll(),
+            'market.shop' => $db->query("SELECT d.slug, d.name, d.name AS name_en, '' AS `group`, '' AS group_en FROM dealerships d WHERE d.kind = 'used' ORDER BY d.city_code")->fetchAll(),
         ];
     }
 

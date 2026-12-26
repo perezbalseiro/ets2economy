@@ -22,7 +22,7 @@ $this->meta = [
   <g data-live-trucks></g>
 </svg>
 <div class="hero wrap">
-  <p class="hero__brand" aria-hidden="true"><img src="/assets/icon.svg" alt="" width="72" height="72"><span>ETS2<b>Economy</b></span></p>
+  <p class="hero__brand" aria-hidden="true"><img src="<?= $this->asset('icon.svg') ?>" alt="" width="72" height="72"><span>ETS2 Economy</span><span class="alpha-tag">Alpha</span></p>
   <p class="eyebrow"><?= $this->te('home.eyebrow') ?></p>
   <h1><?= $this->te('home.h1') ?></h1>
   <p class="lead"><?= $this->te('home.lead') ?></p>
@@ -56,9 +56,9 @@ $this->meta = [
   <p class="eyebrow"><?= $this->te('home.features_eyebrow') ?></p>
   <h2 class="section__title"><?= $this->te('home.features') ?></h2>
   <div class="grid">
-    <?php foreach (['start', 'licenses', 'economy', 'garages', 'alliances', 'market'] as $f): ?>
+    <?php foreach (['start' => null, 'licenses' => null, 'economy' => null, 'garages' => 'cities', 'alliances' => 'companies', 'market' => 'market'] as $f => $link): ?>
     <article class="card">
-      <h3><?= $this->te("feat.{$f}_t") ?></h3>
+      <h3><?php if ($link): ?><a href="<?= $this->url($link) ?>"><?= $this->te("feat.{$f}_t") ?></a><?php else: ?><?= $this->te("feat.{$f}_t") ?><?php endif ?></h3>
       <p><?= $this->te("feat.{$f}") ?></p>
     </article>
     <?php endforeach ?>
