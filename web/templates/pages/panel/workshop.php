@@ -13,9 +13,7 @@ $button = function (array $v, string $action, string $label, string $part = '', 
 };
 ?>
 <div class="wrap panel">
-  <?= $this->include('partials/panel_nav') ?>
   <div class="panel__main">
-    <?= $this->include('partials/player_bar') ?>
     <header class="row-head">
       <h1><?= $this->te('panel.workshop') ?></h1>
       <p class="muted"><?= $this->te('workshop.lead') ?></p>
