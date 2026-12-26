@@ -86,7 +86,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]
     runs-on: windows-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -97,32 +97,11 @@ jobs:
         env:
           ETS2E_TEST_RENDER: ${{ runner.temp }}\capturas
         run: |
-          $k = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\Test.exe'
-          New-Item $k -Force | Out-Null
-          New-ItemProperty $k DumpFolder -Value 'D:\volcados' -PropertyType ExpandString | Out-Null
-          New-ItemProperty $k DumpType -Value 1 -PropertyType DWord | Out-Null
-          $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
-          "cdb: $(Test-Path $cdb)"
-          $env:_NO_DEBUG_HEAP = '1'
-          Set-Content D:\orden.txt @'
-          .sympath srv*D:\simbolos*https://msdl.microsoft.com/download/symbols
-          sxi e0434352
-          sxe -c "" c0020001
-          sxe -c "" c000041d
-          g
-          .echo === PARADA
-          .lastevent
-          kv 60
-          .loadby sos clr
-          !clrstack -a
-          .echo === HILOS
-          ~*k 40
-          .echo === FIN
-          g
-          q
-          '@
-          & $cdb -G -cf D:\orden.txt .\Test.exe
+          .\Test.exe
           "vuelta 0: código $LASTEXITCODE"
+          $env:ANTES = '1'
+          .\Test.exe
+          "como antes: código $LASTEXITCODE"
           exit 0
       - uses: actions/upload-artifact@v4
         if: always()
