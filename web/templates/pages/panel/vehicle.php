@@ -11,8 +11,10 @@ $this->meta = ['title' => $title . ' · ' . $this->t('panel.fleet') . ' · ETS2 
     <?= $this->include('partials/player_bar') ?>
     <header class="row-head">
       <p class="muted small"><a href="<?= $this->url('panel.fleet') ?>">← <?= $this->te('panel.fleet') ?></a></p>
+      <div class="vhead"><div>
       <h1><?= $this->e($title) ?> <span class="muted small"><?= $this->e($veh['plate']) ?></span></h1>
       <p class="muted"><?= $this->te('market.cash', ['cash' => $this->money($cash)]) ?></p>
+      </div><?= $this->vehiclePhoto($veh['model_slug'], $title, false) ?></div>
     </header>
 
     <div class="grid grid--3">

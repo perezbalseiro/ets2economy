@@ -32,6 +32,7 @@ $q = static fn (?string $k) => $k ? '?kind=' . $k : '';
     <div class="grid grid--3">
       <?php foreach ($models as $m): ?>
       <a class="card tile" href="<?= $this->url('vehicle', ['slug' => $m['slug']]) ?>">
+        <?= $this->vehiclePhoto($m['slug'], $this->name($m)) ?>
         <p class="tag"><?= $this->te('vehicle.' . $m['kind']) ?><?= $m['dlc_name'] ? ' · DLC ' . $this->e($m['dlc_name']) : '' ?></p>
         <h3><?= $this->e($this->name($m)) ?></h3>
         <p class="muted small"><?= $this->te('catalog.configs_n', ['n' => (int) $m['configs']]) ?></p>

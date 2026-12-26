@@ -7,6 +7,7 @@
     $wear = \Ets2Economy\Domain\VehicleMarket::wear($l);
     $mine = $this->player && $l['seller_type'] === 'player' && (int) $l['seller_id'] === (int) $this->player['id']; ?>
   <article class="card listing">
+    <a href="<?= $this->url('listing', ['slug' => $l['id']]) ?>" tabindex="-1" aria-hidden="true"><?= $this->vehiclePhoto($l['model_slug'], $l['model']) ?></a>
     <p class="tag"><?= $this->te('vehicle.' . $l['kind']) ?> · <?= $this->te($l['seller_type'] === 'system' ? 'market.used_dealer' : 'market.used_private') ?></p>
     <h3><?php if ($l['model_slug']): ?><a href="<?= $this->url('vehicle', ['slug' => $l['model_slug']]) ?>"><?= $this->e($this->name($l, 'model_name')) ?></a><?php else: ?><?= $this->e($l['model']) ?><?php endif ?></h3>
     <dl class="kv">

@@ -104,6 +104,16 @@ final class View
         return '<svg class="icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' . $paths . '</svg>';
     }
 
+    /** Foto de un modelo del catálogo (public/assets/vehicles/<slug>.webp) o, si aún no la hay, su hueco. */
+    public function vehiclePhoto(?string $slug, string $name, bool $lazy = true): string
+    {
+        $file = $slug !== null && preg_match('/^[a-z0-9-]+$/', $slug) ? "vehicles/{$slug}.webp" : null;
+        if ($file === null || !is_file(dirname(__DIR__, 2) . "/public/assets/{$file}")) {
+            return '<span class="vphoto vphoto--none">' . $this->icon('panel.fleet') . '<span class="small">' . $this->te('catalog.photo_soon') . '</span></span>';
+        }
+        return '<span class="vphoto"><img src="' . $this->asset($file) . '" alt="' . $this->e($name) . '"' . ($lazy ? ' loading="lazy"' : '') . ' width="960" height="540"></span>';
+    }
+
     public function avatar(array $user, string $class = 'avatar'): string
     {
         if (!empty($user['avatar']) && preg_match('/^[a-f0-9]{24}\.png$/', $user['avatar'])) {
