@@ -4,7 +4,7 @@
 
 | Qué | Cómo |
 | --- | --- |
-| Menús sin banco, concesionarios, inmobiliaria, agencia de empleo, conductores, garajes, correo, viaje rápido, registro de la trayectoria, catálogo ni mercados de cargas | `def/ui_*` |
+| Menús sin banco, concesionarios, inmobiliaria, agencia de empleo, conductores, garajes, correo, viaje rápido, registro de la trayectoria, catálogo, mercado de cargas ni mercados externos | `def/ui_*` |
 | Los trabajos del juego dan 0 v€ y 0 de experiencia. Cancelar o dañar la carga no resta | `def/economy_data.sii` |
 | Las cámaras de fuera de la cabina (exterior, aérea, techo, parachoques, rueda y televisión) quedan con un campo de visión de 1 grado, así que no sirven aunque se les vuelva a asignar una tecla. Siguen la interior y la de asomarse por la ventanilla | `def/camera/units/*` |
 | Menú sin modo foto, que permite ver el camión desde fuera | `def/ui_index_full_config.sui` |
@@ -12,7 +12,7 @@
 | Euro mostrado como `v€` | `def/economy_data.sii` |
 | Textos que remiten a la web y explican las pausas de 15, 30 y 45 minutos | `locale/*/local.override.sii` |
 
-«Trabajo rápido» se queda: por ahí se coge el trabajo aceptado en la web y la primera entrega que exige ETS2.
+«Trabajo rápido» y «Mercado de fletes» se quedan. Por el primero se coge el trabajo aceptado en la web con un camión de la empresa, y la primera entrega que exige ETS2; por el segundo, el trabajo de la web con el camión propio.
 
 ## Lo que un mod no puede cambiar
 
