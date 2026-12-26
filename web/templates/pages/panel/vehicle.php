@@ -1,14 +1,9 @@
 <?php
 /** @var \Ets2Economy\Web\View $this */
-use Ets2Economy\Domain\VehicleCatalog;
 use Ets2Economy\Domain\VehicleMarket;
 
 $title = $veh['model_name'] ? $this->name($veh, 'model_name') : $veh['model'];
 $this->meta = ['title' => $title . ' · ' . $this->t('panel.fleet') . ' · ETS2 Economy'];
-$groups = ['main' => [], 'accessory' => [], 'paint' => [], 'wheel' => []];
-foreach ($options as $slot => $list) {
-    $groups[VehicleCatalog::slotGroup($slot)][$slot] = $list;
-}
 ?>
 <div class="wrap panel">
   <?= $this->include('partials/panel_nav') ?>
@@ -44,35 +39,13 @@ foreach ($options as $slot => $list) {
 
     <section class="card">
       <h2><?= $this->te('fleet.installed') ?></h2>
+      <?php if ($veh['model_code']): ?><p><a href="<?= $this->url('panel.store.vehicle', ['slug' => $veh['id']]) ?>"><?= $this->te('fleet.upgrades') ?> →</a></p><?php endif ?>
       <div class="table-wrap"><table>
         <tbody><?php foreach ($installed as $slot => $p): ?>
           <tr><td class="muted small"><?= $this->e($this->slotName($slot)) ?></td><td><?= $this->e($this->name($p)) ?></td><td class="num"><?= $this->money($p['price_cents']) ?></td></tr>
         <?php endforeach ?></tbody>
       </table></div>
     </section>
-
-    <?php if (!$listed): ?>
-    <section class="section">
-      <h2 class="section__title"><?= $this->te('fleet.upgrades') ?></h2>
-      <p class="muted"><?= $this->te('fleet.upgrades_lead') ?></p>
-      <?php foreach ($groups as $group => $slots): if (!$slots) continue; ?>
-      <h3><?= $this->te('catalog.group_' . $group) ?></h3>
-      <?php foreach ($slots as $slot => $list): $cur = $installed[$slot]['id'] ?? null; ?>
-      <form class="card row-card" method="post"><?= $this->csrf() ?>
-        <input type="hidden" name="action" value="install"><input type="hidden" name="vehicle" value="<?= (int) $veh['id'] ?>">
-        <label class="small"><strong><?= $this->e($this->slotName($slot)) ?></strong>
-          <select name="part">
-            <?php foreach ($list as $p): $ok = $p['fits'] && $p['dlc_ok']; ?>
-            <option value="<?= (int) $p['id'] ?>"<?= (int) $p['id'] === (int) $cur ? ' selected' : '' ?><?= $ok ? '' : ' disabled' ?>><?= $this->e($this->name($p)) ?> · <?= $this->money($p['price_cents']) ?><?= (int) $p['id'] === (int) $cur ? ' · ' . $this->te('fleet.current') : '' ?><?= !$p['fits'] ? ' · ' . $this->te('fleet.unfit') : (!$p['dlc_ok'] ? ' · ' . $this->te('fleet.no_dlc') : '') ?></option>
-            <?php endforeach ?>
-          </select>
-        </label>
-        <button class="btn btn--small" type="submit"><?= $this->te('fleet.install') ?></button>
-      </form>
-      <?php endforeach ?>
-      <?php endforeach ?>
-    </section>
-    <?php endif ?>
 
     <?php if ($history): ?>
     <section class="card">
