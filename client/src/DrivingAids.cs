@@ -87,9 +87,9 @@ namespace Ets2Economy
             {
                 text = Regex.Replace(text, "(\"mix " + name + " `)([^`\\r\\n]*)(`\")", m =>
                 {
-                    // Así deja el juego una función sin tecla: solo con el dispositivo del SDK
-                    string expression = m.Groups[2].Value.Trim(), none = "semantical." + name + "?0";
-                    if (expression == "" || expression == none) return m.Value;
+                    // Así deja el juego una función sin tecla: solo con el dispositivo del SDK, o vacía si no la admite (camdbg)
+                    string expression = m.Groups[2].Value.Trim(), sdk = "semantical." + name + "?0", none = expression.Contains(sdk) ? sdk : "";
+                    if (expression == none) return m.Value;
                     found?.Add(aid);
                     return m.Groups[1].Value + none + m.Groups[3].Value;
                 });

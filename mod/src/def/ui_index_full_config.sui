@@ -2,6 +2,8 @@ ui_desktop_menu_bar_category : .jobs {
 	icon: job_market
 	name: "@@desktop_menu_category_jobs@@"
 	column_count: 2
+	screen_links[]: "jobs.company"
+	screen_link_actions[]: "cancel_job"
 	screen_links[]: "jobs.quick"
 	screen_link_actions[]: "cancel_job"
 }

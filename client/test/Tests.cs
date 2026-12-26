@@ -136,7 +136,7 @@ public static class Tests
         Check(DrivingAids.Active(home, profile).Count == 3, "ayudas: las reconoce");
         DrivingAids.Remove(home, profile);
         Check(File.ReadAllText(cfg) == Rest + "uset g_mirrors \"0\"\nuset g_adviser_keep_hidden \"1\"\nuset g_adviser_widget_minimap \"0\"\n", "ayudas: apagadas en la configuración sin tocar lo demás");
-        Check(File.ReadAllText(keys) == Keep + " config_lines[3]: \"mix cam2 `semantical.cam2?0`\"\r\n config_lines[4]: \"mix showhud `semantical.showhud?0`\"\r\n config_lines[5]: \"mix advpagep `semantical.advpagep?0`\"\r\n", "ayudas: sin tecla, y la carga rápida sigue");
+        Check(File.ReadAllText(keys) == Keep + " config_lines[3]: \"mix cam2 `semantical.cam2?0`\"\r\n config_lines[4]: \"mix showhud ``\"\r\n config_lines[5]: \"mix advpagep `semantical.advpagep?0`\"\r\n", "ayudas: sin tecla, y la carga rápida sigue");
         Check(DrivingAids.Active(home, profile).Count == 0, "ayudas: no queda ninguna");
         File.WriteAllText(cfg, File.ReadAllText(cfg).Replace("g_mirrors \"0\"", "g_mirrors \"1\""));
         Check(DrivingAids.Active(home, profile).Count == 1, "ayudas: ve la que se reactiva jugando");
