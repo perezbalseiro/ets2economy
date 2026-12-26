@@ -267,7 +267,7 @@ namespace Ets2Economy
             if (_tracker.Frame != null && !_tracker.OtherProfile && _tracker.Frame.Ended > 0) _first = false;
             _step = _profile == null ? null : _guide.Now(_tracker.Frame, _tracker.OtherProfile, _tracker.Finished, _tracker.Cancelled, _tracker.Status, _settings.TachoAuto,
                 new GuideInfo { Profile = _profile.Name, Job = _job, OwnTruck = _ownTruck, First = _first, Launching = _opening, Sync = _sync?.State ?? SyncState.Done });
-            _guideForm.Tell(_settings.ShowGuide ? _step : null, _gameScreen, DateTime.UtcNow);
+            _guideForm.Tell(_settings.ShowGuide ? _step : null, _gameScreen, _tracker.Frame == null || _tracker.Frame.Paused || _tracker.Frame.GameTime == 0, DateTime.UtcNow);
             _tachoIcon.On = _tracker.OverlayVisible;
             Notices();
         }

@@ -45,7 +45,7 @@ return [
     'manual.tracker2_t' => 'Tacógrafo sobre el juego.',
     'manual.tracker2' => 'Sale solo al empezar cada trabajo y se cierra cuando lo terminas y sales al menú; las horas siguen contando. El botón «TACÓGRAFO» o Ctrl+F9 lo ponen y lo quitan cuando quieras. Para jugar sin él, desmarca Configuración › Jugar con tacógrafo. Arrástralo adonde no moleste. Las flechas pasan de pantalla, OK vuelve a la principal y la tecla de volver abre el tracker. Con el botón derecho cambias el tamaño, la opacidad, el color de la pantalla y el aviso sonoro. Se ve si ETS2 está en pantalla completa sin bordes o en ventana, y el programa ya prepara así el perfil de la web.',
     'manual.tracker3_t' => 'Instrucciones sobre el juego.',
-    'manual.tracker3' => 'En el centro de la pantalla sale unos segundos qué hacer al abrir ETS2, al empezar un trabajo, al llegar, al terminar y cuando toca parar a descansar. Dejan pasar los clics y no paran el juego. Se quitan en Configuración › Instrucciones sobre el juego.',
+    'manual.tracker3' => 'Unos segundos sobre el juego (en el centro al conducir y arriba en los menús) se ve qué hacer al abrir ETS2, al empezar un trabajo, al llegar, al terminar y cuando toca parar a descansar. Dejan pasar los clics y no paran el juego. Se quitan en Configuración › Instrucciones sobre el juego.',
     'manual.tacho_t' => 'Cómo cuenta el tacógrafo',
     'manual.tacho' => 'Aplica el Reglamento (CE) 561/2006 y la Directiva 2002/15/CE con el reloj del juego, que corre a la escala del mapa: 45 minutos de pausa son unos 2 minutos reales en carretera y unos 15 en ciudad.',
     'manual.tacho1_t' => 'Conducción.',

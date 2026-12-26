@@ -525,17 +525,24 @@ public static class Tests
         Shot(dir, "overlay-ayudas", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, true, f, t.Status(), true, false, null, true));
         Shot(dir, "overlay-ayudas-2", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, false, f, t.Status(), true, false, null, true));
         Shot(dir, "overlay-sin-juego", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, true, null, new Tachograph().Status(), true, false));
-        void Step(string name, System.Drawing.Color back, GuideStep? step)
+        void Step(string name, System.Drawing.Color back, GuideStep? step, bool menu = false)
         {
-            using var image = GuideForm.Render(step!, 1.5f);
-            Check(image.GetPixel(0, 0).A == 0 && image.GetPixel(image.Width / 2, 8).A is > 100 and < 200, "la instrucción es translúcida");
+            using var image = GuideForm.Render(step!, 1.5f, menu);
+            Check(image.GetPixel(0, 0).A == 0 && image.GetPixel(image.Width / 2, 8).A is > 200 and < 255, "la instrucción se lee sobre cualquier fondo");
             using var on = new System.Drawing.Bitmap(image.Width + 60, image.Height + 60);
             using (var g = System.Drawing.Graphics.FromImage(on)) { g.Clear(back); g.DrawImage(image, 30, 30, image.Width, image.Height); }
             on.Save(Path.Combine(dir, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
         }
         var guide = new Guide();
         var info = new GuideInfo { Profile = "ETS2 Economy", Launching = true };
-        Step("instruccion-abrir", System.Drawing.Color.SteelBlue, guide.Now(null, false, null, false, t.Status(), true, info));
+        foreach (var size in new[] { new System.Drawing.Size(1920, 1080), new System.Drawing.Size(2560, 1440), new System.Drawing.Size(3840, 2160) })
+        {
+            // El aviso del SDK ocupa el centro: algo más de un tercio de la altura
+            using var open = GuideForm.Render(guide.Now(null, false, null, false, t.Status(), true, info)!, size.Height / 1080f, true);
+            var place = GuideForm.Place(new System.Drawing.Rectangle(System.Drawing.Point.Empty, size), open.Size, true);
+            Check(place.Y > 0 && place.Y + open.Height < size.Height * 0.32, "en los menús no tapa la ventana del centro: " + (place.Y + open.Height) + " de " + size.Height);
+        }
+        Step("instruccion-abrir", System.Drawing.Color.SteelBlue, guide.Now(null, false, null, false, t.Status(), true, info), true);
         Step("instruccion-trabajo", System.Drawing.Color.WhiteSmoke, guide.Now(f, false, null, false, new Tachograph().Status(), true, info));
         Step("instruccion-terminado", System.Drawing.Color.DarkOliveGreen, guide.Now(f, false, new LiveDelivery(), false, t.Status(), true, info));
         Step("instruccion-pausa", System.Drawing.Color.Gray, guide.Now(f, false, null, false, over, true, info));
@@ -584,15 +591,15 @@ public static class Tests
             var step = new Guide().Now(tracker.Frame, false, null, false, new Tachograph().Status(), true, new GuideInfo())!;
             var screen = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
             var now = DateTime.UtcNow;
-            guide.Tell(step, null, now);
+            guide.Tell(step, null, false, now);
             Check(!guide.Visible, "con el juego tapado no sale");
-            guide.Tell(step, screen, now);
+            guide.Tell(step, screen, false, now);
             Wait(300);
             Check(guide.Visible && GetForegroundWindow() == front && (GetWindowLong(guide.Handle, -20) & 0x20) != 0, "la instrucción sale sin quitar el foco y deja pasar los clics");
             Capture(shots, "win-instruccion");
-            guide.Tell(step, screen, now.AddSeconds(step.Seconds + 1));
+            guide.Tell(step, screen, false, now.AddSeconds(step.Seconds + 1));
             Check(!guide.Visible, "y se quita sola");
-            guide.Tell(step, screen, now.AddSeconds(step.Seconds + 2));
+            guide.Tell(step, screen, false, now.AddSeconds(step.Seconds + 2));
             Check(!guide.Visible, "sin repetirse");
         }
 
