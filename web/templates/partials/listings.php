@@ -1,7 +1,6 @@
 <?php
 /** @var \Ets2Economy\Web\View $this */
-// $listings: anuncios de VehicleMarket::listings(). $buy: mostrar el botón de compra (por defecto, si hay sesión).
-$buy ??= $this->player !== null;
+// $listings: anuncios de VehicleMarket::listings()
 ?>
 <div class="grid">
 <?php foreach ($listings as $l):
@@ -18,13 +17,8 @@ $buy ??= $this->player !== null;
       <?php if ((int) $l['new_value_cents'] > 0): ?><div><dt><?= $this->te('vehicle.new_value') ?></dt><dd><?= $this->money($l['new_value_cents']) ?></dd></div><?php endif ?>
     </dl>
     <?php if (!empty($l['description'])): ?><p class="muted small"><?= $this->e($l['description']) ?></p><?php endif ?>
-    <p class="price"><?= $this->money($l['price_cents']) ?></p>
-    <?php if ($buy && !$mine): ?>
-    <form method="post" action="<?= $this->url('market') ?>"><?= $this->csrf() ?>
-      <input type="hidden" name="action" value="buy_listing"><input type="hidden" name="listing" value="<?= (int) $l['id'] ?>">
-      <button class="btn btn--small" type="submit"><?= $this->te('market.buy') ?></button>
-    </form>
-    <?php elseif ($mine): ?><p class="muted small"><?= $this->te('market.your_listing') ?></p><?php endif ?>
+    <?= $this->include('partials/asking', ['sale' => $l['price_cents'], 'rent' => $l['rent_cents'], 'id' => (int) $l['id'], 'to' => $this->url('market'), 'own' => $mine]) ?>
+    <p class="small"><a href="<?= $this->url('listing', ['slug' => $l['id']]) ?>"><?= $this->te('listing.see') ?> →</a></p>
   </article>
 <?php endforeach ?>
 </div>

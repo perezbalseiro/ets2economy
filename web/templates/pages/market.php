@@ -22,6 +22,7 @@ $q = static fn (?string $k) => $k ? '?kind=' . $k : '';
       <li><a class="chip" href="#new"><?= $this->te('market.new_t') ?></a></li>
       <li><a class="chip" href="#dealer"><?= $this->te('market.dealer_t') ?> · <?= count($dealer) ?></a></li>
       <li><a class="chip" href="#players"><?= $this->te('market.private_t') ?> · <?= count($private) ?></a></li>
+      <?php if ($garages): ?><li><a class="chip" href="#garages"><?= $this->te('garage.market_t') ?> · <?= count($garages) ?></a></li><?php endif ?>
     </ul>
   </header>
 
@@ -53,5 +54,12 @@ $q = static fn (?string $k) => $k ? '?kind=' . $k : '';
     <?php if ($private): ?><?= $this->include('partials/listings', ['listings' => $private]) ?>
     <?php else: ?><p class="empty"><?= $this->te('market.private_empty') ?></p><?php endif ?>
   </section>
-  <p class="muted small section"><?= $this->te('market.note') ?></p>
+  <?php if ($garages): ?>
+  <section class="section" id="garages">
+    <h2 class="section__title"><?= $this->te('garage.market_t') ?></h2>
+    <?= $this->include('partials/garage_listings', ['listings' => $garages]) ?>
+  </section>
+  <?php endif ?>
+  <p class="muted small section"><?= $this->te('rental.rules') ?></p>
+  <p class="muted small"><?= $this->te('market.note') ?></p>
 </div>

@@ -60,7 +60,7 @@ return [
     'market.private_lead' => 'Cada jugador pone el precio que quiere. El dinero va directo al vendedor.',
     'market.private_empty' => 'Ningún jugador vende nada ahora mismo. Publica tu vehículo desde tu flota.',
 
-    'fleet.lead' => 'Tus vehículos. El concesionario oficial te los recompra al momento, siempre por menos de su valor a nuevo y menos cuantos más kilómetros tengan; o puedes anunciarlos a otros jugadores al precio que quieras.',
+    'fleet.lead' => 'Tus vehículos. El concesionario oficial te los recompra al momento, siempre por menos de su valor a nuevo y menos cuantos más kilómetros tengan; o puedes venderlos o alquilarlos a otros jugadores al precio que quieras.',
     'fleet.empty' => 'Aún no tienes vehículos. Mira el mercado.',
     'fleet.go_market' => 'Ir al mercado',
     'fleet.dealer_offer' => 'Te paga el concesionario',
@@ -69,7 +69,6 @@ return [
     'fleet.list' => 'Anunciar a jugadores',
     'fleet.price' => 'Precio (v€)',
     'fleet.description' => 'Descripción (opcional)',
-    'fleet.listed' => 'Anunciado por {price}',
     'fleet.withdraw' => 'Retirar anuncio',
     'fleet.details' => 'Ficha completa',
     'fleet.paid' => 'Pagaste',
