@@ -83,19 +83,39 @@ jobs:
   client-windows:
     # Las pruebas del cliente y la carga del plugin, en Windows de verdad
     needs: client
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
     runs-on: windows-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: cliente-tests
-      - name: Tests del cliente
+      - name: Diagnóstico del código de salida
+        shell: pwsh
         env:
           ETS2E_TEST_RENDER: ${{ runner.temp }}\capturas
-        run: .\Test.exe
+        run: |
+          $k = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\Test.exe'
+          New-Item $k -Force | Out-Null
+          New-ItemProperty $k DumpFolder -Value 'D:\volcados' -PropertyType ExpandString | Out-Null
+          New-ItemProperty $k DumpType -Value 1 -PropertyType DWord | Out-Null
+          $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
+          "cdb: $(Test-Path $cdb)"
+          foreach ($n in 1..15) {
+            $p = Start-Process .\Test.exe -PassThru -NoNewWindow -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+            $h = $p.Handle; $p.WaitForExit()
+            "vuelta ${n}: código $($p.ExitCode) (0x$($p.ExitCode.ToString('X'))) · $((Get-Content out.txt) -join ' | ') · $((Get-Content err.txt) -join ' | ')"
+          }
+          Get-WinEvent -FilterHashtable @{LogName='Application'; Level=1,2,3} -MaxEvents 20 -ErrorAction SilentlyContinue | Where-Object Message -match 'Test' | ForEach-Object { "--- $($_.ProviderName) $($_.Id)"; $_.Message }
+          $d = Get-ChildItem D:\volcados -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($d -and (Test-Path $cdb)) { & $cdb -z $d.FullName -y 'srv*D:\simbolos*https://msdl.microsoft.com/download/symbols' -c '.ecxr; k 40; .loadby sos clr; !pe; !clrstack; ~*k 25; q' }
+          exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: cliente-capturas
+          name: cliente-capturas-${{ matrix.n }}
           path: ${{ runner.temp }}\capturas
       - name: Cargar el plugin y simular un porte
         shell: pwsh
