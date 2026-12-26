@@ -270,8 +270,6 @@ return [
     'panel.ledger' => 'Economía',
     'panel.client' => 'API - Tracker',
     'panel.settings' => 'Configuración',
-    'panel.driver' => 'Conductor',
-    'panel.stage' => 'Etapa',
     'panel.clock' => 'Reloj de juego',
     'panel.reputation' => 'Reputación',
     'panel.cash' => 'Dinero',

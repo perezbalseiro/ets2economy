@@ -79,6 +79,7 @@ final class Routes
         'panel.ledger'   => ['panel.ledger'],
         'panel.bank'     => ['panel.bank', 'panel.loan'],
         'panel.fleet'    => ['panel.fleet', 'panel.vehicle', 'panel.leasing'],
+        'market'         => ['market', 'listing', 'vehicles', 'vehicle', 'lenders', 'lender'],
         'panel.store'    => ['panel.store', 'panel.store.vehicle'],
         'panel.garages'  => ['panel.garages'],
         'panel.workshop' => ['panel.workshop'],
@@ -87,8 +88,17 @@ final class Routes
         'panel.jobs'     => ['panel.jobs'],
         'panel.trips'    => ['panel.trips', 'panel.trip'],
         'panel.travel'   => ['panel.travel'],
+        'companies'      => ['companies', 'company'],
         'panel.settings' => self::SETTINGS_TABS,
     ];
+
+    /** Secciones del mapa web cuyas páginas llevan el menú lateral si el jugador ha entrado. Lo pone layout.php, no cada página. */
+    public const WITH_SIDE_MENU = ['world', 'economy', 'vehicles', 'panel'];
+
+    public static function hasSideMenu(string $route): bool
+    {
+        return in_array(self::ALL[$route]['cat'] ?? null, self::WITH_SIDE_MENU, true);
+    }
 
     /** @return array{0:string, 1:array<string,string>}|null [nombre, parámetros] */
     public static function match(string $lang, string $path): ?array

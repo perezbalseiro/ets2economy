@@ -39,18 +39,18 @@ $examples = $l['stock'] === 'new' ? ['truck_new' => 12000000, 'trailer_new' => 4
       <p><a class="btn" href="<?= $this->url('market') ?>"><?= $this->te('lenders.market') ?></a></p>
     </section>
     <section class="card">
-      <h2><?= $this->te('lender.example_t') ?></h2>
+      <h2><?= $this->icon('calculator') ?><?= $this->te('lender.example_t') ?></h2>
       <dl class="kv">
         <?php foreach ($examples as $k => $price): ?><div><dt><?= $this->te('lender.example', ['what' => $this->t('lender.example.' . $k), 'price' => $this->money($price)]) ?></dt><dd><?= $this->te('rental.month', ['rent' => $this->money(Lenders::offer($code, $price)['rent'])]) ?></dd></div><?php endforeach ?>
       </dl>
       <p class="small"><?= $this->te('lenders.month_note') ?></p>
     </section>
     <section class="card">
-      <h2><?= $this->te('lender.terms_t') ?></h2>
+      <h2><?= $this->icon('document') ?><?= $this->te('lender.terms_t') ?></h2>
       <dl class="kv"><?= $this->include('partials/lender_terms', ['l' => $l, 'which' => ['stock', 'price_part', 'rate', 'deposit', 'term', 'exit', 'km', 'late', 'seize', 'max']]) ?></dl>
     </section>
     <section class="card">
-      <h2><?= $this->te('lender.asks_t') ?></h2>
+      <h2><?= $this->icon('check') ?><?= $this->te('lender.asks_t') ?></h2>
       <ul class="ticks"><?php foreach ($needs as $need): ?><li><?= $this->e($need) ?></li><?php endforeach ?></ul>
     </section>
   </div>

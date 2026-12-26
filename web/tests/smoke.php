@@ -7,9 +7,14 @@ declare(strict_types=1);
 require __DIR__ . '/../src/autoload.php';
 
 use Ets2Economy\Db;
+use Ets2Economy\Domain\Economy;
+use Ets2Economy\Domain\GameError;
 use Ets2Economy\Domain\JobBoard;
 use Ets2Economy\Domain\Ledger;
+use Ets2Economy\Domain\Lenders;
 use Ets2Economy\Domain\Players;
+use Ets2Economy\Domain\Rentals;
+use Ets2Economy\Domain\Restart;
 use Ets2Economy\Domain\VehicleMarket;
 use Ets2Economy\Migrator;
 use Ets2Economy\Web\Routes;
@@ -115,7 +120,7 @@ check(http('GET', '/api/v1/me')[0] === 401, 'API: sin token no se entra');
 // ------------------------------------------------------------------ Páginas, como el navegador
 
 $slugs = ['city' => 'madrid', 'vehicle' => $one("SELECT slug FROM vehicle_models WHERE kind = 'truck' ORDER BY sort LIMIT 1"), 'listing' => $one("SELECT id FROM vehicle_listings WHERE status = 'active' LIMIT 1"),
-    'panel.vehicle' => $truck, 'panel.store.vehicle' => $truck, 'panel.trip' => $one('SELECT id FROM trips LIMIT 1')];
+    'panel.vehicle' => $truck, 'panel.store.vehicle' => $truck, 'panel.trip' => $one('SELECT id FROM trips LIMIT 1'), 'lender' => 'pyra'];
 $open = static function (bool $inside) use ($slugs): void {
     foreach (Routes::ALL as $route => $r) {
         // Fuera solo las públicas; las que piden un código o un préstamo que no hay, en ningún caso
@@ -126,6 +131,7 @@ $open = static function (bool $inside) use ($slugs): void {
             $path = Routes::path($route, $lang, ['slug' => $slugs[$route] ?? '']);
             [$status, $body] = http('GET', $path);
             check($status === 200 && str_contains($body, '</html>'), "página {$path}: {$status}");
+            check(!$inside || str_contains($body, 'class="side"'), "página {$path}: lleva el menú lateral");
         }
     }
 };
@@ -134,6 +140,9 @@ check(http('GET', '/es/panel')[0] === 303, 'panel: sin entrar lleva al acceso');
 preg_match('/_csrf" value="(\w+)/', http('GET', '/es/entrar')[1], $m);
 check(http('POST', '/es/entrar', http_build_query(['_csrf' => $m[1] ?? '', 'email' => $email, 'password' => $password]), ['Content-Type: application/x-www-form-urlencoded'])[0] === 303, 'entrar');
 $open(true);
+foreach (['companies', 'market', 'vehicles', 'cities'] as $route) {
+    check(str_contains(http('GET', Routes::path($route, 'es'))[1], 'class="side"'), "página {$route}: con la sesión abierta lleva el menú lateral");
+}
 
 // ------------------------------------------------------------------ Un trabajo de la bolsa: solo se cobra conduciéndolo
 
@@ -149,6 +158,95 @@ check($board->active($new['player_id']) !== null, 'bolsa: no se puede entregar d
 $job = ['cargo.id' => $accepted['cargo'], 'source.city.id' => $accepted['from_game'], 'destination.city.id' => $accepted['to_game']];
 [$status, $body] = $send($event('job_started', 800, $job), $event('job_delivered', 1200, $job + ['distance.km' => (float) $accepted['distance_km'], 'delivery.time' => 400, 'cargo.damage' => 0]));
 check($status === 202 && $board->active($new['player_id']) === null && (int) $one("SELECT paid_cents FROM jobs WHERE id = {$accepted['id']}") > 0, "bolsa: conducido en ETS2, se cobra ({$status} {$body})");
+
+// ------------------------------------------------------------------ Financieras: firmar, pagar, deber, devolver y perder el vehículo
+
+$tenant = $players->register('inquilino@example.com', $password, 'Inquilino', 'valencia', 500_000);
+$renter = static fn (): array => $players->byUser($tenant['user_id']);
+$ledger = new Ledger($db);
+$cash = $ledger->account('player', $tenant['player_id'], 'cash');
+$clock = static fn (int $months) => $db->exec("UPDATE players SET game_time_min = game_time_min + {$months} * " . Economy::MONTH_MIN . " WHERE id = {$tenant['player_id']}");
+$money = static fn (int $cents) => $ledger->post('Prueba', [$cash => $cents, $ledger->account('system', null, 'grants') => -$cents], 'test');
+$lease = static fn (int $vehicle): array => $db->query("SELECT * FROM rentals WHERE asset = 'vehicle' AND asset_id = {$vehicle} ORDER BY id DESC LIMIT 1")->fetch();
+$refused = static function (callable $do): string {
+    try {
+        $do();
+        return '';
+    } catch (GameError $e) {
+        return $e->getMessage();
+    }
+};
+$balanced = static fn (): bool => $one('SELECT COALESCE(SUM(amount_cents), 0) FROM ledger_postings') === '0';
+$config = (int) $one("SELECT c.id FROM vehicle_configs c JOIN vehicle_models m ON m.code = c.model_code WHERE m.kind = 'trailer' AND m.sold_new = 1 AND m.dlc IS NULL AND c.dlc IS NULL ORDER BY c.price_cents LIMIT 1");
+$price = (int) $one("SELECT price_cents FROM vehicle_configs WHERE id = {$config}");
+check($refused(fn () => $market->rentNew($renter(), $config, 'hansekontor')) === 'err.lender_denied', 'financieras: la exigente rechaza a un novato');
+check($refused(fn () => $market->rentNew($renter(), $config, 'ninguna')) === 'err.lender_unknown', 'financieras: hay que elegir una que exista');
+
+// Con fianza y permanencia: paga el mes con kilómetros de más, no puede devolverlo sin dinero y recupera la fianza al cumplir
+$db->exec("UPDATE players SET deliveries = 50, reputation = 50 WHERE id = {$tenant['player_id']}");
+$money(5_000_000);
+$offer = Lenders::offer('navigli', $price);
+$before = $ledger->balance($cash);
+$van = $market->rentNew($renter(), $config, 'navigli');
+check($ledger->balance($cash) === $before - $offer['today'] && (int) $lease($van)['deposit_cents'] === 2 * $offer['rent'], 'financieras: al firmar se cobran el mes y la fianza');
+$rentals = static fn (): Rentals => new Rentals($db, new Ledger($db));
+$db->exec("UPDATE vehicles SET odometer_km = odometer_km + 9000 WHERE id = {$van}");
+$clock(1);
+$before = $ledger->balance($cash);
+$rentals()->settle($tenant['player_id']);
+check($ledger->balance($cash) === $before - $offer['rent'] - 1000 * 8, 'financieras: mes siguiente con 1.000 km de más');
+$rentals()->settle($tenant['player_id']);
+check($ledger->balance($cash) === $before - $offer['rent'] - 1000 * 8, 'financieras: el mes no se cobra dos veces');
+$before = $ledger->balance($cash);
+$rentals()->giveBack($renter(), (int) $lease($van)['id']);
+check($ledger->balance($cash) === $before + 2 * $offer['rent'] - intdiv(4 * $offer['rent'] * 40, 100), 'financieras: devolver antes descuenta la permanencia de la fianza');
+check($one("SELECT renter_player_id IS NULL FROM vehicles WHERE id = {$van}") === '1' && $one("SELECT COUNT(*) FROM vehicle_listings WHERE vehicle_id = {$van} AND status = 'active'") === '1',
+    'financieras: al devolverlo sale a la venta como usado');
+
+// Sin dinero: recargo, pago con retraso, y a los dos meses se lo llevan y queda deuda
+$offer = Lenders::offer('cierzo', $price);
+$van = $market->rentNew($renter(), $config, 'cierzo');
+$money(-$ledger->balance($cash));
+$clock(1);
+$rentals()->settle($tenant['player_id']);
+$owed = (int) round($offer['rent'] * 1.1);
+check((int) $lease($van)['debt_cents'] === $owed && $lease($van)['status'] === 'active', 'financieras: un mes sin pagar deja deuda con recargo');
+$money($owed);
+$rentals()->settle($tenant['player_id']);
+check($ledger->balance($cash) === 0 && (int) $lease($van)['debt_cents'] === 0 && (int) $lease($van)['missed'] === 0, 'financieras: la deuda se cobra al haber dinero');
+$clock(2);
+$events = $rentals();
+$events->settle($tenant['player_id']);
+$end = $lease($van);
+check($events->events === ['missed' => 2, 'withdrawn' => 1] && $end['status'] === 'unpaid' && (int) $end['debt_cents'] === (int) round(($owed + $offer['rent']) * 1.1), 'financieras: a los dos meses se lo llevan');
+$facts = (new Lenders($db, $ledger))->facts($renter());
+check($facts['debt'] > 0 && !$facts['clean'], 'financieras: el impago consta y bloquea otros alquileres');
+$money($facts['debt']);
+$rentals()->settle($tenant['player_id']);
+check($ledger->balance($cash) === 0 && (new Lenders($db, $ledger))->facts($renter())['debt'] === 0, 'financieras: la deuda de un contrato acabado se paga sola');
+check($balanced(), 'financieras: el libro cuadra');
+
+// Reiniciar la cuenta no devuelve fianzas ni arrastra deudas
+$money(5_000_000);
+$db->exec("UPDATE rentals SET ended_game_min = NULL WHERE renter_player_id = {$tenant['player_id']}");
+$market->rentNew($renter(), $config, 'navigli');
+(new Restart($db, new Ledger($db)))->run($tenant['player_id'], 'valencia', 500_000);
+check((new Ledger($db))->balance((new Ledger($db))->account('player', $tenant['player_id'], 'cash')) === 500_000 && (new Ledger($db))->balance($ledger->account('system', null, 'lease_deposits')) === 0,
+    'financieras: al empezar de cero se pierde la fianza');
+check($balanced(), 'financieras: el libro cuadra tras reiniciar');
+
+// Desde la web
+$config = $one("SELECT c.id FROM vehicle_configs c JOIN vehicle_models m ON m.code = c.model_code WHERE m.kind = 'trailer' AND m.sold_new = 1 AND m.dlc IS NULL AND c.dlc IS NULL ORDER BY c.price_cents LIMIT 1");
+$used = $one("SELECT id FROM vehicle_listings WHERE seller_type = 'system' AND status = 'active' LIMIT 1");
+foreach (['/es/panel/alquilar?config=' . $config, '/en/dashboard/rent?listing=' . $used] as $path) {
+    [$status, $body] = http('GET', $path);
+    check($status === 200 && substr_count($body, 'firm__name') >= 5, "financieras: ofertas en {$path} ({$status})");
+}
+check(http('GET', '/es/panel/alquilar?listing=999999')[0] === 404 && http('GET', '/es/financieras/ninguna')[0] === 404, 'financieras: 404 si no existe');
+preg_match('/_csrf" value="(\w+)/', http('GET', '/es/panel/alquilar')[1], $m);
+http('POST', '/es/panel/alquilar', http_build_query(['_csrf' => $m[1] ?? '', 'config' => $config, 'lender' => 'cierzo']), ['Content-Type: application/x-www-form-urlencoded']);
+check($one("SELECT COUNT(*) FROM rentals WHERE renter_player_id = {$new['player_id']} AND lender = 'cierzo' AND status = 'active'") === '1', 'financieras: se firma desde la web');
+check(str_contains(http('GET', '/es/panel/flota')[1], 'Cierzo Renting') && str_contains(http('GET', '/es/panel/alquilar')[1], 'Cierzo Renting'), 'financieras: el contrato sale en la flota');
 
 $errors = trim((string) file_get_contents($log));
 check($errors === '', "avisos y errores de PHP:\n{$errors}");

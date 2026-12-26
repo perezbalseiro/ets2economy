@@ -6,9 +6,7 @@ $title = $veh['model_name'] ? $this->name($veh, 'model_name') : $veh['model'];
 $this->meta = ['title' => $title . ' · ' . $this->t('panel.fleet') . ' · ETS2 Economy'];
 ?>
 <div class="wrap panel">
-  <?= $this->include('partials/panel_nav') ?>
   <div class="panel__main">
-    <?= $this->include('partials/player_bar') ?>
     <header class="row-head">
       <p class="muted small"><a href="<?= $this->url('panel.fleet') ?>">← <?= $this->te('panel.fleet') ?></a></p>
       <h1><?= $this->e($title) ?> <span class="muted small"><?= $this->e($veh['plate']) ?></span></h1>

@@ -5,9 +5,7 @@ use Ets2Economy\Domain\Lenders;
 $this->meta = ['title' => $this->t('leasing.h1') . ' · ETS2 Economy'];
 ?>
 <div class="wrap panel">
-  <?= $this->include('partials/panel_nav') ?>
   <div class="panel__main">
-    <?= $this->include('partials/player_bar') ?>
     <header class="row-head">
       <h1><?= $this->te('leasing.h1') ?></h1>
       <p class="muted"><?= $this->te('leasing.lead') ?> <a href="<?= $this->url('lenders') ?>"><?= $this->te('leasing.know') ?> →</a></p>
@@ -46,7 +44,7 @@ $this->meta = ['title' => $this->t('leasing.h1') . ' · ETS2 Economy'];
         <?php else: ?>
         <form method="post"><?= $this->csrf() ?>
           <input type="hidden" name="<?= $asset['type'] ?>" value="<?= (int) $asset['id'] ?>"><input type="hidden" name="lender" value="<?= $code ?>">
-          <button class="btn btn--small" type="submit"><?= $this->te('leasing.sign', ['name' => $l['name']]) ?></button>
+          <button class="btn btn--small" type="submit"><?= $this->icon('document') ?><?= $this->te('leasing.sign', ['name' => $l['name']]) ?></button>
         </form>
         <?php endif ?>
       </article>
@@ -55,7 +53,7 @@ $this->meta = ['title' => $this->t('leasing.h1') . ' · ETS2 Economy'];
     <?php endif ?>
 
     <section>
-      <h2><?= $this->te('leasing.contracts_t') ?></h2>
+      <h2><?= $this->icon('document') ?><?= $this->te('leasing.contracts_t') ?></h2>
       <?php if ($leases): ?>
       <div class="grid grid--firms"><?php foreach ($leases as $r): ?>
         <article class="card">

@@ -8,7 +8,6 @@ foreach ($syncedAt ? ['map', 'other', 'vehicle'] : ['map', 'other'] as $g) {
 }
 ?>
 <div class="wrap panel">
-  <?= $this->include('partials/panel_nav') ?>
   <div class="panel__main settings">
     <?= $this->include('partials/settings_tabs') ?>
     <p class="muted"><?= $this->te('dlc.lead') ?></p>
