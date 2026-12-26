@@ -8,6 +8,7 @@ use Ets2Economy\Domain\Dlcs;
 use Ets2Economy\Domain\Economy;
 use Ets2Economy\Domain\Fines;
 use Ets2Economy\Domain\GameError;
+use Ets2Economy\Domain\IntroJob;
 use Ets2Economy\Domain\JobBoard;
 use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Licenses;
@@ -209,6 +210,7 @@ final class Api
 
     private function me(array $player): array
     {
+        (new IntroJob($this->db, $this->ledger))->settle((int) $player['id']); // las hechas antes de que se pagara
         $path = $this->db->prepare('SELECT game_profile_path FROM users WHERE id = ?');
         $path->execute([$player['user_id']]);
         $name = $this->db->prepare('SELECT display_name FROM users WHERE id = ?');
@@ -409,6 +411,9 @@ final class Api
                     // La experiencia cuenta conduzca lo que conduzca: también la entrega con la que empieza ETS2
                     $this->db->prepare('UPDATE players SET driven_km = driven_km + ? WHERE id = ?')
                         ->execute([(int) round(max(0, min(20000, (float) ($data['distance.km'] ?? 0)))), $player['id']]);
+                    if ($job === null) {
+                        (new IntroJob($this->db, $this->ledger))->settle((int) $player['id']);
+                    }
                     if ($job === null && $board->active((int) $player['id']) === null) {
                         // Fuera de la bolsa también se llega al destino. Si la web no conoce la ciudad, se queda donde estaba
                         $this->db->prepare('UPDATE players p JOIN cities c ON c.game_code = ? SET p.current_city = c.code WHERE p.id = ?')

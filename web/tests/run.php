@@ -6,6 +6,7 @@ require __DIR__ . '/../src/autoload.php';
 
 use Ets2Economy\Domain\MapProjection;
 use Ets2Economy\Game\SaveState;
+use Ets2Economy\Domain\IntroJob;
 use Ets2Economy\Sii\BsiiDecoder;
 use Ets2Economy\Sii\SiiCrypto;
 use Ets2Economy\Sii\SiiDocument;
@@ -71,6 +72,30 @@ check(str_contains($text, ' city: valencia'), 'token base 38');
 check(str_contains($text, " rates: 2\n rates[0]: 1\n rates[1]: &3dcccccd"), 'array de floats (exacto y hex)');
 check(str_contains($text, 'bank : _nameless.194.b7bc.f0a8 {'), 'id sin nombre con formato del juego');
 check(str_contains($text, ' city: ""'), 'token vacío');
+
+// Valores vacíos, giros y posiciones: con otra escritura ETS2 no abre la partida («Se ha producido un error con la partida guardada»)
+$b = 'BSII' . pack('V', 3) . pack('V', 0) . chr(1) . pack('V', 1) . pack('V', 1) . 'v';
+foreach ([[0x27, 'u32'], [0x2B, 'u16'], [0x29, 's16'], [0x33, 'u64'], [0x2B, 'cero'], [0x18, 'giros'], [0x19, 'norte'], [0x19, 'sur']] as [$t, $n]) {
+    $b .= pack('V', $t) . pack('V', strlen($n)) . $n;
+}
+$place = static fn (int $x, int $z): string => pack('g8', 100.5, 20, 30, ($x + 2048) | (($z + 2048) << 12), 1, 0, 0, 0);
+$b .= pack('V', 0) . pack('V', 1) . chr(0xFF) . pack('P', 1) . pack('V', 0xFFFFFFFF) . pack('v', 0xFFFF) . pack('v', 0x7FFF) . pack('P', -1) . pack('v', 0)
+    . pack('V', 1) . pack('g4', 1, 0, 0, 0) . $place(-10, -3) . $place(2, 5) . pack('V', 0) . chr(0);
+$v = SiiDocument::fromAny($b);
+foreach (['u32', 'u16', 's16', 'u64'] as $k) {
+    check($v->get('_nameless.1', $k) === 'nil', "valor vacío {$k}");
+}
+check($v->get('_nameless.1', 'cero') === '0' && $v->get('_nameless.1', 'giros') === ['(1; 0, 0, 0)'], 'giro con punto y coma');
+$hex = static fn (float $f): string => '&' . bin2hex(strrev(pack('g', $f)));
+check($v->get('_nameless.1', 'norte') === '(' . $hex(100.5 - 5120) . ', 20, -1506) (1; 0, 0, 0)', 'posición al norte del origen: ' . $v->get('_nameless.1', 'norte'));
+check($v->get('_nameless.1', 'sur') === '(' . $hex(100.5 + 1024) . ', 20, 2590) (1; 0, 0, 0)', 'posición al sur del origen');
+check(SiiDocument::parse($v->toText())->toText() === $v->toText(), 'valores vacíos y giros: ida y vuelta');
+$old = SiiDocument::parse("SiiNunit\n{\nv : a {\n t: 4294967295\n urgency: 65535\n m: 65535\n g: 1\n g[0]: (1, &3f000000, 0, 0)\n p: (1, 2, 3)\n q: (1, 2, 3) (1; 0, 0, 0)\n s: \"(1, 2, 3, 4)\"\n}\n}\n");
+check([$old->get('a', 't'), $old->get('a', 'urgency'), $old->get('a', 'm'), $old->get('a', 'g'), $old->get('a', 'p'), $old->get('a', 'q'), $old->get('a', 's')]
+    === ['nil', 'nil', '65535', ['(1; &3f000000, 0, 0)'], '(1, 2, 3)', '(1, 2, 3) (1; 0, 0, 0)', '"(1, 2, 3, 4)"'], 'repara las partidas que preparó la web antes');
+
+// Trabajo de introducción: tarifa de la bolsa con camión de empresa
+check(IntroJob::pay(300, 133, 0.0) === 17955 && IntroJob::pay(20, 133, 0.0) === 5400 && IntroJob::pay(300, 133, 0.1) === 16160 && IntroJob::pay(300, null, 2.0) === 0, 'introducción: pago');
 
 // 3. Documento de texto: ida y vuelta y cifrado + binario
 $fixture = (string) file_get_contents(__DIR__ . '/fixtures/mini_game.sii.txt');
@@ -339,7 +364,7 @@ $game = SiiDocument::parse("SiiNunit\n{\neconomy : e {\n event_queue: q\n game_t
 $offers = new JobOffers($game);
 check($offers->known(), 'ofertas: la partida tiene empresas');
 $offers->clear();
-check($game->get('o1', 'cargo') === 'null' && $game->get('o1', 'expiration_time') === '4294967295' && $game->get('o1', 'fill_ratio') === '1', 'ofertas: vaciadas como las deja el juego');
+check($game->get('o1', 'cargo') === 'null' && $game->get('o1', 'expiration_time') === 'nil' && $game->get('o1', 'fill_ratio') === '1', 'ofertas: vaciadas como las deja el juego');
 $job = ['id' => 5, 'cargo' => 'corks', 'from_city' => 'murcia', 'from_company' => 'no_instalada', 'to_city' => 'lyon', 'to_company' => 'otra', 'distance_km' => 404];
 check($offers->put($job) === ['from' => 'acc', 'to' => 'otra'], 'ofertas: si la empresa no está, usa otra de la ciudad');
 check($game->get('o0', 'cargo') === 'cargo.corks' && $game->get('o0', 'target') === '"otra.lyon"' && $game->get('o0', 'units_count') === (string) Freight::cargo('corks')['units'], 'ofertas: trabajo escrito');

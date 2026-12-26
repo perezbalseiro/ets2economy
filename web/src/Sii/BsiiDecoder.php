@@ -135,16 +135,16 @@ final class BsiiDecoder
             case 0x07: return '(' . implode(', ', array_map([self::class, 'f'], $this->unpackN('g', 2))) . ')';
             case 0x09: return '(' . implode(', ', array_map([self::class, 'f'], $this->unpackN('g', 3))) . ')';
             case 0x11: return '(' . implode(', ', $this->unpackN('l', 3)) . ')';
-            case 0x17: return '(' . implode(', ', array_map([self::class, 'f'], $this->unpackN('g', 4))) . ')';
+            case 0x17: return vsprintf('(%s; %s, %s, %s)', array_map([self::class, 'f'], $this->unpackN('g', 4)));
             case 0x19:
                 return $this->placement();
             case 0x25: return (string) $this->unpack('l', 4);
             case 0x27:
-            case 0x2F: return (string) $this->u32();
-            case 0x29: return (string) $this->unpack('s', 2);
-            case 0x2B: return (string) $this->unpack('v', 2);
+            case 0x2F: return self::orNil($this->u32(), 0xFFFFFFFF);
+            case 0x29: return self::orNil($this->unpack('s', 2), 0x7FFF);
+            case 0x2B: return self::orNil($this->unpack('v', 2), 0xFFFF);
             case 0x31: return (string) $this->unpack('q', 8);
-            case 0x33: return (string) $this->unpack('P', 8);
+            case 0x33: return self::orNil($this->unpack('P', 8), -1); // PHP lo lee con signo
             case 0x35: return $this->u8() ? 'true' : 'false';
             case 0x39:
             case 0x3B:
@@ -155,19 +155,17 @@ final class BsiiDecoder
 
     /**
      * Posición + rotación: "(x, y, z) (w; x, y, z)".
-     * En BSII v2+ el cuarto valor es un uint32 con la parte alta de X y Z (bloques de 512 m).
-     * PENDIENTE DE VERIFICAR en el juego: el desplazamiento de Z se dedujo empíricamente
-     * de un solo guardado. Por eso el cliente pide al juego guardados en texto (g_save_format 2)
-     * y no reescribe guardados binarios convertidos.
+     * En BSII v2+ el cuarto valor es un float con un entero dentro: los bloques de 512 m de X (12 bits bajos) y de Z (los 12
+     * siguientes), los dos sumados a 2048.
      */
     private function placement(): string
     {
         $at = $this->take(32);
         [$x, $y, $z] = array_values(unpack('g3', $this->d, $at));
         if ($this->version >= 2) {
-            $bias = unpack('V', $this->d, $at + 12)[1];
-            $x += (($bias & 0xFFF) - 2048) << 9;
-            $z += (($bias >> 12) & 0xFFF) << 9;
+            $bias = (int) unpack('g', $this->d, $at + 12)[1];
+            $x += (($bias & 0xFFF) - 2048) * 512;
+            $z += ((($bias >> 12) & 0xFFF) - 2048) * 512;
         }
         $q = array_map([self::class, 'f'], array_values(unpack('g4', $this->d, $at + 16)));
         return sprintf('(%s, %s, %s) (%s; %s, %s, %s)', self::f($x), self::f($y), self::f($z), $q[0], $q[1], $q[2], $q[3]);
@@ -216,6 +214,12 @@ final class BsiiDecoder
     private function quote(string $s): string
     {
         return '"' . addcslashes($s, "\"\\") . '"';
+    }
+
+    /** Al valor vacío de cada tipo de entero el juego lo llama nil; escrito como número no carga la partida. */
+    private static function orNil(int $v, int $empty): string
+    {
+        return $v === $empty ? 'nil' : (string) $v;
     }
 
     /** Enteros exactos en decimal; el resto en la notación hexadecimal del juego (&xxxxxxxx), sin pérdida. */

@@ -12,7 +12,7 @@ use Ets2Economy\Sii\SiiDocument;
 final class JobOffers
 {
     /** El juego marca así una oferta vacía. */
-    private const NONE = '4294967295';
+    private const NONE = 'nil';
     /** Minutos de juego que la oferta sigue disponible; se renueva en cada sincronización. */
     private const TTL_MIN = 1440;
     /** Camiones del juego base, de los que presta la empresa en «Trabajo rápido». */
@@ -111,7 +111,7 @@ final class JobOffers
         $times = [];
         foreach ($this->doc->unitsOf('economy_event') as $e) {
             $a = $e['attributes'];
-            $times[$e['id']] = (int) $a['time'];
+            $times[$e['id']] = $a['time'] === self::NONE ? PHP_INT_MAX : (int) $a['time'];
             if ($a['unit_link'] === $company && $a['param'] === '0') {
                 $moved = $e['id'];
             }

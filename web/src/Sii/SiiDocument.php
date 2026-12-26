@@ -53,6 +53,7 @@ final class SiiDocument
                 throw new SiiException("Línea no reconocida en {$current['id']}: {$line}");
             }
             [, $name, $idx, $value] = $m;
+            $value = self::repair($name, $value);
             if ($m[2] !== '' || str_contains($line, '[]')) {
                 // "nombre: N" ya se leyó como escalar; al llegar el primer elemento pasa a array
                 if (!is_array($current['attributes'][$name] ?? null)) {
@@ -65,6 +66,18 @@ final class SiiDocument
             }
         }
         return $doc;
+    }
+
+    /**
+     * Las partidas que la web preparó hasta el 2026-12-26 llevan los valores vacíos como número y los giros con coma, y ETS2 no las
+     * abre. Se corrigen al leerlas para poder seguir con ellas.
+     */
+    private static function repair(string $name, string $value): string
+    {
+        if ($value === '4294967295' || ($value === '65535' && $name === 'urgency') || ($value === '-1' && $name === 'online_job_id')) {
+            return 'nil';
+        }
+        return $value !== '' && $value[0] === '(' ? preg_replace('/^\(([^,;()]+), ([^,;()]+, [^,;()]+, [^,;()]+)\)$/', '($1; $2)', $value) : $value;
     }
 
     /** @param array{class:string, id:string, attributes:array<string, string|list<string>>} $unit */
