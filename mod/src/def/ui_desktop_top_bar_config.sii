@@ -20,7 +20,6 @@ ui_desktop_top_bar_mode : .index {
 
 	sections[]: burger_menu
 	sections[]: home
-	sections[]: company
 	sections[]: country
 	sections[]: bank
 	sections[]: date_time

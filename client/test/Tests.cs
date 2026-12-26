@@ -105,7 +105,6 @@ public static class Tests
         Check(Path.GetFileName(GameProfiles.LatestSave(moved)) == "2" && start.Contains(" hq_city: valencia\n") && start.Contains(" money_account: 4000\n") && start.Contains(" adr: 3\n")
             && start.Contains(" new_game: false\n") && !start.Contains("{hq}") && !System.Text.RegularExpressions.Regex.IsMatch(start, "\\{[a-z_]+\\}"), "partida inicial: ciudad, dinero y carnets de la web");
         Check(GameInstall.LaunchArguments(@"C:\x") == "-applaunch 227300 -nointro -homedir \"C:\\x\"", "juego: argumentos de Steam");
-        Check(GameProfiles.NormalizeRoot(Path.Combine(root, "profiles") + Path.DirectorySeparatorChar) == root, "perfiles: acepta la carpeta profiles");
         Check(GameProfiles.LatestSave(profile) == null, "partida: perfil sin partidas");
 
         // Mod: el juego reescribe profile.sii cifrado; estos dos imitan los suyos, sin el mod y con él
@@ -396,7 +395,16 @@ public static class Tests
         Check(Key(f) == "job", "sin ruta en el GPS no es llegar");
         Check(Key(f, done: new LiveDelivery()) == "done" && Key(f, cancelled: true) == "cancelled" && Key(f, other: true) == "other", "fin del trabajo y otro perfil");
         f.Job = null;
-        Check(Key(f) == "board", "sin trabajo aceptado");
+        Check(Key(f) == "", "sin trabajo aceptado no manda nada hasta saber si sobra");
+        info.EmptyTo = "Zaragoza";
+        Check(Key(f) == "empty", "viaje sin carga");
+        info.EmptyTo = "";
+        foreach (var (rule, key) in new[] { (Rule.Nothing, "nothing"), (Rule.WrongJob, "wrong"), (Rule.TakeJob, "astray"), (Rule.Delivered, "done") })
+        {
+            info.Rule = rule;
+            Check(Key(f) == key, "fuera de la web: " + rule);
+        }
+        info.Rule = Rule.Fine;
         info.First = true;
         Check(Key(f) == "first", "entrega obligatoria de ETS2");
         info.Job = "Manzanas, Valencia - Madrid";
@@ -526,17 +534,24 @@ public static class Tests
         Shot(dir, "overlay-ayudas", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, true, f, t.Status(), true, false, null, true));
         Shot(dir, "overlay-ayudas-2", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, false, f, t.Status(), true, false, null, true));
         Shot(dir, "overlay-sin-juego", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, true, null, new Tachograph().Status(), true, false));
-        void Step(string name, System.Drawing.Color back, GuideStep? step)
+        void Step(string name, System.Drawing.Color back, GuideStep? step, bool menu = false)
         {
-            using var image = GuideForm.Render(step!, 1.5f);
-            Check(image.GetPixel(0, 0).A == 0 && image.GetPixel(image.Width / 2, 8).A is > 100 and < 200, "la instrucción es translúcida");
+            using var image = GuideForm.Render(step!, 1.5f, menu);
+            Check(image.GetPixel(0, 0).A == 0 && image.GetPixel(image.Width / 2, 8).A is > 200 and < 255, "la instrucción se lee sobre cualquier fondo");
             using var on = new System.Drawing.Bitmap(image.Width + 60, image.Height + 60);
             using (var g = System.Drawing.Graphics.FromImage(on)) { g.Clear(back); g.DrawImage(image, 30, 30, image.Width, image.Height); }
             on.Save(Path.Combine(dir, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
         }
         var guide = new Guide();
         var info = new GuideInfo { Profile = "ETS2 Economy", Launching = true };
-        Step("instruccion-abrir", System.Drawing.Color.SteelBlue, guide.Now(null, false, null, false, t.Status(), true, info));
+        foreach (var size in new[] { new System.Drawing.Size(1920, 1080), new System.Drawing.Size(2560, 1440), new System.Drawing.Size(3840, 2160) })
+        {
+            // El aviso del SDK ocupa el centro: algo más de un tercio de la altura
+            using var open = GuideForm.Render(guide.Now(null, false, null, false, t.Status(), true, info)!, size.Height / 1080f, true);
+            var place = GuideForm.Place(new System.Drawing.Rectangle(System.Drawing.Point.Empty, size), open.Size, true);
+            Check(place.Y > 0 && place.Y + open.Height < size.Height * 0.32, "en los menús no tapa la ventana del centro: " + (place.Y + open.Height) + " de " + size.Height);
+        }
+        Step("instruccion-abrir", System.Drawing.Color.SteelBlue, guide.Now(null, false, null, false, t.Status(), true, info), true);
         Step("instruccion-trabajo", System.Drawing.Color.WhiteSmoke, guide.Now(f, false, null, false, new Tachograph().Status(), true, info));
         Step("instruccion-terminado", System.Drawing.Color.DarkOliveGreen, guide.Now(f, false, new LiveDelivery(), false, t.Status(), true, info));
         Step("instruccion-pausa", System.Drawing.Color.Gray, guide.Now(f, false, null, false, over, true, info));
@@ -585,15 +600,15 @@ public static class Tests
             var step = new Guide().Now(tracker.Frame, false, null, false, new Tachograph().Status(), true, new GuideInfo())!;
             var screen = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
             var now = DateTime.UtcNow;
-            guide.Tell(step, null, now);
+            guide.Tell(step, null, false, now);
             Check(!guide.Visible, "con el juego tapado no sale");
-            guide.Tell(step, screen, now);
+            guide.Tell(step, screen, false, now);
             Wait(300);
             Check(guide.Visible && GetForegroundWindow() == front && (GetWindowLong(guide.Handle, -20) & 0x20) != 0, "la instrucción sale sin quitar el foco y deja pasar los clics");
             Capture(shots, "win-instruccion");
-            guide.Tell(step, screen, now.AddSeconds(step.Seconds + 1));
+            guide.Tell(step, screen, false, now.AddSeconds(step.Seconds + 1));
             Check(!guide.Visible, "y se quita sola");
-            guide.Tell(step, screen, now.AddSeconds(step.Seconds + 2));
+            guide.Tell(step, screen, false, now.AddSeconds(step.Seconds + 2));
             Check(!guide.Visible, "sin repetirse");
         }
 
@@ -643,8 +658,22 @@ public static class Tests
         if (shots == null) return; // usa los ajustes del usuario: solo en el servidor de pruebas
         tracker.Dispose();
         new Settings { Url = "http://127.0.0.1:9" }.Save();
+        // Con Application.Run, como en el programa. Sin él, el menú instala un gancho de mensajes que nadie quita
+        // y Windows puede llamarlo al cerrar, con .NET ya parado: el proceso acaba en 0xC000041D con todo bien.
         using var main = new MainForm(true);
-        main.Show();
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? error = null;
+        main.Shown += (_, _) =>
+        {
+            try { ProgramWindow(main, shots); }
+            catch (Exception e) { error = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e); }
+            finally { main.Close(); }
+        };
+        System.Windows.Forms.Application.Run(main);
+        error?.Throw();
+    }
+
+    private static void ProgramWindow(MainForm main, string shots)
+    {
         main.Activate();
         Wait(4000);
         Capture(shots, "win-programa");
@@ -655,12 +684,11 @@ public static class Tests
         using (var b = new System.Drawing.Bitmap(settings.DropDown.Width, settings.DropDown.Height))
         {
             settings.DropDown.DrawToBitmap(b, settings.DropDown.ClientRectangle);
-            Check(b.GetPixel(b.Width - 6, b.Height / 2 - 20).GetBrightness() < 0.3 && settings.DropDownItems.Count == 7, "menú oscuro con letra clara");
+            Check(b.GetPixel(b.Width - 6, settings.DropDownItems[0].Bounds.Top + settings.DropDownItems[0].Height / 2).GetBrightness() < 0.3 && settings.DropDownItems.Count == 6, "menú oscuro con letra clara");
         }
         Check(main.Controls.OfType<TrackerView>().Single() is { Visible: true, Height: > 200 }, "el tracker está siempre en la ventana");
         Capture(shots, "win-menu");
         settings.HideDropDown();
-        main.Close();
     }
 
     private static void Capture(string? dir, string name)
@@ -743,13 +771,14 @@ public static class Tests
         File.WriteAllText(log, "00:00:01.000 : Loading save. Type: 5\n");
         var now = DateTime.UtcNow;
         var pressed = new List<string>();
+        var closed = new List<bool>();
         int prepared = 0;
         bool jobInSave = false;
         var sync = new GameSync(home, profile, true, b => { pressed.Add(b); return true; }, save =>
         {
             prepared++;
             return jobInSave ? null : GameProfiles.WriteWebSave(profile, save, Encoding.ASCII.GetBytes("web " + prepared), Encoding.ASCII.GetBytes("info"));
-        }, () => now);
+        }, force => closed.Add(force), () => now);
         var driving = new LiveFrame { Speed = 60, Job = new LiveJob() };
         var parked = new LiveFrame();
         bool Step(LiveFrame? f, bool needed, double seconds = 1) { now = now.AddSeconds(seconds); return sync.Step(f, needed); }
@@ -775,9 +804,71 @@ public static class Tests
         File.AppendAllText(log, "00:11:00.000 : Loading save. Type: 1\n");
         Check(!Step(parked, false) && sync.State == SyncState.Done, "al día: quita el aviso cuando el jugador la carga");
         Check(!File.Exists(Path.Combine(profile.Folder, "save", "quicksave", "ets2economy.txt")) && Directory.GetDirectories(Path.Combine(profile.Folder, "save")).Length == 4, "al día: un solo hueco de la web");
+
+        // Al acabar no se vuelve a cargar: se guarda y se cierra
+        int saves = pressed.Count(p => p == "Save"), loads = pressed.Count(p => p == "Load");
+        void Leave(LiveFrame? f, double seconds, bool atOnce = false) { now = now.AddSeconds(seconds); sync.Step(f, true, true, atOnce); }
+        Leave(driving, 1);
+        Leave(parked, 1);
+        Leave(parked, 5);
+        Leave(parked, 5);
+        Check(closed.Count == 0 && sync.State == SyncState.Leaving && pressed.Count(p => p == "Save") == saves + 1, "cierre: sin guardar no cierra, y pide el guardado");
+        Leave(parked, 40);
+        Check(closed.Count == 0, "cierre: por mucho que tarde en guardar");
+        MakeSave(profile.Folder, "autosave", "entregado", now);
+        Leave(parked, 1);
+        Check(closed.Count == 0, "cierre: espera a que el guardado esté completo");
+        Leave(parked, 2);
+        Check(closed.SequenceEqual(new[] { false }) && pressed.Count(p => p == "Load") == loads, "cierre: guardado, cierra sin volver a cargar");
+        Leave(parked, 20);
+        Check(closed.Count == 1, "cierre: da tiempo a que salga");
+        Leave(parked, 11);
+        Check(closed.SequenceEqual(new[] { false, true }), "cierre: si no responde, lo fuerza");
+        Step(null, false);
+        Leave(new LiveFrame { Speed = 80 }, 1);
+        Check(closed.Count == 2, "cierre: en marcha espera");
+        Leave(new LiveFrame { Speed = 80 }, 1, true);
+        Check(closed.Count == 3 && !closed[2], "cierre: conduciendo por su cuenta no espera");
+        Step(null, false);
+        Rules();
         Check(GameProfiles.Applied(profile) == "", "al día: sin huella al principio");
         GameProfiles.SetApplied(profile, "abc");
         Check(GameProfiles.Applied(profile) == "abc", "al día: recuerda la huella");
+    }
+
+    /// <summary>A ETS2 solo se entra para conducir lo elegido en la web.</summary>
+    private static void Rules()
+    {
+        var now = DateTime.UtcNow;
+        var rule = new DriveRule();
+        LiveFrame Frame(string cargo = "", double speed = 60, int deliveries = 0, string session = "s") => new LiveFrame
+        {
+            Session = session, GameTime = 100, Speed = speed, Deliveries = deliveries, Job = cargo == "" ? null : new LiveJob { CargoId = cargo, FromId = "valencia", ToId = "madrid" },
+        };
+        Rule Step(LiveFrame? f, Permit p, int seconds = 1)
+        {
+            for (int i = 0; i < seconds; i++) { now = now.AddSeconds(1); rule.Step(f, p, now); }
+            return rule.Now;
+        }
+        var web = Permit.Read(WebApi.Json(Encoding.UTF8.GetBytes("{\"intro\":false,\"job\":{\"cargo_id\":\"apples\",\"from_id\":\"valencia\",\"to_id\":\"madrid\"}}")));
+        var intro = Permit.Read(WebApi.Json(Encoding.UTF8.GetBytes("{\"intro\":true,\"job\":null}")));
+        var none = Permit.Read(WebApi.Json(Encoding.UTF8.GetBytes("{\"intro\":false,\"job\":null}")));
+        var empty = Permit.Read(WebApi.Json(Encoding.UTF8.GetBytes("{\"job\":null,\"empty_trip\":{\"to\":\"Zaragoza\",\"to_en\":\"Zaragoza\"}}")));
+        Check(web.Any && intro.Any && empty.Any && !none.Any && empty.EmptyTo == "Zaragoza", "permiso: lo que dice la web");
+        Check(Step(new LiveFrame(), none) == Rule.Fine && !rule.Leave, "regla: en el menú principal no cierra");
+        Check(Step(Frame("apples"), web, 600) == Rule.Fine && Step(Frame(), empty, 600) == Rule.Fine && Step(Frame("coal"), intro, 600) == Rule.Fine && !rule.Leave, "regla: trabajo de la web, viaje sin carga e introducción");
+        Check(Step(Frame(speed: 0), web, 600) == Rule.Fine && !rule.Leave, "regla: parado puede coger su trabajo con calma");
+        Check(Step(Frame(), web, 100) == Rule.TakeJob && !rule.Leave && Step(Frame(speed: 0), web, 60) == Rule.TakeJob && !rule.Leave, "regla: avisa si conduce sin cogerlo, y parado no cuenta");
+        Check(Step(Frame("apples"), web) == Rule.Fine && Step(Frame(), web, 100) == Rule.TakeJob && !rule.Leave, "regla: al cogerlo empieza de cero");
+        Step(Frame(), web, 30);
+        Check(rule.Leave && rule.Astray, "regla: a los 2 minutos cierra");
+        Check(Step(null, web) == Rule.Fine && !rule.Leave, "regla: cerrado el juego, se olvida");
+        Check(Step(Frame("coal"), web, 100) == Rule.WrongJob && !rule.Leave && Step(Frame("coal"), web, 30) == Rule.WrongJob && rule.Astray, "regla: otro trabajo avisa y después cierra");
+        Step(null, web);
+        Check(Step(Frame(deliveries: 3), web) == Rule.TakeJob, "regla: entregas de antes de mirar no cuentan");
+        Step(Frame("apples", deliveries: 3), web);
+        Check(Step(Frame("apples", deliveries: 4), web) == Rule.Delivered && rule.Leave && !rule.Astray && Step(Frame(speed: 0, deliveries: 4), none, 60) == Rule.Delivered, "regla: tras entregar, cierra");
+        Check(Step(Frame(session: "otra", speed: 0), none) == Rule.Nothing && rule.Leave && !rule.Astray, "regla: sin nada que conducir, cierra");
     }
 
     private static void Install(string game)
@@ -797,6 +888,15 @@ public static class Tests
         Check(!GameInstall.HasPlugin(game) && !File.Exists(dll + ".off"), "plugin: quitado, también la copia apartada");
         var libs = GameInstall.ParseLibraries("\"libraryfolders\"\n{\n \"0\"\n {\n  \"path\"\t\t\"E:\\\\Steam\"\n }\n}").ToList();
         Check(libs.Count == 1 && libs[0] == @"E:\Steam", "steam: lee libraryfolders.vdf");
+        string steam = game + "-steam", library = game + "-disco";
+        string there = Path.Combine(library, "steamapps", "common", "Euro Truck Simulator 2");
+        Directory.CreateDirectory(Path.Combine(steam, "steamapps"));
+        Directory.CreateDirectory(Path.Combine(there, "bin", "win_x64"));
+        File.WriteAllText(Path.Combine(steam, "steamapps", "libraryfolders.vdf"), $"\"path\" \"{library.Replace(@"\", @"\\")}\"");
+        Check(GameInstall.Find(new[] { null, steam }, new string?[] { null, "" }) == null, "juego: biblioteca sin el juego");
+        Check(GameInstall.Find(new[] { steam }, new[] { game }) == game, "juego: encontrado donde lo apunta Windows");
+        File.WriteAllText(Path.Combine(there, "bin", "win_x64", "eurotrucks2.exe"), "");
+        Check(GameInstall.Find(new[] { null, steam }, new[] { game }) == there, "juego: encontrado en otra biblioteca de Steam");
     }
 
     private static void Update(string dir)

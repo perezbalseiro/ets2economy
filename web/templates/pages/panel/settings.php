@@ -50,15 +50,6 @@ $home = $this->old['residence_city'] ?? $p['residence_city'];
       <button class="btn btn--small" type="submit"><?= $this->te('settings.save') ?></button>
     </form>
 
-    <form class="card form" method="post" id="game-path"><?= $this->csrf() ?>
-      <h2><?= $this->te('settings.game_path_t') ?></h2>
-      <input type="hidden" name="action" value="game_path">
-      <label><?= $this->te('settings.game_path') ?>
-        <input name="game_profile_path" value="<?= $this->old('game_profile_path', (string) ($p['game_profile_path'] ?? '')) ?>" maxlength="400" spellcheck="false" autocomplete="off" placeholder="C:\Users\…\Documents\Euro Truck Simulator 2\profiles">
-        <span class="muted small"><?= $this->te('settings.game_path_help') ?></span>
-      </label>
-      <button class="btn btn--small" type="submit"><?= $this->te('settings.save') ?></button>
-    </form>
     <form class="card form card--danger" method="post" id="restart"><?= $this->csrf() ?>
       <h2><?= $this->te('settings.restart_t') ?></h2>
       <input type="hidden" name="action" value="restart">

@@ -95,7 +95,7 @@ $job = ['cargo.id' => 'apples', 'cargo' => 'Manzanas', 'cargo.mass' => 20000, 's
 $sample = static fn (int $time, int $km): array => $event('sample', $time, ['cargo' => 'apples', 'from' => 'valencia', 'to' => 'madrid', 'x' => -50000 + $km * 50, 'z' => 40000,
     'speed_kmh' => 80, 'odometer_km' => 1000 + $km, 'fuel_l' => 800 - $km / 3, 'truck' => 'Camión', 'truck_id' => 'x', 'truck_plate' => $plate, 'truck_wear' => [0, 0, 0, 0, $km / 10000], 'cargo_damage' => 0, 'paused' => false]);
 $before = $me();
-check(($before['own_truck'] ?? null) === true && ($before['display_name'] ?? '') === 'Prueba', 'API: estado del jugador');
+check(($before['own_truck'] ?? null) === true && is_bool($before['intro'] ?? null) && ($before['display_name'] ?? '') === 'Prueba', 'API: estado del jugador');
 foreach ([[$event('job_started', 600, $job)], [$sample(601, 1)], [$sample(660, 100)], [$event('fine', 661, ['fine.offence' => 'speeding', 'fine.amount' => 100])]] as $batch) {
     [$status, $body] = $send(...$batch);
     check($status === 202, "API: {$batch[0]['type']} ({$status} {$body})");
@@ -147,6 +147,8 @@ $licenses = $players->licenses($new['player_id']);
 $offer = current(array_filter($board->offersIn($player()['current_city']), static fn (array $o): bool => in_array($o['required_license'], $licenses, true)));
 $board->accept($player(), (int) ($offer['id'] ?? 0));
 $accepted = $board->active($new['player_id']);
+$now = $me();
+check($now['intro'] === false && [$now['job']['cargo_id'], $now['job']['from_id'], $now['job']['to_id']] === [$accepted['cargo'], $accepted['from_game'], $accepted['to_game']], 'API: el trabajo que se puede conducir');
 preg_match('/_csrf" value="(\w+)/', http('GET', '/es/panel/trabajos')[1], $m);
 http('POST', '/es/panel/trabajos', http_build_query(['_csrf' => $m[1] ?? '', 'action' => 'simulate']), ['Content-Type: application/x-www-form-urlencoded']);
 check($board->active($new['player_id']) !== null, 'bolsa: no se puede entregar desde la web');
