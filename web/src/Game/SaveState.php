@@ -14,6 +14,19 @@ final class SaveState
     /** Habilidades del juego que usamos como carnets. adr es una máscara de 6 bits (clases ADR). */
     public const SKILLS = ['adr', 'long_dist', 'heavy', 'fragile', 'urgent', 'mechanical'];
 
+    /**
+     * Pantallas de gestión que ETS2 no abre, ni desde el menú ni al llegar conduciendo: todo eso se hace en la web. Quedan libres las de
+     * conducir (mapa, trabajo, descanso, gasolinera) y el taller (truck.service), para no dejar tirado a quien se averíe en ruta.
+     */
+    public const LOCKED_SCREENS = [
+        'screen.bank', 'screen.mail', 'screen.skills', 'screen.bus.skills', 'overview.compman_w',
+        'screen.garageman', 'screen.truckman', 'screen.trailerman', 'screen.driverman', 'screen.recruit', 'screen.recruit_map', 'screen.real_estate',
+        'truck.dealer', 'truck.dealer_map', 'truck.eshop', 'truck.eshop.used_trucks', 'truck.config', 'truck.upgrades', 'truck.diag',
+        'trailer.dealer', 'trailer.eshop', 'trailer.config', 'trailer.upgrades', 'bus.eshop', 'bus.garage', 'car.shop', 'car.garage', 'screen.bus_mode', 'screen.car_mode',
+        'jobs.online', 'jobs.cargo.market', 'jobs.cargo.market.company_s', 'jobs.external.market.online', 'jobs.external.market.online_s',
+        'convoy.selector', 'convoy.init.access', 'convoy.sessions', 'convoy.current.session', 'screen.quick.travel', 'screen.scrshot_cam',
+    ];
+
     public function __construct(private readonly SiiDocument $doc)
     {
     }
@@ -85,6 +98,24 @@ final class SaveState
             }
             $this->doc->set($this->unit('player')['id'], 'hq_city', $state['hq_city']);
         }
+    }
+
+    /**
+     * Cierra las pantallas de gestión. ETS2 guarda en screen_access_list las que aún no se han desbloqueado y las respeta en cualquier
+     * parte del juego. «Mercado de transportes» (jobs.company) se abre si hay camión propio: ETS2 solo lo desbloquea al comprarlo dentro.
+     */
+    public function lockScreens(): void
+    {
+        $economy = $this->unit('economy');
+        if (!isset($economy['attributes']['screen_access_list'])) {
+            return;
+        }
+        $now = $economy['attributes']['screen_access_list'];
+        $list = array_unique([...(is_array($now) ? $now : []), ...array_map(static fn ($s) => '"' . $s . '"', self::LOCKED_SCREENS)]);
+        if (self::count($this->unit('player')['attributes']['trucks'] ?? '0') > 0) {
+            $list = array_diff($list, ['"jobs.company"']);
+        }
+        $this->doc->set($economy['id'], 'screen_access_list', array_values($list));
     }
 
     private function unit(string $class): array

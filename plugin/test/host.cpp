@@ -51,6 +51,17 @@ static bool fakeLog(const char *home)
 }
 static void writeLog(const char *s) { FILE *f = _wfopen(logFile.c_str(), L"ab"); if (f) { fputs(s, f); fclose(f); } }
 
+/** Contador de la memoria compartida: sube 2 con cada escritura. -1 si no está. */
+static LONG liveSeq()
+{
+    HANDLE m = OpenFileMappingW(FILE_MAP_READ, FALSE, L"Local\\ETS2EconomyLive");
+    const LONG *p = m ? static_cast<const LONG *>(MapViewOfFile(m, FILE_MAP_READ, 0, 0, 0)) : nullptr;
+    const LONG seq = p ? *p : -1;
+    if (p) UnmapViewOfFile(p);
+    if (m) CloseHandle(m);
+    return seq;
+}
+
 /** Lo que lee el tracker del cliente. */
 static bool liveOk(LONG seq, std::initializer_list<const char *> expected)
 {
@@ -114,8 +125,11 @@ int main(int argc, char **argv)
     config("job", job); // el juego la repite: no debe duplicarse
     v = {}; v.type = SCS_VALUE_TYPE_float; v.value_float.value = 357000; channel("truck.navigation.distance", v);
     v = {}; v.type = SCS_VALUE_TYPE_bool; v.value_bool.value = 1; channel("truck.engine.enabled", v);
+    const ULONGLONG start = GetTickCount64();
     frame(); frame();
-    if (!liveOk(2, {"\"game_time\":5000", "\"paused\":false", "\"speed_kmh\":81.000", "\"nav_km\":357.000", "\"engine\":true", "\"destination.city.id\":\"madrid\"", "\"deliveries\":0"})) { printf("la memoria compartida no tiene lo esperado\n"); return 1; }
+    // Dos fotogramas seguidos son una sola escritura, salvo que la máquina tarde más de los 100 ms que espera el plugin
+    const LONG first = GetTickCount64() - start < 100 ? 2 : liveSeq();
+    if ((first != 2 && first != 4) || !liveOk(first, {"\"game_time\":5000", "\"paused\":false", "\"speed_kmh\":81.000", "\"nav_km\":357.000", "\"engine\":true", "\"destination.city.id\":\"madrid\"", "\"deliveries\":0"})) { printf("la memoria compartida no tiene lo esperado\n"); return 1; }
     // Con un trabajo en marcha guarda, pero no carga
     if (!inputFrame().empty() || !ask(L"Local\\ETS2EconomySave") || !ask(L"Local\\ETS2EconomyLoad")) { printf("mandos: sin peticiones no debe pulsar\n"); return 1; }
     frame();
@@ -128,8 +142,9 @@ int main(int argc, char **argv)
     scs_named_value_t done[] = {num("revenue", 1150), flt("cargo.damage", 0.02f), flt("distance.km", 357), end};
     gameplay("job.delivered", done);
     Sleep(150);
+    const LONG before = liveSeq();
     frame();
-    if (!liveOk(4, {"\"deliveries\":1", "\"ended\":1", "\"distance.km\":357.000", "\"job\":null"})) { printf("la entrega no llega al tracker\n"); return 1; }
+    if (!liveOk(before + 2, {"\"deliveries\":1", "\"ended\":1", "\"distance.km\":357.000", "\"job\":null"})) { printf("la entrega no llega al tracker\n"); return 1; }
     ask(L"Local\\ETS2EconomyLoad");
     frame();
     if (inputFrame() != "1+" || inputFrame() != "1-" || !inputFrame().empty()) { printf("mandos: carga rapida\n"); return 1; }

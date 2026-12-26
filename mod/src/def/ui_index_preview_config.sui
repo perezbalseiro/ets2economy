@@ -5,15 +5,6 @@ ui_desktop_menu_bar_category : .maps {
 	screen_links[]: "screen.map"
 }
 
-ui_desktop_menu_bar_category : .online {
-	icon: recruit
-	name: "@@desktop_menu_category_social@@"
-	column_count: 2
-	screen_links[]: "convoy.selector"
- 	screen_links[]: "convoy.current.session"
-}
-
-
 ui_desktop_menu_bar_category : .media {
 	icon: photo_music
 	name: "@@desktop_menu_category_media@@"

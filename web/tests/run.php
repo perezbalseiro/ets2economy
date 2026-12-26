@@ -121,6 +121,15 @@ check($s['money'] === 0, 'aplicar: dinero');
 check($s['skills']['adr'] === 63, 'aplicar: ADR limitado a 63');
 check($s['skills']['heavy'] === 2, 'aplicar: habilidad');
 check($s['hq_city'] === 'madrid', 'aplicar: sede');
+$locks = static function (string $list, string $trucks): array {
+    $d = SiiDocument::parse("SiiNunit\n{\neconomy : .e {\n{$list}}\nplayer : .p {\n{$trucks}}\n}\n");
+    (new SaveState($d))->lockScreens();
+    return (array) SiiDocument::parse($d->toText())->get('.e', 'screen_access_list');
+};
+$locked = $locks(" screen_access_list: 2\n screen_access_list[0]: \"jobs.company\"\n screen_access_list[1]: \"screen.bank\"\n", " trucks: 0\n");
+check($locked[0] === '"jobs.company"' && count($locked) === count(SaveState::LOCKED_SCREENS) + 1 && in_array('"truck.dealer"', $locked, true), 'pantallas: cierra las de gestión sin repetir y respeta lo que ya cerraba el juego');
+check(!in_array('"jobs.company"', $locks(" screen_access_list: 1\n screen_access_list[0]: \"jobs.company\"\n", " trucks: 1\n trucks[0]: a\n"), true), 'pantallas: con camión propio, abre el Mercado de transportes');
+check(array_intersect($locks(" screen_access_list: 0\n", " trucks: 0\n"), ['"jobs.quick"', '"jobs.company"', '"screen.map"', '"truck.service"']) === [], 'pantallas: no cierra las que hacen falta para conducir');
 try {
     $state->applyServerState(['hq_city' => 'x"; inject']);
     check(false, 'rechaza ciudad no válida');

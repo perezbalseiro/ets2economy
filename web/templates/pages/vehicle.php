@@ -25,12 +25,14 @@ $specs = static fn (array $p) => $p['specs'] ? json_decode((string) $p['specs'],
 <div class="wrap">
   <header class="page-head">
     <nav class="crumbs" aria-label="<?= $this->te('nav.crumbs') ?>"><a href="<?= $this->url('home') ?>"><?= $this->te('nav.home') ?></a> / <a href="<?= $this->url('vehicles') ?>"><?= $this->te('nav.vehicles') ?></a> / <span><?= $this->e($name) ?></span></nav>
+    <div class="vhead"><div>
     <h1><?= $this->e($name) ?></h1>
     <p class="lead"><?= $this->te('vehicle.' . $model['kind']) ?> · <?= $model['dlc_name'] ? 'DLC ' . $this->e($model['dlc_name']) : $this->te('catalog.base_game') ?>
       <?= $model['electric'] ? ' · ' . $this->te('catalog.electric') : '' ?></p>
     <?php if ($model['kind'] === 'bus'): ?><p class="muted"><?= $this->te('catalog.bus_note') ?></p><?php endif ?>
     <?php if (!$model['sold_new'] && $model['kind'] !== 'bus'): ?><p class="muted"><?= $this->te('catalog.used_only_long') ?></p><?php endif ?>
     <?php if ($cash !== null): ?><p class="muted"><?= $this->te('market.cash', ['cash' => $this->money($cash)]) ?></p><?php endif ?>
+    </div><?= $this->vehiclePhoto($model['slug'], $name, false) ?></div>
   </header>
 
   <?php if ($configs): ?>
