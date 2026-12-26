@@ -8,6 +8,12 @@ Un único `ETS2Economy.exe` (.NET Framework 4.8, que ya viene con Windows) con e
 
 «Jugar» instala además el [mod](../mod) y lo activa en el perfil de la web. Si el perfil no lo tenía, reescribe `profile.sii` y deja el anterior en `profile.ets2economy.sii`.
 
+## Sin ayudas de conducción
+
+Al pulsar «Jugar», `DrivingAids.cs` quita en el perfil de la web los retrovisores en pantalla, los paneles (navegador emergente, trabajo, daños…), los consejos y el aparcamiento automático (`config.cfg`), y deja sin tecla esas funciones, el modo foto y las cámaras de fuera de la cabina (`controls.sii`). Solo cambia líneas que ya existen: en un perfil recién creado el juego aún no ha escrito esos ficheros, así que hace efecto a partir de la segunda vez. Las notificaciones se dejan porque avisan de las multas.
+
+ETS2 no dice qué cámara o qué paneles hay en pantalla ni relee esos ficheros mientras está abierto. Si el jugador reactiva algo, el programa lo ve cuando ETS2 lo guarda, avisa en la ventana y en el tacógrafo, y lo quita con el siguiente «Jugar». Las vistas exteriores no sirven ni así, por el [mod](../mod).
+
 ## Poner el juego al día sin cerrarlo
 
 ETS2 no deja cambiar el dinero ni los trabajos en memoria, así que `GameSync.cs` lo hace con sus guardados. La web da en `sync` una huella de lo que impone a la partida; si no coincide con la de la última que se preparó (`ets2economy.sync`, en el perfil) o acaba de terminar un trabajo:

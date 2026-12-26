@@ -2,6 +2,8 @@ ui_desktop_menu_bar_category : .jobs {
 	icon: job_market
 	name: "@@desktop_menu_category_jobs@@"
 	column_count: 2
+	screen_links[]: "jobs.company"
+	screen_link_actions[]: "cancel_job"
 	screen_links[]: "jobs.quick"
 	screen_link_actions[]: "cancel_job"
 }
@@ -54,8 +56,5 @@ ui_desktop_menu_bar_category : .media {
 	screen_links[]: "lscr.browser"
 	screen_link_actions[]: ""
 	screen_link_action_params[]: ""
-	screen_links[]: "screen.scrshot_cam"
-	screen_link_actions[]: "photo_mode"
-	screen_link_action_params[]: "0"
 	screen_links[]: "misc.radio"
 }
