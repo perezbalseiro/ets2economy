@@ -541,6 +541,24 @@ check(Store::category('accessory/toyhang') === 'decor' && Store::category('trail
 
 check($tv->vehicleLog(['kind' => 'upgrade', 'data' => ['slot' => 'engine', 'name' => 'DC13']]) === 'Motor: DC13', 'tienda: la compra en el historial del vehículo');
 
+$frame = [
+    'chassis' => [$piece(20, 'chassis', 'chassis', 100), $piece(21, 'chassis', 'ch_3_15', 200)],
+    'body' => [$piece(22, 'body', 'dryliner', 50), $piece(23, 'body', 'dryliner_15', 70)],
+    'accessory/r_bumper' => [$piece(24, 'accessory/r_bumper', 'bumper', 5)],
+];
+$fit = new PartFit($frame, [], new TrailerParts('krone.dryliner'));
+$short = ['chassis' => $frame['chassis'][0], 'body' => $frame['body'][0]];
+foreach (['chassis' => ['chassis', 23], 'body' => ['body', 21]] as [$slot, $other]) {
+    check(array_column(array_column(Store::consequences($fit, $short, $slot, $frame[$slot][1], $frame, [])['replaced'], 'new'), 'id') === [$other],
+        "tienda: en un remolque, {$slot} arrastra la pieza que ETS2 exige");
+}
+$wrong = ['chassis' => $frame['chassis'][1]] + $short;
+check(!$fit->pairs($wrong) && Store::consequences($fit, $wrong, 'accessory/r_bumper', $frame['accessory/r_bumper'][0], $frame, [])['replaced'] === [],
+    'tienda: un parachoques no obliga a corregir una pareja que ya estaba mal');
+$threw = null;
+try { Store::consequences($fit, $short, 'chassis', $frame['chassis'][1], ['body' => [$frame['body'][0]]] + $frame, []); } catch (GameError $e) { $threw = $e->getMessage(); }
+check($threw === 'err.part_no_replacement', 'tienda: no vende un chasis sin caja que le valga');
+
 // Taller y desgaste
 use Ets2Economy\Domain\VehicleState;
 use Ets2Economy\Domain\Workshop;

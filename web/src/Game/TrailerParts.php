@@ -36,19 +36,12 @@ final class TrailerParts
      */
     public function chain(array $installed): array
     {
-        $chain = [];
-        foreach ($this->config(array_keys($installed)) as $codes) {
-            $chain[] = array_combine(array_map('dirname', $codes), $codes);
-        }
         $slots = [];
         foreach ($installed as $code => $part) {
             $slots[dirname((string) $code)] = (string) $code;
         }
         $main = array_filter(array_intersect_key($slots, array_flip(self::MAIN)), static fn (string $code): bool => $installed[$code]['usable']);
-        // Un chasis más largo solo vale con su caja: primero los dos a la vez y, si no, el que se pueda
-        foreach (array_filter([$main, ...array_map(static fn (string $slot): array => array_intersect_key($main, [$slot => 1]), self::MAIN)]) as $new) {
-            $this->swap($chain, $new);
-        }
+        $chain = $this->frame(array_keys($installed), $main);
         $stock = array_merge(...array_map('array_values', $chain));
         foreach ($chain as &$parts) {
             foreach ($parts as $slot => $code) {
@@ -76,6 +69,13 @@ final class TrailerParts
             ksort($parts); // el orden no cambia nada en el juego, pero así el guardado sale siempre igual
         }
         return $chain;
+    }
+
+    /** ¿Lleva el juego el chasis y la caja montados? Si no se admiten juntos, chain() deja uno de los de serie. @param list<string> $codes todo lo montado */
+    public function admits(array $codes): bool
+    {
+        $main = array_intersect_key(array_combine(array_map('dirname', $codes), $codes), array_flip(self::MAIN));
+        return !array_diff($main, ...array_map('array_values', $this->frame($codes, $main)));
     }
 
     /** Ejes de cada remolque. @param list<array<string, string>> $chain */
@@ -130,6 +130,26 @@ final class TrailerParts
             }
         }
         return $best;
+    }
+
+    /**
+     * Los remolques de serie más parecidos, ya con el chasis y la caja que el juego admita.
+     *
+     * @param list<string> $codes todo lo montado
+     * @param array<string, string> $main chasis y caja
+     * @return list<array<string, string>> hueco => código
+     */
+    private function frame(array $codes, array $main): array
+    {
+        $chain = [];
+        foreach ($this->config($codes) as $parts) {
+            $chain[] = array_combine(array_map('dirname', $parts), $parts);
+        }
+        // Un chasis más largo solo vale con su caja: primero los dos a la vez y, si no, el que se pueda
+        foreach (array_filter([$main, ...array_map(static fn (string $slot): array => array_intersect_key($main, [$slot => 1]), self::MAIN)]) as $new) {
+            $this->swap($chain, $new);
+        }
+        return $chain;
     }
 
     /** Pone otro chasis, otra caja o los dos en el primer remolque donde el juego lo admita. @param array<string, string> $new */

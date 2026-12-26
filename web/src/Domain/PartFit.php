@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Ets2Economy\Domain;
 
+use Ets2Economy\Game\TrailerParts;
+
 /**
  * Compatibilidad entre las piezas de un modelo. El juego dice con qué unidades encaja cada pieza (suitable_for: basta con tener una),
  * pero el catálogo guarda solo su nombre corto, y nombres como «stock» o «paint» se repiten en muchos huecos. Aquí se deduce a qué
@@ -22,8 +24,9 @@ final class PartFit
     /**
      * @param array<string, list<array>> $partsBySlot todas las piezas del modelo
      * @param array<string, list<string>> $extra unidades de serie que no están en el catálogo, por hueco
+     * @param ?TrailerParts $trailer combinaciones de chasis y caja del juego; null en los camiones
      */
-    public function __construct(array $partsBySlot, array $extra = [])
+    public function __construct(array $partsBySlot, array $extra = [], private readonly ?TrailerParts $trailer = null)
     {
         foreach ($partsBySlot as $slot => $parts) {
             foreach ($parts as $p) {
@@ -75,6 +78,12 @@ final class PartFit
             }
         }
         return false;
+    }
+
+    /** ¿Admite ETS2 el chasis de este remolque con su caja? @param array<string, array> $installed pieza montada por hueco */
+    public function pairs(array $installed): bool
+    {
+        return $this->trailer === null || $this->trailer->admits(array_column($installed, 'code'));
     }
 
     /** @return list<string> huecos cuya pieza decide si esta encaja */
