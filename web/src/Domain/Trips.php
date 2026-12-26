@@ -66,6 +66,14 @@ final class Trips
         return (float) $q->fetchColumn();
     }
 
+    /** Camión de la web con el que se hizo el viaje; null si era del sistema. */
+    public function truckId(int $tripId): ?int
+    {
+        $q = $this->db->prepare('SELECT truck_vehicle_id FROM trips WHERE id = ?');
+        $q->execute([$tripId]);
+        return ((int) $q->fetchColumn()) ?: null;
+    }
+
     /** Lo que ha gastado el camión en el viaje. Los peajes incluyen los barcos y trenes. @return array{km:float, litres:float, toll_cents:int} */
     public function running(int $tripId): array
     {
@@ -79,6 +87,15 @@ final class Trips
             $toll += (int) round(100 * min(2000.0, max(0.0, self::number(((array) json_decode($payload, true))['pay.amount'] ?? null))));
         }
         return ['km' => (float) $t['distance_km'], 'litres' => (float) $t['fuel_used_l'], 'toll_cents' => $toll];
+    }
+
+    /** ¿Se hizo con un camión propio o alquilado en la web? null si no llegó ninguna muestra y no se sabe. */
+    public function ownTruck(int $tripId): ?bool
+    {
+        $q = $this->db->prepare('SELECT truck_vehicle_id, last_sample IS NULL AS blind FROM trips WHERE id = ?');
+        $q->execute([$tripId]);
+        $t = $q->fetch();
+        return $t['truck_vehicle_id'] !== null ? true : ($t['blind'] ? null : false);
     }
 
     /** La entrega ha liquidado un trabajo de la bolsa. @param array{pay_cents:int, fuel_cents:int, toll_cents:int} $paid */

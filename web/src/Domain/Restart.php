@@ -23,7 +23,11 @@ final class Restart
             foreach ($this->column('SELECT id FROM companies WHERE owner_player_id = ? FOR UPDATE', $playerId) as $company) {
                 $this->deleteCompany((int) $company);
             }
+            foreach (['insurance_claims', 'insurance_policies', 'insurance_drivers'] as $table) {
+                $this->exec("DELETE FROM {$table} WHERE player_id = ?", $playerId);
+            }
             $this->deleteVehicles('player', $playerId);
+            $this->exec('UPDATE vehicles SET renter_player_id = NULL, game_sample = NULL WHERE renter_player_id = ?', $playerId);
             $this->closeAccounts('player', $playerId);
             // El historial contable se conserva cuadrado en las cuentas antiguas; la nueva carrera abre las suyas
             $this->exec("UPDATE ledger_accounts SET kind = CONCAT(LEFT(kind, 18), '_c', ?) WHERE owner_type = 'player' AND owner_id = ? AND kind NOT REGEXP '_c[0-9]+$'",
@@ -41,7 +45,7 @@ final class Restart
                 $this->exec("DELETE FROM {$table} WHERE player_id = ?", $playerId);
             }
             $this->exec("UPDATE players SET residence_city = ?, current_city = ?, stage = 'employee', reputation = 0, game_time_min = 0,
-                         driven_km = 0, deliveries = 0, career = career + 1 WHERE id = ?", $city, $city, $playerId);
+                         driven_km = 0, deliveries = 0, active_truck_id = NULL, active_trailer_id = NULL, career = career + 1 WHERE id = ?", $city, $city, $playerId);
             (new Players($this->db))->grantStart($playerId, $startingCash);
             $this->db->commit();
         } catch (\Throwable $e) {

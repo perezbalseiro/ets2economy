@@ -29,11 +29,13 @@ final class Store
 
     private VehicleCatalog $catalog;
     private VehicleMarket $market;
+    private VehicleState $state;
 
     public function __construct(private readonly \PDO $db, private readonly Ledger $ledger)
     {
         $this->catalog = new VehicleCatalog($db);
         $this->market = new VehicleMarket($db, $ledger);
+        $this->state = new VehicleState($db);
     }
 
     // ------------------------------------------------------------------ reglas
@@ -233,9 +235,10 @@ final class Store
             if ($this->ledger->balanceForUpdate($cash) < $q['total']) {
                 throw new GameError('err.no_money');
             }
+            $extra = count($q['replaced']);
+            $name = $q['part']['name'] . ($extra ? " (+{$extra})" : '');
             if ($q['total'] > 0) {
-                $extra = count($q['replaced']);
-                $this->ledger->post($this->market->label($vehicleId) . ' · ' . $q['part']['name'] . ($extra ? " (+{$extra})" : ''),
+                $this->ledger->post($this->market->label($vehicleId) . ' · ' . $name,
                     [$cash => -$q['total'], $this->ledger->account('system', null, 'store') => $q['total']], 'vehicle_part', $vehicleId,
                     (int) $player['game_time_min']);
             }
@@ -249,6 +252,7 @@ final class Store
                 $this->db->prepare('UPDATE vehicles SET paint_color = ? WHERE id = ?')->execute([$paint, $vehicleId]);
             }
             $this->market->refreshValue($vehicleId);
+            $this->state->log($vehicleId, 'upgrade', ['slot' => $q['part']['slot'], 'name' => $name], $q['total'], (int) $player['id'], null, (int) $player['game_time_min']);
             return $q;
         });
     }
@@ -306,11 +310,8 @@ final class Store
     {
         $this->db->prepare('REPLACE INTO vehicle_installed_parts (vehicle_id, slot, part_id) VALUES (?, ?, ?)')
             ->execute([$vehicleId, $part['slot'], $part['id']]);
-        $component = self::renews($part['slot']);
-        if ($component === 'wheels') {
-            $this->db->prepare('UPDATE vehicles SET wear_wheels = 0 WHERE id = ?')->execute([$vehicleId]);
-        } elseif ($component !== null && $component !== 'body') {
-            $this->db->prepare("UPDATE vehicles SET wear_{$component} = 0, wear_{$component}_unfixable = 0 WHERE id = ?")->execute([$vehicleId]);
+        if ($component = self::renews($part['slot'])) {
+            $this->state->renew($vehicleId, $component);
         }
     }
 

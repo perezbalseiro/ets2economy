@@ -22,6 +22,7 @@ $this->meta = ['title' => $title . ' · ' . $this->t('panel.fleet') . ' · ETS2 
           <div><dt><?= $this->te('vehicle.wear') ?></dt><dd><?= $this->num(VehicleMarket::wear($veh) * 100) ?> %</dd></div>
           <div><dt><?= $this->te('vehicle.where') ?></dt><dd><?= $this->e($veh['city'] ? $this->name($veh, 'city') : '—') ?></dd></div>
         </dl>
+        <p class="small"><a href="<?= $this->url('panel.workshop') ?>#v<?= (int) $veh['id'] ?>"><?= $this->te('fleet.go_workshop') ?> →</a></p>
       </article>
       <article class="card">
         <dl class="kv">
@@ -45,6 +46,11 @@ $this->meta = ['title' => $title . ' · ' . $this->t('panel.fleet') . ' · ETS2 
           <tr><td class="muted small"><?= $this->e($this->slotName($slot)) ?></td><td><?= $this->e($this->name($p)) ?></td><td class="num"><?= $this->money($p['price_cents']) ?></td></tr>
         <?php endforeach ?></tbody>
       </table></div>
+    </section>
+
+    <section class="card">
+      <h2><?= $this->te('workshop.log') ?></h2>
+      <?= $this->include('partials/vehicle_log', ['log' => $log]) ?>
     </section>
 
     <?php if ($history): ?>
