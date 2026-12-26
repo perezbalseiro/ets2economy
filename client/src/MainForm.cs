@@ -47,8 +47,13 @@ namespace Ets2Economy
         private string _job = ""; // trabajo aceptado en la web y sin empezar
         private bool _ownTruck; // conduce un camión suyo
         private bool _first; // el perfil todavía no se ha jugado
-        private string _homeCity = "", _name = "", _userRoot = GameProfiles.UserRoot;
+        private string _homeCity = "", _name = "";
         private int _playerId;
+        private readonly DriveRule _rule = new DriveRule();
+        private Permit _permit = new Permit();
+        private string _applied = ""; // huella de la web con la que se llenó _permit
+        private bool _leaving; // ETS2 se está cerrando porque ya no hay nada que conducir
+        private DateTime _asked = DateTime.MinValue;
         private bool _pumping;
         private DateTime _launched = DateTime.MinValue;
 
@@ -132,6 +137,7 @@ namespace Ets2Economy
 
             _timer.Tick += async (_, _) => { RemovePlugin(); await Pump(); };
             _syncTimer.Tick += async (_, _) => await SyncGame();
+            Activated += async (_, _) => await BackFromWeb();
             _syncTimer.Start();
             Shown += async (_, _) =>
             {
@@ -167,7 +173,6 @@ namespace Ets2Economy
             settings.DropDownItems.AddRange(new ToolStripItem[]
             {
                 Item(T.L("Cuenta y token…", "Account and token…"), ShowAccount),
-                Item(T.L("Carpeta de ETS2…", "ETS2 folder…"), async () => await ChooseGame()),
                 new ToolStripSeparator(),
                 Option(T.L("Jugar con tacógrafo", "Play with the tachograph"), _settings.TachoAuto, _tracker.SetAuto),
                 Option(T.L("Instrucciones sobre el juego", "Instructions over the game"), _settings.ShowGuide, on => { _settings.ShowGuide = on; _tracker.SaveSettings(); }),
@@ -280,7 +285,7 @@ namespace Ets2Economy
             // La primera entrega ya está hecha
             if (_tracker.Frame != null && !_tracker.OtherProfile && _tracker.Frame.Ended > 0) _first = false;
             _step = _profile == null ? null : _guide.Now(_tracker.Frame, _tracker.OtherProfile, _tracker.Finished, _tracker.Cancelled, _tracker.Status, _settings.TachoAuto,
-                new GuideInfo { Profile = _profile.Name, Job = _job, OwnTruck = _ownTruck, First = _first, Launching = _opening, Sync = _sync?.State ?? SyncState.Done });
+                new GuideInfo { Profile = _profile.Name, Job = _job, OwnTruck = _ownTruck, First = _first, Launching = _opening, Sync = _sync?.State ?? SyncState.Done, Rule = _rule.Now, EmptyTo = _permit.EmptyTo });
             _guideForm.Tell(_settings.ShowGuide ? _step : null, _gameScreen, _tracker.Frame == null || _tracker.Frame.Paused || _tracker.Frame.GameTime == 0, DateTime.UtcNow);
             _tachoIcon.On = _tracker.OverlayVisible;
             Notices();
@@ -391,7 +396,6 @@ namespace Ets2Economy
                 api.Career = _career;
                 _owner = GameProfiles.OwnerId(_playerId, _career);
                 _settings.SetToken(token);
-                _userRoot = me["game_profile_path"] is string p && Directory.Exists(GameProfiles.NormalizeRoot(p)) ? GameProfiles.NormalizeRoot(p) : GameProfiles.UserRoot;
                 _settings.Save();
                 Apply(me);
             }
@@ -407,6 +411,8 @@ namespace Ets2Economy
 
         private void Apply(Dictionary<string, object> me)
         {
+            _permit = Permit.Read(me);
+            _applied = Convert.ToString(me["sync"]);
             _state = (Dictionary<string, object>)me["state"];
             _homeCity = Convert.ToString(me["residence_name"]);
             _name = Convert.ToString(me["display_name"]);
@@ -423,7 +429,7 @@ namespace Ets2Economy
             var api = _api;
             if (api == null) { Set(_dlc, "", Muted); return; }
             string game = _settings.GameDir;
-            if (game == "") { Set(_dlc, T.L("Para detectar tus DLC necesito la carpeta del juego: elígela en Configuración › Carpeta de ETS2.", "To detect your DLCs, the game folder is needed: choose it under Settings › ETS2 folder."), Muted); return; }
+            if (game == "") { Set(_dlc, T.L("Para detectar tus DLC necesito la carpeta del juego: elígela en la ventana principal.", "To detect your DLCs, the game folder is needed: choose it in the main window."), Muted); return; }
             try
             {
                 var n = await Task.Run(() => api.SendDlcs(GameInstall.DlcFiles(game)));
@@ -454,12 +460,12 @@ namespace Ets2Economy
                 try
                 {
                     if (GameProfiles.Retire(GameProfiles.Home, _playerId, _career)) TelemetryReader.Discard(TelemetryReader.DefaultDir);
-                    _profile = GameProfiles.Ensure(GameProfiles.Home, _userRoot, _owner, _name, out _);
+                    _profile = GameProfiles.Ensure(GameProfiles.Home, GameProfiles.UserRoot, _owner, _name, out _);
                     _telemetry = new TelemetryReader(TelemetryReader.DefaultDir, _profile.Name);
                     _tracker.UseProfile(_profile.Name, _owner);
                     var api = _api;
                     var profile = _profile;
-                    _sync = new GameSync(GameProfiles.Home, profile, GameInstall.IsRunning(), GameSync.Press, save => SaveSync.Run(api, profile, save, true));
+                    _sync = new GameSync(GameProfiles.Home, profile, GameInstall.IsRunning(), GameSync.Press, save => SaveSync.Run(api, profile, save, true), GameInstall.Close);
                     if (GameProfiles.LatestSave(_profile) == null && !_cityMissing) StartSave.Write(_profile, _state);
                     _first = !GameProfiles.Played(_profile);
                 }
@@ -480,6 +486,7 @@ namespace Ets2Economy
             if (_profile == null) Set(_save, T.L("Conecta tu cuenta en Configuración › Cuenta y token.", "Connect your account under Settings › Account and token."), Muted);
             else if (_cityMissing) Set(_save, T.L($"Tu residencia es {_homeCity} y no tienes instalado el DLC de esa ciudad: ETS2 no puede empezar ahí.",
                 $"Your home is {_homeCity} and the DLC for that city is not installed: ETS2 cannot start there."), Bad);
+            else if (!_permit.Any) Set(_save, NoJob(), Accent);
             else
             {
                 string text = _first ? T.L($"Todo listo: empiezas en {_homeCity}. Pulsa JUGAR.", $"All set: you start in {_homeCity}. Press PLAY.") : T.L("Todo listo. Pulsa JUGAR.", "All set. Press PLAY.");
@@ -488,10 +495,29 @@ namespace Ets2Economy
             }
         }
 
+        private static string NoJob() => T.L("Acepta un trabajo en la Bolsa de trabajo de la web y pulsa JUGAR.", "Accept a job on the website Job board and press PLAY.");
+
+        /// <summary>Al volver de la web a la ventana, mira si ya ha elegido qué conducir.</summary>
+        private async Task BackFromWeb()
+        {
+            var api = _api;
+            if (api == null || _profile == null || _tracker.Frame != null || _syncing || _opening || !_playIcon.Enabled || DateTime.UtcNow - _asked < TimeSpan.FromSeconds(5)) return;
+            _asked = DateTime.UtcNow;
+            try
+            {
+                var me = await Task.Run(() => api.Me());
+                if (_api != api || _opening || !_playIcon.Enabled) return; // ya se ha pulsado «Jugar»
+                Apply(me);
+                RefreshSave();
+            }
+            catch (ApiException) { /* se volverá a preguntar al pulsar «Jugar» */ }
+        }
+
         private async Task Play()
         {
             if (_api == null || _profile == null) return;
             if (GameInstall.IsRunning()) { Set(_save, T.L("ETS2 ya está abierto. Ciérralo y vuelve a pulsar «Jugar».", "ETS2 is already open. Close it and press “Play” again."), Bad); return; }
+            RefreshPlugin(); // Steam puede haberlo movido a otra biblioteca con el programa abierto
             if (_settings.GameDir == "") { Set(_plugin, NoGame(), Bad); return; }
             _playIcon.Enabled = _connect.Enabled = false;
             // El programa puede llevar días abierto
@@ -501,6 +527,12 @@ namespace Ets2Economy
             var api = _api;
             var profile = _profile;
             if (api == null || profile == null || _cityMissing) return;
+            if (!_permit.Any)
+            {
+                Set(_save, NoJob(), Accent);
+                Open(T.L("/es/panel/trabajos", "/en/dashboard/jobs"));
+                return;
+            }
             _playIcon.Enabled = _connect.Enabled = false;
             Set(_save, T.L("Preparando la partida…", "Preparing the save…"), Muted);
             try
@@ -609,13 +641,26 @@ namespace Ets2Economy
             {
                 var frame = _tracker.Frame;
                 if (frame != null && frame.Profile != profile.Name) frame = null;
+                // Lo que se puede conducir cambia en la web: al cobrar, aceptar otro trabajo o renunciar a él
+                if (frame != null && api.Sync != "" && api.Sync != _applied) Apply(await Task.Run(() => api.Me()));
+                _rule.Step(frame, _permit, DateTime.UtcNow);
+                bool leave = _rule.Leave, atOnce = _rule.Astray;
                 bool needed = frame != null && api.Sync != "" && (_moneyChanged || api.Sync != GameProfiles.Applied(profile));
-                if (await Task.Run(() => sync.Step(frame, needed)))
+                if (await Task.Run(() => sync.Step(frame, needed, leave, atOnce)))
                 {
                     _moneyChanged = false;
                     Apply(await Task.Run(() => api.Me()));
                 }
                 if (frame != null && sync.State != _shown) ShowSync(sync.State);
+                if (sync.State == SyncState.Leaving) _leaving = true;
+                else if (frame != null) _leaving = false;
+                else if (_leaving)
+                {
+                    _leaving = false;
+                    RefreshSave();
+                    if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+                    Activate();
+                }
                 _shown = sync.State;
             }
             catch (Exception e)
@@ -631,6 +676,7 @@ namespace Ets2Economy
             string money = $"{_state["money"]:N0}";
             if (state == SyncState.Waiting) Set(_save, T.L("Hay cambios en la web. Pasarán a ETS2 cuando termines el trabajo y estés parado.", "There are changes on the website. They will reach ETS2 once you finish the job and stop."), Muted);
             else if (state == SyncState.Working) Set(_save, T.L("Poniendo en ETS2 los valores de la web…", "Bringing the website values into ETS2…"), Accent);
+            else if (state == SyncState.Leaving) Set(_save, T.L("Guardando la partida para cerrar ETS2…", "Saving the game to close ETS2…"), Accent);
             else if (state == SyncState.LoadByHand) Set(_save, T.L($"La partida está lista con {money} v€{JobNote()}, pero ETS2 no la ha cargado solo. En el juego, ve a «Cargar partida» y elige «ETS2 Economy», la más reciente.",
                 $"The save is ready with v€{money}{JobNote()}, but ETS2 did not load it by itself. In the game, go to “Load Game” and choose “ETS2 Economy”, the most recent one."), Accent);
             else Set(_save, T.L($"ETS2 está al día con la web: {money} v€{JobNote()}.", $"ETS2 is up to date with the website: v€{money}{JobNote()}."), Good);

@@ -1025,10 +1025,6 @@ final class App
                     $acc = new Accounts($this->db(), self::avatarDir());
                     $uid = (int) $p['user_id'];
                     switch ($in['action'] ?? '') {
-                        case 'game_path':
-                            $acc->setGameProfilePath($uid, (string) ($in['game_profile_path'] ?? ''));
-                            Session::flash('ok', 'flash.saved');
-                            break;
                         case 'avatar':
                             $acc->setAvatar($uid, $_FILES['avatar'] ?? []);
                             Session::flash('ok', 'flash.avatar_saved');

@@ -9,6 +9,8 @@ namespace Ets2Economy
     /// <summary>Trabajo en curso, con los nombres en el idioma del juego.</summary>
     public sealed class LiveJob
     {
+        /// <summary>Los del juego, sin traducir.</summary>
+        public string CargoId = "", FromId = "", ToId = "";
         public string Cargo = "", From = "", FromCompany = "", To = "", ToCompany = "";
         public double MassKg, PlannedKm, Income;
         /// <summary>Minuto del juego en que vence la entrega.</summary>
@@ -53,6 +55,7 @@ namespace Ets2Economy
             {
                 f.Job = new LiveJob
                 {
+                    CargoId = Text(j, "cargo.id"), FromId = Text(j, "source.city.id"), ToId = Text(j, "destination.city.id"),
                     Cargo = Text(j, "cargo"), From = Text(j, "source.city"), FromCompany = Text(j, "source.company"),
                     To = Text(j, "destination.city"), ToCompany = Text(j, "destination.company"),
                     MassKg = Number(j, "cargo.mass"), PlannedKm = Number(j, "planned_distance.km"), Income = Number(j, "income"), Due = (long)Number(j, "delivery.time"),
