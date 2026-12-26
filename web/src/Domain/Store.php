@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Ets2Economy\Domain;
 
+use Ets2Economy\Game\TrailerParts;
+
 /**
  * Tienda: cambiar las piezas de un vehículo propio por otras del catálogo y añadir accesorios. Reparar o renovar la misma pieza
  * es cosa del Taller. Lo montado queda en vehicle_installed_parts (una pieza por hueco), de donde sale el camión de la partida.
@@ -23,6 +25,9 @@ final class Store
         'trailer_wheel/r_tire', 'trailer_wheel/r_disc', 'trailer_wheel/r_hub', 'trailer_wheel/r_nuts',
         'accessory/mirror', 'accessory/f_mirror', 'accessory/s_mirror', 'accessory/steering_w', 'accessory/doorhndl', 'accessory/doorstep',
     ];
+
+    /** En un remolque, el juego solo admite ciertas parejas de estas dos piezas: cada una, con la otra. */
+    private const TRAILER_PAIR = ['chassis' => 'body', 'body' => 'chassis'];
 
     /** Pinturas del juego con el color a elegir (name_en). */
     private const CUSTOM_COLOUR = ['Custom Colour', 'Custom Metallic Colour'];
@@ -96,6 +101,10 @@ final class Store
             $parts[$slot] = $part;
         }
         $misfit = array_filter($installed, static fn (array $p): bool => !$fit->fits($p, $installed, $fixed));
+        // La pareja que ya estaba mal solo se corrige al cambiar una de las dos
+        $pairs = isset(self::TRAILER_PAIR[$slot]) || $fit->pairs($installed);
+        // El chasis y la caja se necesitan el uno al otro: se cambia el que no se está comprando
+        $paired = static fn (string $s, array $parts): bool => !$pairs || $s === $slot || !isset(self::TRAILER_PAIR[$s]) || $fit->pairs($parts);
         // Un cambio puede arrastrar otro (chasis → faldón → luces del faldón): se repite hasta que todo encaja
         for ($round = 0, $changed = true; $changed; $round++) {
             if ($round === 10) {
@@ -103,7 +112,7 @@ final class Store
             }
             $changed = false;
             foreach ($parts as $s => $p) {
-                if (isset($misfit[$s]) || !isset($parts[$s]) || $fit->fits($p, $parts, $fixed)) {
+                if (!isset($parts[$s]) || ((isset($misfit[$s]) || $fit->fits($p, $parts, $fixed)) && $paired($s, $parts))) {
                     continue;
                 }
                 if ($s === $slot) {
@@ -112,7 +121,7 @@ final class Store
                 $new = null;
                 $alike = 0;
                 foreach ($options[$s] ?? [] as $o) {
-                    if (!$fit->fits($o, $parts, $fixed)) {
+                    if (!$fit->fits($o, $parts, $fixed) || !$paired($s, [$s => $o] + $parts)) {
                         continue;
                     }
                     $n = similar_text($o['code'], $p['code']);
@@ -130,6 +139,9 @@ final class Store
                 }
                 $changed = true;
             }
+        }
+        if (isset(self::TRAILER_PAIR[$slot]) && !$fit->pairs($parts)) {
+            throw new GameError('err.part_no_replacement');
         }
         $replaced = $removed = [];
         foreach (array_diff_key($installed, [$slot => true]) as $s => $old) {
@@ -154,7 +166,7 @@ final class Store
         $installed = $this->market->installed((int) $vehicle['id']);
         [$fixed, $all, $essential] = $this->factory($model, $installed);
         $catalog = $this->catalog->partsBySlot($model);
-        $fit = new PartFit($catalog, $all);
+        $fit = new PartFit($catalog, $all, $vehicle['kind'] === 'trailer' && TrailerParts::known($model) ? new TrailerParts($model) : null);
         $players = new Players($this->db);
         $allowed = [];
         $options = [];
@@ -164,6 +176,21 @@ final class Store
                 $p['fits'] = $fit->fits($p, $installed, $fixed);
                 $options[$slot][] = $p;
             }
+        }
+        // Un chasis o una caja sin pareja posible en este remolque (los de conjuntos dobles, por ejemplo) no se ofrece
+        foreach (array_intersect_key(self::TRAILER_PAIR, $options) as $slot => $other) {
+            $partners = array_filter($options[$other] ?? [], static fn (array $o): bool => $o['dlc_ok']);
+            foreach ($options[$slot] as &$p) {
+                $with = [$slot => $p] + $installed;
+                $possible = $fit->pairs($with);
+                foreach ($possible ? [] : $partners as $o) {
+                    if ($possible = $fit->pairs([$other => $o] + $with)) {
+                        break;
+                    }
+                }
+                $p['fits'] = $p['fits'] && $possible;
+            }
+            unset($p);
         }
         return ['installed' => $installed, 'options' => $options, 'fit' => $fit, 'fixed' => $fixed, 'essential' => $essential];
     }
