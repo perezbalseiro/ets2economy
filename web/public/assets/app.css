@@ -253,7 +253,6 @@ legend { font-weight: 600; margin-bottom: .4rem; }
 .kpi { display: grid; gap: .15rem; padding: 1.1rem 1.2rem; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
 .kpi span { color: var(--muted); font-size: .68rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
 .kpi strong { font-size: 1.45rem; font-variant-numeric: tabular-nums; }
-.kpi--wide { max-width: 320px; }
 .row-head { display: grid; gap: .3rem; margin-top: .5rem; }
 .row-head h1 { font-size: 1.6rem; }
 .row-card { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; justify-content: space-between; }
@@ -517,7 +516,6 @@ a.tile .price { margin-top: auto; }
 .vrow__price { display: grid; gap: .3rem; justify-items: end; text-align: right; }
 .vrow__more { color: var(--accent); font-weight: 700; font-size: .85rem; }
 @media (max-width: 720px) { .vrow { grid-template-columns: 1fr; } .vrow__price { justify-items: start; text-align: left; } }
-.btn--icon { display: inline-flex; align-items: center; gap: .55rem; }
 [data-kind-panel][hidden] { display: none; }
 [data-kind-tabs] + .catalog { margin-top: 0; }
 

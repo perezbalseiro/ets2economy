@@ -1,0 +1,140 @@
+<?php
+declare(strict_types=1);
+
+// Prueba de punta a punta: php web/tests/smoke.php
+// Aplica las migraciones en una base de datos VACÍA (la de config.php o, si no existe, la de config.example.php), da de alta a un
+// jugador con camión y viajes, y abre todas las páginas y la API como lo harían el navegador y el programa.
+require __DIR__ . '/../src/autoload.php';
+
+use Ets2Economy\Db;
+use Ets2Economy\Domain\Ledger;
+use Ets2Economy\Domain\Players;
+use Ets2Economy\Domain\VehicleMarket;
+use Ets2Economy\Migrator;
+use Ets2Economy\Web\Routes;
+
+const HOST = '127.0.0.1:8097';
+$file = __DIR__ . '/../config/config.php';
+$cfg = require (is_file($file) ? $file : __DIR__ . '/../config/config.example.php');
+$db = Db::connect($cfg['db']);
+if ($db->query('SHOW TABLES')->fetchAll()) {
+    fwrite(STDERR, "La base de datos no está vacía: esta prueba solo se pasa en una de pruebas recién creada\n");
+    exit(1);
+}
+
+$failures = 0;
+$tests = 0;
+function check(bool $ok, string $what): void
+{
+    global $failures, $tests;
+    $tests++;
+    if (!$ok) {
+        $failures++;
+        echo "FALLO: {$what}\n";
+    }
+}
+
+/** @return array{0:int, 1:string} estado y cuerpo. Las cookies se guardan de una petición a otra. */
+function http(string $method, string $path, ?string $body = null, array $headers = []): array
+{
+    static $cookies = [];
+    if ($cookies) {
+        $headers[] = 'Cookie: ' . http_build_query($cookies, '', '; ');
+    }
+    $context = stream_context_create(['http' => ['method' => $method, 'content' => $body ?? '', 'header' => $headers, 'ignore_errors' => true, 'follow_location' => 0, 'timeout' => 30]]);
+    $out = (string) @file_get_contents('http://' . HOST . $path, false, $context);
+    foreach ($http_response_header ?? [] as $h) {
+        if (preg_match('/^Set-Cookie: ([^=]+)=([^;]*)/i', $h, $m)) {
+            $cookies[$m[1]] = $m[2];
+        }
+    }
+    return [(int) (explode(' ', $http_response_header[0] ?? '')[1] ?? 0), $out];
+}
+
+// ------------------------------------------------------------------ Migraciones y datos
+
+$migrator = new Migrator($db, __DIR__ . '/../migrations');
+check(count($migrator->migrate()) === count(glob(__DIR__ . '/../migrations/*.sql')), 'migraciones: todas en una base de datos vacía');
+check($migrator->migrate() === [], 'migraciones: la segunda vez no hace nada');
+
+$email = 'prueba@example.com';
+$password = 'Camiones-Verdes-77';
+$players = new Players($db);
+$new = $players->register($email, $password, 'Prueba', 'valencia', 100_000_000);
+$one = static fn (string $sql): string => (string) $db->query($sql)->fetchColumn();
+$market = new VehicleMarket($db, new Ledger($db));
+$market->restockDealer();
+$market->buyNew($players->byUser($new['user_id']), (int) $one("SELECT c.id FROM vehicle_configs c JOIN vehicle_models m ON m.code = c.model_code
+    WHERE m.kind = 'truck' AND m.sold_new = 1 AND m.dlc IS NULL ORDER BY c.price_cents LIMIT 1"));
+$truck = $one("SELECT id FROM vehicles WHERE owner_type = 'player'");
+$plate = $one("SELECT plate FROM vehicles WHERE id = {$truck}");
+
+// ------------------------------------------------------------------ Servidor
+
+$log = tempnam(sys_get_temp_dir(), 'ets2e');
+$public = __DIR__ . '/../public';
+// Sin JIT: con Xdebug instalado, como en GitHub Actions, PHP avisa al arrancar de que no puede usarlo
+$server = proc_open([PHP_BINARY, '-d', 'opcache.jit_buffer_size=0', '-d', "error_log={$log}", '-d', 'error_reporting=-1', '-S', HOST, '-t', $public, "{$public}/index.php"],
+    [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+register_shutdown_function(static fn () => proc_terminate($server));
+for ($i = 0; $i < 50 && http('GET', '/es/')[0] === 0; $i++) {
+    usleep(100_000);
+}
+
+// ------------------------------------------------------------------ API, como el programa
+
+[$status, $body] = http('POST', '/api/v1/client-tokens', (string) json_encode(['email' => $email, 'password' => $password, 'label' => 'Prueba']), ['Content-Type: application/json']);
+$token = json_decode($body, true)['token'] ?? '';
+check($status === 201 && $token !== '', "API: token ({$status} {$body})");
+$auth = ["Authorization: Bearer {$token}", 'X-Client-Version: 999.0.0', 'Content-Type: application/json'];
+$me = static fn (): array => (array) json_decode(http('GET', '/api/v1/me', null, $auth)[1], true);
+$send = static fn (array ...$events): array => http('POST', '/api/v1/telemetry', (string) json_encode(['events' => $events]), $auth);
+$event = static fn (string $type, int $time, array $data): array => ['type' => $type, 'game_time' => $time, 'data' => $data, 'uid' => "prueba-{$type}-{$time}"];
+$job = ['cargo.id' => 'apples', 'cargo' => 'Manzanas', 'cargo.mass' => 20000, 'source.city.id' => 'valencia', 'destination.city.id' => 'madrid'];
+$sample = static fn (int $time, int $km): array => $event('sample', $time, ['cargo' => 'apples', 'from' => 'valencia', 'to' => 'madrid', 'x' => -50000 + $km * 50, 'z' => 40000,
+    'speed_kmh' => 80, 'odometer_km' => 1000 + $km, 'fuel_l' => 800 - $km / 3, 'truck' => 'Camión', 'truck_id' => 'x', 'truck_plate' => $plate, 'truck_wear' => [0, 0, 0, 0, $km / 10000], 'cargo_damage' => 0, 'paused' => false]);
+$before = $me();
+check(($before['own_truck'] ?? null) === true && ($before['display_name'] ?? '') === 'Prueba', 'API: estado del jugador');
+foreach ([[$event('job_started', 600, $job)], [$sample(601, 1)], [$sample(660, 100)], [$event('fine', 661, ['fine.offence' => 'speeding', 'fine.amount' => 100])]] as $batch) {
+    [$status, $body] = $send(...$batch);
+    check($status === 202, "API: {$batch[0]['type']} ({$status} {$body})");
+}
+check($one("SELECT ROUND(distance_km) FROM trips") === '99' && $one("SELECT truck_vehicle_id FROM trips") === $truck, 'viaje: kilómetros y camión');
+check(count(json_decode(http('GET', '/api/v1/live/es')[1], true)['trucks'] ?? []) === 1, 'mapa en directo: sale el camión');
+$delivered = $event('job_delivered', 700, $job + ['distance.km' => 350, 'delivery.time' => 100, 'revenue' => 1000, 'cargo.damage' => 0]);
+$send($delivered);
+$paid = $me();
+check((int) $one('SELECT paid_cents FROM trips') > 0 && $paid['sync'] !== $before['sync'], 'entrega: se cobra y cambia la huella');
+$send($delivered);
+check($me()['state']['money'] === $paid['state']['money'], 'entrega: reenviarla no la paga dos veces');
+[$status, $body] = http('POST', '/api/v1/profile/save', (string) file_get_contents(__DIR__ . '/fixtures/mini_game.sii.txt'), $auth);
+check($status === 200 && str_contains($body, " money_account: {$paid['state']['money']}\n"), "partida: vuelve con el dinero de la web ({$status} " . substr($body, 0, 200) . ')');
+check(http('GET', '/api/v1/me')[0] === 401, 'API: sin token no se entra');
+
+// ------------------------------------------------------------------ Páginas, como el navegador
+
+$slugs = ['city' => 'madrid', 'vehicle' => $one("SELECT slug FROM vehicle_models WHERE kind = 'truck' ORDER BY sort LIMIT 1"), 'listing' => $one("SELECT id FROM vehicle_listings WHERE status = 'active' LIMIT 1"),
+    'panel.vehicle' => $truck, 'panel.store.vehicle' => $truck, 'panel.trip' => $one('SELECT id FROM trips LIMIT 1')];
+$open = static function (bool $inside) use ($slugs): void {
+    foreach (Routes::ALL as $route => $r) {
+        // Fuera solo las públicas; las que piden un código o un préstamo que no hay, en ningún caso
+        if ($inside !== str_starts_with($route, 'panel') || (str_contains($r['es'], '{slug}') && !isset($slugs[$route]))) {
+            continue;
+        }
+        foreach (Routes::LANGS as $lang) {
+            $path = Routes::path($route, $lang, ['slug' => $slugs[$route] ?? '']);
+            [$status, $body] = http('GET', $path);
+            check($status === 200 && str_contains($body, '</html>'), "página {$path}: {$status}");
+        }
+    }
+};
+$open(false);
+check(http('GET', '/es/panel')[0] === 303, 'panel: sin entrar lleva al acceso');
+preg_match('/_csrf" value="(\w+)/', http('GET', '/es/entrar')[1], $m);
+check(http('POST', '/es/entrar', http_build_query(['_csrf' => $m[1] ?? '', 'email' => $email, 'password' => $password]), ['Content-Type: application/x-www-form-urlencoded'])[0] === 303, 'entrar');
+$open(true);
+
+$errors = trim((string) file_get_contents($log));
+check($errors === '', "avisos y errores de PHP:\n{$errors}");
+echo $failures ? "{$failures} de {$tests} comprobaciones fallan\n" : "{$tests}/{$tests} comprobaciones OK\n";
+exit($failures ? 1 : 0);

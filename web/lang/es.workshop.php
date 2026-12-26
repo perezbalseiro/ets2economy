@@ -9,8 +9,6 @@ return [
     'workshop.part' => 'Pieza',
     'workshop.wear' => 'Desgaste',
     'workshop.permanent' => '{n} % ya no se repara',
-    'workshop.repair' => 'Reparar',
-    'workshop.renew' => 'Cambiar',
     'workshop.repair_for' => 'Reparar · {price}',
     'workshop.renew_for' => 'Cambiar · {price}',
     'workshop.repair_all' => 'Reparar todo · {price}',
@@ -26,7 +24,6 @@ return [
     'workshop.how_4' => 'El desgaste baja el valor de venta. Si reparas dentro de ETS2 no cuenta: vale lo que diga la web.',
     'workshop.log' => 'Historial de averías y reparaciones',
     'workshop.log_empty' => 'Todavía no hay nada apuntado.',
-    'workshop.log_driver' => 'Conductor',
     'workshop.short' => 'Te faltan {amount} para arreglarlo todo.',
 
     'part.engine' => 'Motor',

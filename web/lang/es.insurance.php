@@ -28,7 +28,6 @@ return [
     'ins.excess' => 'Franquicia',
     'ins.premium' => 'Prima anual',
     'ins.until' => 'Vence',
-    'ins.per_year' => '{price} al año',
     'ins.buy' => 'Contratar',
     'ins.buy_product' => 'Contratar {product}',
     'ins.upgrade' => 'Pasar a todo riesgo',

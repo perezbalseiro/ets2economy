@@ -56,7 +56,7 @@ $specs = static fn (array $p) => $p['specs'] ? json_decode((string) $p['specs'],
       </article>
       <?php endforeach ?>
     </div>
-    <?php if ($model['sold_new'] && $this->player): ?><p class="muted small"><?= $this->te('catalog.buy_where', ['city' => '']) ?></p><?php endif ?>
+    <?php if ($model['sold_new'] && $this->player): ?><p class="muted small"><?= $this->te('catalog.buy_where') ?></p><?php endif ?>
   </section>
   <?php endif ?>
 

@@ -12,6 +12,9 @@ final class VehicleCatalog
     /** Huecos principales, en el orden en que se muestran. El resto son accesorios, ruedas o pinturas. */
     public const MAIN_SLOTS = ['chassis', 'cabin', 'engine', 'transmission', 'interior', 'head_light', 'body', 'paint_job'];
 
+    /** @var array<string, string> modelo => conjunto de piezas comunes */
+    private array $generic = [];
+
     public function __construct(private readonly \PDO $db)
     {
     }
@@ -44,8 +47,11 @@ final class VehicleCatalog
         $q = $this->db->prepare('SELECT * FROM vehicle_configs WHERE model_code = ? ORDER BY price_cents');
         $q->execute([$modelCode]);
         $rows = $q->fetchAll();
-        foreach ($rows as &$r) {
-            $r['part_rows'] = $this->resolve($modelCode, json_decode((string) $r['parts'], true) ?: []);
+        $codes = array_map(static fn (array $r): array => json_decode((string) $r['parts'], true) ?: [], $rows);
+        // Las configuraciones comparten casi todas las piezas: se piden juntas
+        $parts = $this->rows($modelCode, array_values(array_unique(array_merge(...$codes))));
+        foreach ($rows as $i => &$r) {
+            $r['part_rows'] = self::onePerSlot($parts, $codes[$i]);
         }
         return $rows;
     }
@@ -70,16 +76,30 @@ final class VehicleCatalog
      */
     public function resolve(string $modelCode, array $codes): array
     {
+        return self::onePerSlot($this->rows($modelCode, $codes), $codes);
+    }
+
+    /** @param list<string> $codes @return list<array> */
+    private function rows(string $modelCode, array $codes): array
+    {
         if (!$codes) {
             return [];
         }
-        $generic = $this->genericFor($modelCode);
         $in = implode(',', array_fill(0, count($codes), '?'));
-        $q = $this->db->prepare("SELECT * FROM vehicle_parts WHERE model_code IN (?, ?) AND code IN ({$in})");
-        $q->execute([$modelCode, $generic, ...$codes]);
+        $q = $this->db->prepare("SELECT * FROM vehicle_parts WHERE model_code IN (?, ?) AND code IN ({$in}) ORDER BY id");
+        $q->execute([$modelCode, $this->genericFor($modelCode), ...$codes]);
+        return $q->fetchAll();
+    }
+
+    /** De esas piezas, las de los códigos dados: un hueco, una pieza. @return list<array> */
+    private static function onePerSlot(array $rows, array $codes): array
+    {
+        $wanted = array_flip($codes);
         $bySlot = [];
-        foreach ($q->fetchAll() as $p) {
-            $bySlot[$p['slot']] = $p;   // un hueco, una pieza
+        foreach ($rows as $p) {
+            if (isset($wanted[$p['code']])) {
+                $bySlot[$p['slot']] = $p;
+            }
         }
         return array_values($bySlot);
     }
@@ -87,9 +107,12 @@ final class VehicleCatalog
     /** '_truck' o '_trailer': conjunto de ruedas y neumáticos comunes del tipo del modelo. */
     public function genericFor(string $modelCode): string
     {
-        $q = $this->db->prepare('SELECT kind FROM vehicle_models WHERE code = ?');
-        $q->execute([$modelCode]);
-        return '_' . ($q->fetchColumn() ?: 'truck');
+        if (!isset($this->generic[$modelCode])) {
+            $q = $this->db->prepare('SELECT kind FROM vehicle_models WHERE code = ?');
+            $q->execute([$modelCode]);
+            $this->generic[$modelCode] = '_' . ($q->fetchColumn() ?: 'truck');
+        }
+        return $this->generic[$modelCode];
     }
 
     /**

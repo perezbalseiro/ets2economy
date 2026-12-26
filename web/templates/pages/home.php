@@ -16,7 +16,7 @@ $this->meta = [
 ?>
 <section class="hero-band">
 <svg class="hero-map" viewBox="-460 270 1600 620" preserveAspectRatio="xMaxYMid slice" data-live="/api/v1/live/<?= $this->i18n->lang ?>" data-live-link="<?= $this->url('map') ?>" role="group" aria-label="<?= $this->te('map.h1') ?>">
-  <image href="/assets/europe.svg?v=3" x="<?= -MapProjection::PAD ?>" y="0" width="<?= MapProjection::W + 2 * MapProjection::PAD ?>" height="<?= MapProjection::H ?>"/>
+  <image href="<?= $this->asset('europe.svg') ?>" x="<?= -MapProjection::PAD ?>" y="0" width="<?= MapProjection::W + 2 * MapProjection::PAD ?>" height="<?= MapProjection::H ?>"/>
   <image href="<?= MapProjection::ROADS ?>" x="<?= -MapProjection::PAD ?>" y="0" width="<?= MapProjection::W + 2 * MapProjection::PAD ?>" height="<?= MapProjection::H ?>"/>
   <g data-live-routes></g>
   <g data-live-trucks></g>

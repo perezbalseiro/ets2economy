@@ -28,7 +28,6 @@ return [
     'ins.excess' => 'Excess',
     'ins.premium' => 'Yearly premium',
     'ins.until' => 'Expires',
-    'ins.per_year' => '{price} per year',
     'ins.buy' => 'Take out',
     'ins.buy_product' => 'Take out {product}',
     'ins.upgrade' => 'Upgrade to comprehensive',

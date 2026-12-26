@@ -18,6 +18,8 @@ final class BsiiDecoder
     private int $version = 0;
     /** @var array<int, array{name:string, segments:list<array{type:int,name:string,ordinals:?array<int,string>}>}> */
     private array $structs = [];
+    /** @var array<string, string> nombres ya descifrados: una partida repite los mismos miles de veces */
+    private array $tokens = [];
 
     public static function isBinary(string $data): bool
     {
@@ -177,13 +179,9 @@ final class BsiiDecoder
     {
         $n = $this->u8();
         if ($n === 0xFF) {
-            $hex = ltrim(bin2hex(strrev(substr($this->d, $this->take(8), 8))), '0');
-            // Formato del juego: grupos de 4 cifras hex separados por puntos, empezando por el final.
-            $groups = [];
-            for ($i = strlen($hex); $i > 0; $i -= 4) {
-                array_unshift($groups, substr($hex, max(0, $i - 4), $i - max(0, $i - 4)));
-            }
-            return '_nameless.' . ($groups ? implode('.', $groups) : '0');
+            // Formato del juego: grupos de 4 cifras hex separados por puntos, sin los ceros de delante.
+            $hex = ltrim(implode('.', str_split(bin2hex(strrev(substr($this->d, $this->take(8), 8))), 4)), '0.');
+            return '_nameless.' . ($hex !== '' ? $hex : '0');
         }
         if ($n === 0) {
             return 'null';
@@ -198,9 +196,11 @@ final class BsiiDecoder
     /** Cadena codificada en base 38 dentro de un uint64 (sin GMP: división larga en dos mitades de 32 bits). */
     private function token(): string
     {
-        $at = $this->take(8);
-        $lo = unpack('V', $this->d, $at)[1];
-        $hi = unpack('V', $this->d, $at + 4)[1];
+        $raw = substr($this->d, $this->take(8), 8);
+        if (isset($this->tokens[$raw])) {
+            return $this->tokens[$raw];
+        }
+        [, $lo, $hi] = unpack('V2', $raw);
         $out = '';
         while ($hi > 0 || $lo > 0) {
             $r = $hi % 38;
@@ -210,7 +210,7 @@ final class BsiiDecoder
             $i = $cur % 38;
             $out .= $i > 0 ? self::CHARS[$i - 1] : '';
         }
-        return $out === '' ? '""' : $out;
+        return $this->tokens[$raw] = $out === '' ? '""' : $out;
     }
 
     private function quote(string $s): string
