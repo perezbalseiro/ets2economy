@@ -10,8 +10,10 @@ $own = $this->player && $l['seller_type'] === 'player' && (int) $l['seller_id'] 
 <div class="wrap">
   <header class="page-head">
     <nav class="crumbs" aria-label="<?= $this->te('nav.crumbs') ?>"><a href="<?= $this->url('home') ?>"><?= $this->te('nav.home') ?></a> / <a href="<?= $this->url('market') ?>"><?= $this->te('nav.market') ?></a> / <span><?= $this->e($title) ?></span></nav>
+    <div class="vhead"><div>
     <h1><?= $this->e($title) ?></h1>
     <p class="lead"><?= $this->te('vehicle.' . $veh['kind']) ?> · <?= $this->e($veh['plate']) ?></p>
+    </div><?= $this->vehiclePhoto($veh['model_slug'], $title, false) ?></div>
   </header>
   <div class="grid">
     <article class="card">
