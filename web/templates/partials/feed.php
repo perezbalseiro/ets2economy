@@ -13,7 +13,7 @@
       </div>
       <p class="chips"><span class="chip"><?= $this->num($f['distance_km']) ?> km</span><span class="chip"><?= $this->num($f['mass_kg'] / 1000, 1) ?> t</span><span class="chip"><?= $this->e($f['required_license']) ?></span><?php if ($late): ?><span class="chip chip--bad"><?= $this->te('feed.late') ?></span><?php endif ?></p>
     </div>
-    <div class="feed__pay"><span class="muted small"><?= $this->te('feed.paid') ?></span><strong class="pos">+<?= $this->money((int) round($f['reward_cents'] * ($late ? 0.8 : 1))) ?></strong></div>
+    <div class="feed__pay"><span class="muted small"><?= $this->te('feed.paid') ?></span><strong class="pos">+<?= $this->money((int) $f['paid_cents']) ?></strong></div>
   </li>
 <?php endforeach ?>
 </ul>

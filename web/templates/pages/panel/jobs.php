@@ -1,4 +1,5 @@
 <?php
+use Ets2Economy\Domain\Economy;
 use Ets2Economy\Game\Freight;
 
 /** @var \Ets2Economy\Web\View $this */
@@ -14,7 +15,7 @@ $this->meta = ['title' => $this->t('panel.jobs') . ' · ETS2 Economy'];
       <dl class="kv kv--row">
         <div><dt><?= $this->te('jobs.cargo') ?></dt><dd><?= $this->e($this->name($job, 'cargo_name')) ?> · <?= $this->num($job['mass_kg'] / 1000, 1) ?> t</dd></div>
         <div><dt><?= $this->te('jobs.distance') ?></dt><dd><?= $this->num($job['distance_km']) ?> km</dd></div>
-        <div><dt><?= $this->te('jobs.pay') ?></dt><dd><?= $this->money($job['reward_cents']) ?></dd></div>
+        <div><dt><?= $this->te('jobs.pay') ?></dt><dd><?= $this->money(Economy::pay((int) $job['reward_cents'], $own)) ?></dd></div>
         <div><dt><?= $this->te('jobs.deadline') ?></dt><dd><?= $this->e($this->i18n->gameTime((int) $job['deadline_game_time_min'])) ?></dd></div>
       </dl>
       <?php $from = Freight::companyName($job['from_company']); $to = Freight::companyName($job['to_company']) ?>
@@ -35,6 +36,7 @@ $this->meta = ['title' => $this->t('panel.jobs') . ' · ETS2 Economy'];
     <header class="row-head">
       <h1><?= $this->te('jobs.h1', ['city' => $this->name($city)]) ?></h1>
       <p class="muted"><?= $this->te('jobs.lead') ?></p>
+      <p class="muted small"><?= $this->te($own ? 'jobs.pay_owner' : 'jobs.pay_driver', ['pct' => $this->num(Economy::DRIVER_SHARE * 100)]) ?></p>
     </header>
 
     <div class="offers">
@@ -49,8 +51,9 @@ $this->meta = ['title' => $this->t('panel.jobs') . ' · ETS2 Economy'];
           <span class="muted small"><?= $this->num($o['mass_kg'] / 1000, 1) ?> t · <span class="tag"><?= $this->e($this->name($o, 'license_name')) ?></span> · <?= $this->te('jobs.issuer_' . $o['issuer_type']) ?></span>
         </div>
         <div class="offer__pay">
-          <strong><?= $this->money($o['reward_cents']) ?></strong>
-          <span class="muted small"><?= $this->money((int) round($o['reward_cents'] / max(1, $o['distance_km']))) ?>/km</span>
+          <?php $pay = Economy::pay((int) $o['reward_cents'], $own) ?>
+          <strong><?= $this->money($pay) ?></strong>
+          <span class="muted small"><?= $this->money((int) round($pay / max(1, $o['distance_km']))) ?>/km</span>
         </div>
         <div class="offer__act">
           <?php if ($o['locked']): ?>

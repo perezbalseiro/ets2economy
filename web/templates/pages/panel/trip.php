@@ -48,7 +48,7 @@ if (count($line) > 1) {
       <div class="kpi"><span><?= $this->te('trips.damage_' . $what) ?></span><strong class="<?= $dmg >= 0.1 ? 'neg' : '' ?>"><?= $dmg === null ? '—' : ($what === 'cargo' ? '' : '+') . $this->num($dmg * 100, 1) . ' %' ?></strong><?php if ($dmg === null): ?><small class="muted"><?= $this->te('trips.no_data') ?></small><?php endif ?></div>
       <?php endforeach ?>
       <?php if ($t['paid_cents'] !== null): ?>
-      <div class="kpi"><span><?= $this->te('trips.pay_web') ?></span><strong class="<?= $t['paid_cents'] < 0 ? 'neg' : 'pos' ?>"><?= $this->money($t['paid_cents']) ?></strong></div>
+      <div class="kpi"><span><?= $this->te('trips.pay_web') ?></span><strong class="<?= $t['paid_cents'] < 0 ? 'neg' : 'pos' ?>"><?= $this->money($t['paid_cents']) ?></strong><?php if ($t['fuel_cents'] || $t['toll_cents']): ?><small class="muted"><?= $this->te('trips.expenses', ['fuel' => $this->money($t['fuel_cents']), 'toll' => $this->money($t['toll_cents'])]) ?></small><?php endif ?></div>
       <?php elseif ($t['game_revenue'] !== null): ?>
       <div class="kpi"><span><?= $this->te($t['game_revenue'] < 0 ? 'trips.penalty_game' : 'trips.pay_game') ?></span><strong><?= $this->num(abs((int) $t['game_revenue'])) ?> €</strong></div>
       <?php endif ?>
@@ -102,7 +102,7 @@ if (count($line) > 1) {
         <tbody>
           <tr><td></td><td class="small"><?= $this->e($clock($t['started_game_min'])) ?></td><td><?= $this->te('trips.ev.start') ?></td><td class="small"><?= $this->e(implode(' · ', array_filter([$this->tripCity($t, 'from'), $t['from_company_name']]))) ?></td></tr>
           <?php foreach ($log as $i => $ev): $bad = in_array($ev['type'], Trips::INCIDENTS, true); ?>
-          <tr><td class="num muted"><?= $i + 1 ?></td><td class="small"><?= $this->e($clock($ev['game_time'])) ?></td><td class="<?= $bad ? 'neg' : '' ?>"><?= $this->te('trips.ev.' . $ev['type']) ?></td><td class="small"><?= $this->e($this->tripEvent($ev['type'], $ev['data'])) ?></td></tr>
+          <tr><td class="num muted"><?= $i + 1 ?></td><td class="small"><?= $this->e($clock($ev['game_time'])) ?></td><td class="<?= $bad ? 'neg' : '' ?>"><?= $this->te('trips.ev.' . $ev['type']) ?></td><td class="small"><?= $this->e($this->tripEvent($ev['type'], $ev['data'], $ev['charged'])) ?></td></tr>
           <?php endforeach ?>
           <?php if ($t['status'] !== 'in_progress'): ?>
           <tr><td></td><td class="small"><?= $this->e($clock($t['finished_game_min'])) ?></td><td class="<?= $t['status'] === 'delivered' ? 'pos' : 'neg' ?>"><?= $this->te('trips.ev.' . $t['status']) ?></td><td class="small"><?= $t['status'] === 'delivered' ? $this->e(implode(' · ', array_filter([$this->tripCity($t, 'to'), $t['to_company_name'], $late ? $this->t('trips.late') : '']))) : '' ?></td></tr>

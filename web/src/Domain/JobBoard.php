@@ -126,8 +126,9 @@ final class JobBoard
             }
             [$to, $km, $receiver] = $this->destination($pool, $code);
             $mass = (int) $cargo['mass_max_kg'];
-            $reward = (int) round($km * (int) $cargo['rate_cents_km'] * (0.9 + mt_rand(0, 20) / 100) / 100) * 100;
-            $jobIns->execute([$code, $mass, $license, max(5000, $reward), self::allowedMinutes($km)]);
+            $rate = (int) $cargo['rate_cents_km'] * ($license === Licenses::INTERNATIONAL ? Economy::INTERNATIONAL_BONUS : 1);
+            $freight = (int) round($km * $rate * (0.9 + mt_rand(0, 20) / 100) / 100) * 100;
+            $jobIns->execute([$code, $mass, $license, max(Economy::MIN_FREIGHT_CENTS, $freight), self::allowedMinutes($km)]);
             $id = (int) $this->db->lastInsertId();
             $legIns->execute([$id, $sender, $from, $receiver, $to, $km]);
         }
@@ -252,31 +253,43 @@ final class JobBoard
 
     /**
      * Liquida la entrega que confirma la telemetría del cliente. En la alpha también se puede simular desde la web (tiempo de
-     * viaje a velocidad media, sin daños); solo entonces suma los km del trabajo, porque los reales los apunta la telemetría. Devuelve el pago en céntimos. Si ya hay una transacción abierta, trabaja dentro de ella.
+     * viaje a velocidad media, sin daños); solo entonces suma los km del trabajo, porque los reales los apunta la telemetría.
+     * Con camión propio o alquilado cobra el flete entero y paga el gasóleo y los peajes; con el de la empresa, su parte y sin gastos.
+     * Si ya hay una transacción abierta, trabaja dentro de ella.
+     *
+     * @param ?array{km:float, litres:float, toll_cents:int} $trip lo medido en el viaje; null si es simulado
+     * @param ?bool $ownTruck si ha conducido su camión; null = el que tenga elegido en la web
+     * @return array{pay_cents:int, fuel_cents:int, toll_cents:int, late:bool, job:array}
      */
-    public function deliver(array $player, int $durationMin, float $cargoDamage = 0.0, bool $addKm = true): array
+    public function deliver(array $player, int $durationMin, float $cargoDamage = 0.0, bool $addKm = true, ?array $trip = null, ?bool $ownTruck = null): array
     {
         $job = $this->active((int) $player['id']) ?? throw new GameError('err.job_none');
         $arrival = (int) $player['game_time_min'] + $durationMin;
         $late = $arrival > (int) $job['deadline_game_time_min'];
-        $pay = (int) round((int) $job['reward_cents'] * ($late ? 1 - self::LATE_PENALTY : 1) * (1 - min(1.0, $cargoDamage)));
+        $ownTruck ??= self::ownTruck($player);
+        $pay = (int) round(Economy::pay((int) $job['reward_cents'], $ownTruck) * ($late ? 1 - self::LATE_PENALTY : 1) * (1 - min(1.0, $cargoDamage)));
+        $fuel = $ownTruck ? Economy::fuel($trip['km'] ?? (float) $job['distance_km'], $trip['litres'] ?? null) : 0;
+        $toll = $ownTruck ? ($trip['toll_cents'] ?? 0) : 0;
         $own = !$this->db->inTransaction();
         if ($own) {
             $this->db->beginTransaction();
         }
         try {
-            $this->db->prepare("UPDATE jobs SET status = 'delivered' WHERE id = ?")->execute([$job['id']]);
+            $this->db->prepare("UPDATE jobs SET status = 'delivered', paid_cents = ? WHERE id = ?")->execute([$pay, $job['id']]);
             $this->db->prepare('UPDATE job_legs SET delivered_game_time_min = ?, cargo_damage = ? WHERE job_id = ? AND seq = 1')
                 ->execute([$arrival, $cargoDamage, $job['id']]);
             $this->db->prepare(
                 'UPDATE players SET current_city = ?, game_time_min = ?, driven_km = driven_km + ?, deliveries = deliveries + 1,
                  reputation = reputation + ? WHERE id = ?'
             )->execute([$job['to_city'], $arrival, $addKm ? $job['distance_km'] : 0, $late ? -1 : 1, $player['id']]);
-            $this->ledger->post(
-                "Porte #{$job['id']} {$job['from_city']} → {$job['to_city']}",
-                [$this->ledger->account('player', (int) $player['id'], 'cash') => $pay, $this->ledger->account('system', null, 'jobs') => -$pay],
-                'job', (int) $job['id'], $arrival
-            );
+            $cash = $this->ledger->account('player', (int) $player['id'], 'cash');
+            $route = "#{$job['id']} {$job['from_city']} → {$job['to_city']}";
+            $this->ledger->post("Porte {$route}", [$cash => $pay, $this->ledger->account('system', null, 'jobs') => -$pay], 'job', (int) $job['id'], $arrival);
+            foreach (['fuel' => ['Gasóleo', $fuel], 'toll' => ['Peajes', $toll]] as $kind => [$name, $cents]) {
+                if ($cents > 0) {
+                    $this->ledger->post("{$name} {$route}", [$cash => -$cents, $this->ledger->account('system', null, $kind) => $cents], $kind, (int) $job['id'], $arrival);
+                }
+            }
             if ($addKm) {
                 // Entrega simulada: los vehículos del jugador también hacen el viaje
                 (new VehicleState($this->db))->travel((int) $player['id'], (int) $job['distance_km']);
@@ -290,6 +303,12 @@ final class JobBoard
             }
             throw $e;
         }
-        return ['pay_cents' => $pay, 'late' => $late, 'job' => $job];
+        return ['pay_cents' => $pay, 'fuel_cents' => $fuel, 'toll_cents' => $toll, 'late' => $late, 'job' => $job];
+    }
+
+    /** ¿Conduce un camión propio o alquilado? players.active_truck_id es el elegido en la web; vacío, el de la empresa. */
+    public static function ownTruck(array $player): bool
+    {
+        return ($player['active_truck_id'] ?? null) !== null;
     }
 }

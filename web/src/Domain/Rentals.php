@@ -5,15 +5,13 @@ namespace Ets2Economy\Domain;
 
 /**
  * Alquiler de vehículos y garajes, del sistema o de otro jugador.
- * - Cada mes se paga por adelantado y corre con el reloj de juego de quien alquila.
+ * - Cada mes (Economy::MONTH_MIN) se paga por adelantado y corre con el reloj de juego de quien alquila.
  * - Quien alquila lo devuelve cuando quiera, sin recuperar el mes pagado. El dueño puede no renovar: acaba con ese mes.
  * - Si no hay dinero para el mes siguiente, o quien alquila deja de jugar, vuelve a su dueño.
  * No lleva fianza: los golpes se descuentan del pago de cada trabajo.
  */
 final class Rentals
 {
-    /** Un mes de pago, en minutos del reloj de juego (7 días). */
-    public const MONTH_MIN = 10080;
     /** Alquiler mensual de un vehículo del sistema, sobre lo que vale ahora, y mínimo. */
     public const VEHICLE_RATE = 0.015;
     public const VEHICLE_MIN_CENTS = 40000;
@@ -51,7 +49,7 @@ final class Rentals
         $now = (int) $player['game_time_min'];
         $this->db->prepare('INSERT INTO rentals (asset, asset_id, renter_player_id, rent_cents, started_game_min, paid_until_game_min, start_km)
                             VALUES (?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$asset, $id, $renter, $rentCents, $now, $now + self::MONTH_MIN, $this->odometer($asset, $id)]);
+            ->execute([$asset, $id, $renter, $rentCents, $now, $now + Economy::MONTH_MIN, $this->odometer($asset, $id)]);
         $rental = (int) $this->db->lastInsertId();
         $this->charge($asset, $id, $renter, $rentCents, $now);
         $this->setRenter($asset, $id, $renter);
@@ -183,7 +181,7 @@ final class Rentals
                 return;
             }
             $this->charge($r['asset'], (int) $r['asset_id'], $renter, $rent, $until);
-            $until += self::MONTH_MIN;
+            $until += Economy::MONTH_MIN;
             $this->db->prepare('UPDATE rentals SET paid_until_game_min = ?, last_paid_at = NOW() WHERE id = ?')->execute([$until, $id]);
         }
     }

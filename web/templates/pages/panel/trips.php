@@ -23,7 +23,7 @@ $link = fn (?string $f, int $p = 1): string => $this->url('panel.trips') . (($q 
       <div class="kpi"><span><?= $this->te('trips.kpi_cities') ?></span><strong><?= $this->num($c['cities']) ?></strong></div>
       <div class="kpi"><span><?= $this->te('trips.kpi_on_time') ?></span><strong><?= $c['timed'] ? $this->num(100 * $c['on_time'] / $c['timed']) . ' %' : '—' ?></strong><small class="muted"><?= $this->te('trips.kpi_on_time_note', ['n' => (int) $c['on_time'], 'total' => (int) $c['timed']]) ?></small></div>
       <div class="kpi"><span><?= $this->te('trips.kpi_damage') ?></span><strong><?= $c['damage'] === null ? '—' : $this->num($c['damage'] * 100, 1) . ' %' ?></strong><small class="muted"><?= $c['truck_damage'] === null ? $this->te('trips.kpi_damage_no_truck') : $this->te('trips.kpi_damage_truck', ['n' => $this->num($c['truck_damage'] * 100, 1)]) ?></small></div>
-      <div class="kpi"><span><?= $this->te('trips.kpi_fines') ?></span><strong><?= $this->num($c['fines']) ?></strong><small class="muted"><?= $this->te('trips.kpi_fines_note', ['amount' => $this->num($c['fines_amount'])]) ?></small></div>
+      <div class="kpi"><span><?= $this->te('trips.kpi_fines') ?></span><strong><?= $this->num($c['fines']) ?></strong><small class="muted"><?= $this->te('trips.kpi_fines_note', ['amount' => $this->money($c['fines_cents'])]) ?></small></div>
       <div class="kpi"><span><?= $this->te('trips.kpi_clean') ?></span><strong><?= $this->num(100 * $clean / $c['trips']) ?> %</strong><small class="muted"><?= $this->te('trips.kpi_clean_note', ['n' => $clean, 'total' => (int) $c['trips']]) ?></small></div>
     </div>
     <?php endif ?>
