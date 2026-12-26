@@ -82,6 +82,7 @@ final class View
         'panel.fleet' => '<path d="M2 6h11v10H2zM13 9h4l4 4v3h-8z"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
         'panel.garages' => '<path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8M7 17h10"/>',
         'panel.workshop' => '<path d="M14.7 6.3a4 4 0 0 0-5.4 5l-6 6a1.9 1.9 0 0 0 2.7 2.7l6-6a4 4 0 0 0 5-5.4l-2.6 2.6-2.3-.6-.6-2.3z"/>',
+        'panel.insurance' => '<path d="M12 3l8 3v5c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
         'panel.licenses' => '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.7-1.6 1.8-2.3 3-2.3s2.3.7 3 2.3M14 10h4M14 13h3"/>',
         'panel.ledger' => '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
         'panel.settings' => '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
@@ -226,6 +227,8 @@ final class View
             $r['reference_type'] === 'license_refund' => $this->t('ledger.license_refund'),
             $r['description'] === 'Fondos iniciales' => $this->t('ledger.grant'),
             $r['reference_type'] === 'grant_topup' => $this->t('ledger.grant_topup'),
+            str_starts_with((string) $r['reference_type'], 'insurance_') && preg_match('/^Seguro (\w+)(?: · (.+))?$/u', $r['description'], $m) === 1
+                => $this->t('ledger.' . $r['reference_type'], ['product' => mb_strtolower($this->t('ins.product.' . $m[1]))]) . (isset($m[2]) ? ' · ' . $m[2] : ''),
             preg_match('/^(vehicle|garage)_/', (string) $r['reference_type']) === 1 && $this->i18n->has('ledger.' . $r['reference_type'])
                 => $this->t('ledger.' . $r['reference_type'], ['v' => $r['description']]),
             default => $r['description'],

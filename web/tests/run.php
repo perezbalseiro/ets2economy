@@ -223,6 +223,24 @@ check(VehicleMarket::dealerPrice($nv, 0) <= 0.95 * $nv, 'mercado: un usado nunca
 check(App::cents('45.000') === 4500000 && App::cents('45000,50') === 4500050 && App::cents('1.250,5 €') === 125050 && App::cents('1.250,5 v€') === 125050 && App::cents('v€45') === 4500 && App::cents('abc') === 0,
     'mercado: importes escritos por el jugador');
 
+// Seguros: primas, revisión anual y reclamación por la carga
+use Ets2Economy\Domain\Insurance;
+check(Insurance::base('full', 'truck', 20000000) === 700000 && Insurance::base('full', 'truck', 5000000) === 350000, 'seguros: todo riesgo, 3,5 % del valor con un mínimo');
+check(Insurance::premium(180000, 125, 10) === 247500, 'seguros: prima con coeficiente y recargo');
+$clean = ['bonus' => 100, 'clean_years' => 0, 'floor_years' => 0, 'claims' => 0, 'offences' => 0];
+check(Insurance::review($clean, true)['bonus'] === 95 && Insurance::review($clean, false)['bonus'] === 100, 'seguros: un año limpio solo cuenta estando asegurado');
+check(Insurance::review(['claims' => 2] + $clean, true)['bonus'] === 156, 'seguros: dos partes, 1,25 por 1,25');
+check(Insurance::review(['claims' => 50] + $clean, true)['bonus'] === Insurance::BONUS_MAX, 'seguros: tope del coeficiente');
+check(Insurance::review(['bonus' => 50, 'floor_years' => 3, 'claims' => 1] + $clean, true)['bonus'] === 50, 'seguros: primer parte perdonado tras 3 años en el mínimo');
+check(Insurance::review(['bonus' => 195, 'clean_years' => 1] + $clean, true)['bonus'] === 100, 'seguros: dos años limpios borran la subida');
+check(Insurance::review(['offences' => 75] + $clean, true)['surcharge'] === Insurance::SURCHARGE_MAX, 'seguros: tope del recargo por multas');
+for ($d = $clean, $y = 0; $y < 20; $y++) {
+    $d = Insurance::review($d, true);
+}
+check($d['bonus'] === Insurance::BONUS_MIN, 'seguros: el coeficiente no baja del mínimo');
+check(Insurance::goodsClaim(0.029, 20000, 100000) === 0 && Insurance::goodsClaim(0.05, 20000, 100000) === 100000 && Insurance::goodsClaim(0.5, 20000, 100000) === 200000,
+    'seguros: la carga se reclama desde el 3 % y como mucho dos fletes');
+
 // 10. Seguridad: TOTP (vectores de la RFC 6238), cifrado de secretos, QR, contraseñas y cabeceras
 use Ets2Economy\Security\Auth;
 use Ets2Economy\Security\Headers;

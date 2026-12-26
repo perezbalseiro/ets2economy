@@ -10,6 +10,7 @@ use Ets2Economy\Domain\GameError;
 use Ets2Economy\Domain\GameLink;
 use Ets2Economy\Domain\Garages;
 use Ets2Economy\Domain\Geo;
+use Ets2Economy\Domain\Insurance;
 use Ets2Economy\Domain\JobBoard;
 use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Licenses;
@@ -122,6 +123,11 @@ final class App
                     $this->player = (new Players($this->db()))->byUser($uid); // ha cambiado su dinero
                 }
             }
+        }
+
+        if ($this->player && str_starts_with($this->route, 'panel') && $method === 'GET') {
+            // Renovaciones y plazos vencidos antes de enseñar el saldo
+            $this->insurance()->tick((int) $this->player['id']);
         }
 
         try {
@@ -441,6 +447,8 @@ final class App
             'home' => $this->city($p['residence_city']),
             'dlcs' => $players->dlcs((int) $p['id']),
             'feed' => (new Activity($this->db()))->recentDeliveries(5, (int) $p['id']),
+            'uninsured' => $this->insurance()->uninsuredTrucks((int) $p['id']),
+            'openClaims' => count(array_filter($this->insurance()->claims((int) $p['id']), static fn (array $c) => $c['status'] === 'open')),
         ]);
     }
 
@@ -610,6 +618,24 @@ final class App
         $vehicles = array_map(static fn (array $r) => $r + ['quote' => $workshop->quote($r), 'log' => $state->history((int) $r['id'], 10), 'driving' => in_array($r['id'], $driving, true)], $q->fetchAll());
         usort($vehicles, static fn (array $a, array $b) => $b['driving'] <=> $a['driving']);
         return $v->render('panel/workshop', ['vehicles' => $vehicles, 'cash' => $this->ledger()->balance($this->ledger()->account('player', $id, 'cash'))]);
+    }
+
+    private function insurance(): Insurance
+    {
+        return new Insurance($this->db(), $this->ledger());
+    }
+
+    private function pagePanelInsurance(View $v): string
+    {
+        $id = (int) $this->player['id'];
+        $insurance = $this->insurance();
+        $driver = $insurance->driver($id);
+        $insured = $insurance->policies($id);
+        return $v->render('panel/insurance', $insurance->offers($id) + [
+            'driver' => $driver, 'insured' => $insured, 'claims' => $insurance->claims($id), 'uninsured' => $insurance->uninsuredTrucks($id),
+            'next' => Insurance::review($driver, $insured !== []), 'nextIfFiled' => Insurance::review(['claims' => $driver['claims'] + 1] + $driver, true),
+            'cash' => $this->ledger()->balance($this->ledger()->account('player', $id, 'cash')),
+        ]);
     }
 
     private function pagePanelLicenses(View $v): string
@@ -817,6 +843,29 @@ final class App
                 case 'panel.garages':
                     if (!$this->postRental($p, $in)) {
                         $this->postGarage($p, $in);
+                    }
+                    break;
+                case 'panel.insurance':
+                    $insurance = $this->insurance();
+                    switch ($in['action'] ?? '') {
+                        case 'buy':
+                            $insurance->buy((int) $p['id'], (string) ($in['product'] ?? ''), isset($in['vehicle']) ? (int) $in['vehicle'] : null);
+                            Session::flash('ok', 'flash.ins_bought');
+                            break;
+                        case 'renew':
+                            $insurance->setAutoRenew((int) $p['id'], (int) ($in['policy'] ?? 0), !empty($in['on']));
+                            Session::flash('ok', 'flash.saved');
+                            break;
+                        case 'file':
+                            $paid = $insurance->decide((int) $p['id'], (int) ($in['claim'] ?? 0), true);
+                            Session::flash('ok', 'flash.ins_paid', ['amount' => $this->i18n->money($paid)]);
+                            break;
+                        case 'waive':
+                            $insurance->decide((int) $p['id'], (int) ($in['claim'] ?? 0), false);
+                            Session::flash('info', 'flash.ins_waived');
+                            break;
+                        default:
+                            throw new NotFound();
                     }
                     break;
                 case 'panel.licenses':

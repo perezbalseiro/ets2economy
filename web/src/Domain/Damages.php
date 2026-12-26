@@ -49,6 +49,7 @@ final class Damages
                     $this->charge($playerId, $kind, $vehicle, $cost, $tripId, $gameTime);
                 }
             }
+            (new Insurance($this->db, $this->ledger))->vehicleDamage($playerId, $vehicle ? (int) $vehicle['id'] : null, $owned, $cost, $tripId);
             if ($vehicle && $vehicle['owner_type'] === 'dealer') {
                 // El sistema repara y revisa los suyos a cada vuelta
                 $state->repair((int) $vehicle['id'], VehicleState::parts($vehicle));

@@ -66,6 +66,14 @@ final class Trips
         return (float) $q->fetchColumn();
     }
 
+    /** Camión de la web con el que se hizo el viaje; null si era del sistema. */
+    public function truckId(int $tripId): ?int
+    {
+        $q = $this->db->prepare('SELECT truck_vehicle_id FROM trips WHERE id = ?');
+        $q->execute([$tripId]);
+        return ((int) $q->fetchColumn()) ?: null;
+    }
+
     /** Lo que ha gastado el camión en el viaje. Los peajes incluyen los barcos y trenes. @return array{km:float, litres:float, toll_cents:int} */
     public function running(int $tripId): array
     {

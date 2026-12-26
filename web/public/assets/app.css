@@ -557,3 +557,11 @@ a.tile .price { margin-top: auto; }
     .workshop .workshop__parts td:nth-child(-n+2) { flex: 0 0 100%; }
     .workshop__parts td:empty { display: none; }
 }
+
+/* Seguros */
+.ins-claim { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; justify-content: space-between; padding-top: .8rem; border-top: 1px solid var(--line); }
+.ins-claim form { display: flex; flex-wrap: wrap; gap: .5rem; }
+.ins-option { display: grid; gap: .5rem; padding-top: .7rem; border-top: 1px solid var(--line); }
+.panel__main > section { min-width: 0; }
+.panel__main > section > h2 { margin-bottom: .8rem; }
+.ins-claim .btn, .ins-option .btn { white-space: normal; }

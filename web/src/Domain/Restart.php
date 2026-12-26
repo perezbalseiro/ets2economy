@@ -24,6 +24,9 @@ final class Restart
                 $this->deleteCompany((int) $company);
             }
             (new Garages($this->db, $this->ledger))->surrender($playerId);
+            foreach (['insurance_claims', 'insurance_policies', 'insurance_drivers'] as $table) {
+                $this->exec("DELETE FROM {$table} WHERE player_id = ?", $playerId);
+            }
             $this->deleteVehicles('player', $playerId);
             $this->closeAccounts('player', $playerId);
             // El historial contable se conserva cuadrado en las cuentas antiguas; la nueva carrera abre las suyas
