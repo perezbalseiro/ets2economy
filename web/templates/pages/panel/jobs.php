@@ -30,7 +30,7 @@ $this->meta = ['title' => $this->t('panel.jobs') . ' · ETS2 Economy'];
     <header class="row-head">
       <h1><?= $this->te('jobs.h1', ['city' => $this->name($city)]) ?></h1>
       <p class="muted"><?= $this->te('jobs.lead') ?></p>
-      <p class="muted small"><?= $this->te($own ? 'jobs.pay_owner' : 'jobs.pay_driver', ['pct' => $this->num(Economy::DRIVER_SHARE * 100)]) ?></p>
+      <p class="muted small"><?= $this->te($own ? 'jobs.pay_owner' : 'jobs.pay_driver', ['pct' => $this->num(Economy::DRIVER_SHARE * 100)]) ?><?php if ($company): ?> <?= $this->te('jobs.pay_company', ['name' => $company['name'], 'pct' => $company['driver_share_pct']]) ?><?php endif ?></p>
     </header>
 
     <div class="offers">

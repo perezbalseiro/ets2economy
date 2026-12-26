@@ -254,11 +254,12 @@ final class JobBoard
     /**
      * Liquida la entrega que confirma la telemetría del cliente. Los km no los suma aquí: los apunta la telemetría.
      * Con camión propio o alquilado cobra el flete entero y paga el gasóleo y los peajes; con el de la empresa, su parte y sin gastos.
+     * Si tiene empresa, cobra y paga ella, y al conductor le llega su parte del beneficio.
      * Si ya hay una transacción abierta, trabaja dentro de ella.
      *
      * @param ?array{km:float, litres:float, toll_cents:int} $trip lo medido en el viaje; null si no se siguió
      * @param ?bool $ownTruck si ha conducido su camión; null = el que tenga elegido en la web
-     * @return array{pay_cents:int, fuel_cents:int, toll_cents:int, late:bool, job:array}
+     * @return array{pay_cents:int, fuel_cents:int, toll_cents:int, wage_cents:?int, late:bool, job:array}
      */
     public function deliver(array $player, int $durationMin, float $cargoDamage = 0.0, ?array $trip = null, ?bool $ownTruck = null): array
     {
@@ -280,12 +281,19 @@ final class JobBoard
             $this->db->prepare(
                 'UPDATE players SET current_city = ?, game_time_min = ?, deliveries = deliveries + 1, reputation = reputation + ? WHERE id = ?'
             )->execute([$job['to_city'], $arrival, $late ? -1 : 1, $player['id']]);
-            $cash = $this->ledger->account('player', (int) $player['id'], 'cash');
+            $wallets = (new Wallets($this->db, $this->ledger));
+            $cash = $wallets->business((int) $player['id'])['account'];
             $route = "#{$job['id']} {$job['from_city']} → {$job['to_city']}";
             $this->ledger->post("Porte {$route}", [$cash => $pay, $this->ledger->account('system', null, 'jobs') => -$pay], 'job', (int) $job['id'], $arrival);
             foreach (['fuel' => ['Gasóleo', $fuel], 'toll' => ['Peajes', $toll]] as $kind => [$name, $cents]) {
                 if ($cents > 0) {
                     $this->ledger->post("{$name} {$route}", [$cash => -$cents, $this->ledger->account('system', null, $kind) => $cents], $kind, (int) $job['id'], $arrival);
+                }
+            }
+            if ($company = $wallets->company((int) $player['id'])) {
+                $wage = Companies::wage($pay, $fuel + $toll, (int) $company['driver_share_pct']);
+                if ($wage > 0) {
+                    $this->ledger->post($route, [$cash => -$wage, $wallets->get((int) $player['id'], 'personal')['account'] => $wage], 'company_wage', (int) $job['id'], $arrival);
                 }
             }
             if ($own) {
@@ -297,7 +305,7 @@ final class JobBoard
             }
             throw $e;
         }
-        return ['pay_cents' => $pay, 'fuel_cents' => $fuel, 'toll_cents' => $toll, 'late' => $late, 'job' => $job];
+        return ['pay_cents' => $pay, 'fuel_cents' => $fuel, 'toll_cents' => $toll, 'wage_cents' => $wage ?? null, 'late' => $late, 'job' => $job];
     }
 
     /** ¿Conduce un camión propio o alquilado? players.active_truck_id es el elegido en la web; vacío, el de la empresa. */

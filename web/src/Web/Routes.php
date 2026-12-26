@@ -42,6 +42,7 @@ final class Routes
         'panel.ledger'  => ['es' => 'panel/economia',   'en' => 'dashboard/economy', 'cat' => 'panel'],
         'panel.bank'    => ['es' => 'panel/banco',      'en' => 'dashboard/bank', 'cat' => 'panel'],
         'panel.loan'    => ['es' => 'panel/banco/{slug}', 'en' => 'dashboard/bank/{slug}', 'cat' => 'panel'],
+        'panel.company' => ['es' => 'panel/empresa',    'en' => 'dashboard/company', 'cat' => 'panel'],
         'panel.fleet'   => ['es' => 'panel/flota',      'en' => 'dashboard/fleet', 'cat' => 'panel'],
         'panel.vehicle' => ['es' => 'panel/flota/{slug}', 'en' => 'dashboard/fleet/{slug}', 'cat' => 'panel'],
         'panel.store'   => ['es' => 'panel/tienda',     'en' => 'dashboard/store', 'cat' => 'panel'],
@@ -85,7 +86,7 @@ final class Routes
         'panel.jobs'     => ['panel.jobs'],
         'panel.trips'    => ['panel.trips', 'panel.trip'],
         'panel.travel'   => ['panel.travel'],
-        'companies'      => ['companies', 'company'],
+        'panel.company'  => ['panel.company', 'companies', 'company'],
         'panel.settings' => self::SETTINGS_TABS,
     ];
 

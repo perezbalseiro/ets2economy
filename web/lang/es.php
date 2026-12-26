@@ -214,7 +214,7 @@ return [
     'companies.meta_description' => 'Clasificación de las empresas de transportes de los jugadores de ETS2 Economy por garajes y flota.',
     'companies.h1' => 'Empresas',
     'companies.lead' => 'Las empresas de los jugadores, ordenadas por garajes y flota.',
-    'companies.empty' => 'Aún no hay empresas: en la alpha todos empiezan como conductores asalariados.',
+    'companies.empty' => 'Aún no hay empresas. Puedes crear la primera desde tu panel.',
     'companies.name' => 'Empresa',
     'companies.hq' => 'Sede',
     'companies.garages' => 'Garajes',

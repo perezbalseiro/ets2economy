@@ -607,3 +607,6 @@ a.tile .price { margin-top: auto; }
 .panel__main > section { min-width: 0; }
 .panel__main > section > h2 { margin-bottom: .8rem; }
 .ins-claim .btn, .ins-option .btn { white-space: normal; }
+
+/* Empresa: en pantallas estrechas su saldo se ve en «Mi empresa», no en la cabecera */
+@media (max-width: 720px) { .cash--company { display: none; } }

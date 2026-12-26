@@ -209,7 +209,7 @@ return [
     'companies.meta_description' => 'Ranking of player-run haulage companies in ETS2 Economy by garages and fleet.',
     'companies.h1' => 'Companies',
     'companies.lead' => 'Player companies, ranked by garages and fleet.',
-    'companies.empty' => 'No companies yet: in the alpha everyone starts as an employed driver.',
+    'companies.empty' => 'No companies yet. You can start the first one from your dashboard.',
     'companies.name' => 'Company',
     'companies.hq' => 'Headquarters',
     'companies.garages' => 'Garages',

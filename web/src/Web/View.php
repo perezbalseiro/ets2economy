@@ -94,7 +94,7 @@ final class View
         'panel.ledger' => '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
         'panel.bank' => '<path d="M3 9l9-5 9 5v1H3zM5 10v8M10 10v8M14 10v8M19 10v8M3 20h18"/>',
         'market' => '<path d="M4 10v10h16V10M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M10 20v-5h4v5"/>',
-        'companies' => '<path d="M4 21V4h10v17M14 9h6v12M2 21h20"/><path d="M8 8h2M8 12h2M8 16h2M17 13h.01M17 17h.01"/>',
+        'panel.company' => '<path d="M4 21V4h10v17M14 9h6v12M2 21h20"/><path d="M8 8h2M8 12h2M8 16h2M17 13h.01M17 17h.01"/>',
         // Iconos sueltos para botones, pestañas y títulos de bloque
         'wallet' => '<path d="M19 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V6"/><path d="M21 12h-4a2 2 0 0 0 0 4h4"/>',
         'truck' => '<path d="M2 6h11v10H2zM13 9h4l4 4v3h-8z"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
@@ -289,6 +289,7 @@ final class View
         return match (true) {
             $r['reference_type'] === 'job' => $this->t('ledger.job', ['id' => $r['reference_id'], 'route' => $route]),
             in_array($r['reference_type'], ['fuel', 'toll'], true) => $this->t('ledger.' . $r['reference_type'], ['id' => $r['reference_id'], 'route' => $route]),
+            $r['reference_type'] === 'company_wage' => $this->t('ledger.company_wage', ['id' => $r['reference_id'], 'route' => $route]),
             $r['reference_type'] === 'intro_job' => $this->t('ledger.intro_job'),
             $r['reference_type'] === 'fine' => $this->t('ledger.fine'),
             $r['reference_type'] === 'trip' => $this->t('ledger.trip', ['mode' => mb_strtolower($this->t('travel.mode_' . $r['trip_mode'])), 'route' => $route]),
@@ -299,7 +300,7 @@ final class View
             $r['reference_type'] === 'grant_topup' => $this->t('ledger.grant_topup'),
             str_starts_with((string) $r['reference_type'], 'insurance_') && preg_match('/^Seguro (\w+)(?: · (.+))?$/u', $r['description'], $m) === 1
                 => $this->t('ledger.' . $r['reference_type'], ['product' => mb_strtolower($this->t('ins.product.' . $m[1]))]) . (isset($m[2]) ? ' · ' . $m[2] : ''),
-            preg_match('/^(vehicle|garage)_/', (string) $r['reference_type']) === 1 && $this->i18n->has('ledger.' . $r['reference_type'])
+            preg_match('/^(vehicle|garage|company)_/', (string) $r['reference_type']) === 1 && $this->i18n->has('ledger.' . $r['reference_type'])
                 => $this->t('ledger.' . $r['reference_type'], ['v' => $r['description']]),
             str_starts_with((string) $r['reference_type'], 'loan_') => $this->t('ledger.' . $r['reference_type'], ['v' => $r['description']]),
             default => $r['description'],

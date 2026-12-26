@@ -8,6 +8,7 @@ namespace Ets2Economy\Domain;
  * - Cada mes (Economy::MONTH_MIN) se paga por adelantado y corre con el reloj de juego de quien alquila.
  * - Quien alquila lo devuelve cuando quiera, sin recuperar el mes pagado. El dueño puede no renovar: acaba con ese mes.
  * - Si no hay dinero para el mes siguiente, o quien alquila deja de jugar, vuelve a su dueño.
+ * Si quien alquila tiene empresa, paga ella.
  * No lleva fianza: los golpes se descuentan del pago de cada trabajo.
  */
 final class Rentals
@@ -42,10 +43,7 @@ final class Rentals
     public function start(array $player, string $asset, int $id, int $rentCents): int
     {
         $renter = (int) $player['id'];
-        $cash = $this->ledger->account('player', $renter, 'cash');
-        if ($this->ledger->balanceForUpdate($cash) < $rentCents) {
-            throw new GameError('err.no_money');
-        }
+        (new Wallets($this->db, $this->ledger))->payer($renter, $rentCents);
         $now = (int) $player['game_time_min'];
         $this->db->prepare('INSERT INTO rentals (asset, asset_id, renter_player_id, rent_cents, started_game_min, paid_until_game_min, start_km)
                             VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -171,7 +169,7 @@ final class Rentals
             }
             return;
         }
-        $cash = $this->ledger->account('player', $renter, 'cash');
+        $cash = (new Wallets($this->db, $this->ledger))->business($renter)['account'];
         $rent = (int) $r['rent_cents'];
         while ($until <= $now) {
             if ($this->ledger->balanceForUpdate($cash) < $rent) {
@@ -210,7 +208,7 @@ final class Rentals
         $q = $this->db->prepare($asset === 'vehicle' ? "SELECT CONCAT(model, ' (', plate, ')') FROM vehicles WHERE id = ?"
             : 'SELECT c.name FROM garages g JOIN cities c ON c.code = g.city_code WHERE g.id = ?');
         $q->execute([$id]);
-        $this->ledger->post((string) $q->fetchColumn(), [$this->ledger->account('player', $renter, 'cash') => -$cents, $to => $cents],
+        $this->ledger->post((string) $q->fetchColumn(), [(new Wallets($this->db, $this->ledger))->business($renter)['account'] => -$cents, $to => $cents],
             $asset . '_rent', $id, $gameTime);
     }
 

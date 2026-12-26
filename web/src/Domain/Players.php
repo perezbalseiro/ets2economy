@@ -73,14 +73,17 @@ final class Players
         }
     }
 
+    /** El jugador con sus saldos: cash_cents, el personal, y company_cash_cents, el de su empresa (null si no tiene). */
     public function byUser(int $userId): ?array
     {
         $q = $this->db->prepare(
             "SELECT p.*, u.display_name, u.email, u.locale, u.avatar, u.totp_enabled_at, u.email_verified_at,
                     (SELECT COALESCE(SUM(lp.amount_cents), 0) FROM ledger_accounts a JOIN ledger_postings lp ON lp.account_id = a.id
                      WHERE a.owner_type = 'player' AND a.owner_id = p.id AND a.kind = 'cash') AS cash_cents,
+                    (SELECT COALESCE(SUM(lp.amount_cents), 0) FROM ledger_accounts a JOIN ledger_postings lp ON lp.account_id = a.id
+                     WHERE a.owner_type = 'company' AND a.owner_id = co.id AND a.kind = 'cash') * (co.id > 0) AS company_cash_cents,
                     (SELECT j.id FROM jobs j WHERE j.assigned_player_id = p.id AND j.status IN ('assigned','in_progress') LIMIT 1) AS active_job_id
-             FROM players p JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND u.deleted_at IS NULL"
+             FROM players p JOIN users u ON u.id = p.user_id LEFT JOIN companies co ON co.owner_player_id = p.id WHERE p.user_id = ? AND u.deleted_at IS NULL"
         );
         $q->execute([$userId]);
         return $q->fetch() ?: null;

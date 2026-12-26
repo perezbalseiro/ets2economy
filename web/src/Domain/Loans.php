@@ -45,7 +45,7 @@ final class Loans
     public const RATES = [80 => 550, 65 => 695, 50 => 850, 35 => 995];
 
     /** Movimientos que no son gastos corrientes: inversiones, financiación y ajustes. */
-    private const NOT_RUNNING = "'^(vehicle_(new|used|private|buyback|part)|garage_(buy|private|upgrade|buyback)|loan_|license|grant|restart)'";
+    private const NOT_RUNNING = "'^(vehicle_(new|used|private|buyback|part)|garage_(buy|private|upgrade|buyback)|loan_|license|grant|restart|company_(setup|transfer))'";
 
     public function __construct(private readonly \PDO $db, private readonly Ledger $ledger)
     {
@@ -134,7 +134,7 @@ final class Loans
         $q = $this->db->prepare(
             "SELECT COALESCE(SUM(p.amount_cents), 0) FROM ledger_postings p JOIN ledger_transactions t ON t.id = p.transaction_id
              WHERE p.account_id = ? AND t.game_time_min > ?
-               AND ((p.amount_cents > 0 AND (t.reference_type IN ('job', 'vehicle_rent', 'garage_rent', 'insurance_payout', 'insurance_refund')))
+               AND ((p.amount_cents > 0 AND (t.reference_type IN ('job', 'company_wage', 'company_dividend', 'vehicle_rent', 'garage_rent', 'insurance_payout', 'insurance_refund')))
                  OR (p.amount_cents < 0 AND t.reference_type NOT REGEXP " . self::NOT_RUNNING . '))'
         );
         $q->execute([$cash, $now - self::INCOME_MONTHS * Economy::MONTH_MIN]);
