@@ -200,8 +200,12 @@ def snap(segs, step):
     return graph
 
 
-def prune(graph, longest):
-    """Quita trozos sueltos y ramales sin salida de menos de «longest» pasos de rejilla."""
+def prune(graph, longest, ports):
+    """Quita trozos sueltos (salvo las islas con ferry, ports en pasos de rejilla) y ramales sin salida de menos de «longest» pasos de rejilla."""
+    docks = set()
+    for x, y in ports:
+        near = [(x + i, y + j) for i in range(-9, 10) for j in range(-9, 10) if (x + i, y + j) in graph]
+        docks |= {min(near, key=lambda p: math.dist(p, (x, y)))} if near else set()
     seen = set()
     for p in list(graph):
         if p in seen:
@@ -215,7 +219,7 @@ def prune(graph, longest):
                 if q not in seen:
                     seen.add(q)
                     todo.append(q)
-        if max(max(c[k] for c in group) - min(c[k] for c in group) for k in (0, 1)) < longest * 4:
+        if max(max(c[k] for c in group) - min(c[k] for c in group) for k in (0, 1)) < longest * 4 and docks.isdisjoint(group):
             for c in group:
                 del graph[c]
     changed = True
@@ -313,14 +317,15 @@ def main():
         parts = [tuple(where[a][k] + (where[b][k] - where[a][k]) * i / 40 for k in (0, 1)) for i in range(41)]
         segs += [(p, q, km(p, q) * 1.25, LOCAL) for p, q in zip(parts, parts[1:])]
 
+    docks = lambda step: [tuple(round(v / step) for v in place(p)) for p in ports.values()]  # noqa: E731
     for name, step, spur, tol in (('roads.svg', 0.8, 9, 0.7), ('roads-detail.svg', 0.15, 7, 0.8)):
         graph = snap(segs, step)
-        prune(graph, spur)
+        prune(graph, spur, docks(step))
         svg(name, [(simplify(line, tol), dist, cls) for line, dist, cls in chains(graph)], step)
 
     step = 0.2
     graph = snap(segs, step)
-    prune(graph, 10)
+    prune(graph, 10, docks(step))
     # Un cruce junto a cada ciudad, para que las rutas acaben en ella y no en el cruce siguiente
     stops = {min(graph, key=lambda p: math.dist(p, (x / step, y / step))) for x, y in where.values()}
     ids, edges = {}, []
