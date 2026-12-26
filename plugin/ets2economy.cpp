@@ -5,7 +5,7 @@
 // Al ir a fichero no se pierde ninguna entrega aunque el cliente esté cerrado o no haya conexión.
 // También registra un dispositivo de entrada con dos botones, guardado rápido y carga rápida, que pulsa cuando lo pide el cliente:
 // así el juego vuelve a cargar la partida con el dinero y el trabajo de la web sin cerrarse.
-// Para el tracker y el tacógrafo, además, deja el estado actual en memoria compartida cinco veces por segundo.
+// Para el tracker y el tacógrafo, además, deja el estado actual en memoria compartida diez veces por segundo.
 #ifndef WINVER
 #define WINVER 0x0601
 #define _WIN32_WINNT 0x0601
@@ -25,7 +25,7 @@
 
 namespace {
 
-const ULONGLONG SAMPLE_MS = 5000, LIVE_MS = 200;
+const ULONGLONG SAMPLE_MS = 5000, LIVE_MS = 100;
 
 const int TRAILERS = 3; // un tren de carretera lleva como mucho tres
 

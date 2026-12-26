@@ -7,6 +7,6 @@ Escribe un fichero por sesión en `%LOCALAPPDATA%\ETS2Economy\telemetry`, con un
 - `sample` cada 5 s: velocidad, posición, cuentakilómetros, combustible, daño de la carga, desgaste de cada pieza, camión, matrículas (la web reconoce con ellas los vehículos del jugador) y trabajo.
 - `job_started`, `job_delivered`, `job_cancelled`, `fine`, `tollgate`, `ferry`, `train`, con los atributos del SDK.
 
-Para el tracker del cliente deja además el estado actual, cinco veces por segundo, en la memoria compartida `Local\ETS2EconomyLive`: un contador (impar mientras escribe), el tamaño y un JSON en UTF-8. Desaparece al cerrar el juego.
+Para el tracker del cliente deja además el estado actual, diez veces por segundo, en la memoria compartida `Local\ETS2EconomyLive`: un contador (impar mientras escribe), el tamaño y un JSON en UTF-8. Desaparece al cerrar el juego.
 
 `build.sh` lo compila con MinGW-w64, junto con `host.exe`, que hace de juego y simula un porte: `host.exe ets2economy.dll -homedir <carpeta nueva>`.
