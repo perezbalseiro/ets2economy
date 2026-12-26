@@ -15,6 +15,8 @@ namespace Ets2Economy
         Working,
         /// <summary>La partida está preparada, pero ETS2 no ha respondido: la tiene que cargar el jugador.</summary>
         LoadByHand,
+        /// <summary>Guardando para cerrar ETS2, o cerrándolo.</summary>
+        Leaving,
     }
 
     /// <summary>
@@ -24,14 +26,16 @@ namespace Ets2Economy
     /// </summary>
     public sealed class GameSync
     {
-        private static readonly TimeSpan Calm = TimeSpan.FromSeconds(3), Settled = TimeSpan.FromSeconds(2), SaveLimit = TimeSpan.FromSeconds(20), LoadLimit = TimeSpan.FromSeconds(12);
+        private static readonly TimeSpan Calm = TimeSpan.FromSeconds(3), Settled = TimeSpan.FromSeconds(2), SaveLimit = TimeSpan.FromSeconds(20), LoadLimit = TimeSpan.FromSeconds(12),
+            Read = TimeSpan.FromSeconds(10), CloseLimit = TimeSpan.FromSeconds(30);
 
         private readonly GameProfile _profile;
         private readonly string _log;
         private readonly Func<string, bool> _press;
         private readonly Func<string, string?> _prepare;
+        private readonly Action<bool> _close;
         private readonly Func<DateTime> _now;
-        private DateTime _busy, _savePressed = DateTime.MinValue, _loadPressed = DateTime.MinValue;
+        private DateTime _busy, _savePressed = DateTime.MinValue, _loadPressed = DateTime.MinValue, _leaveFrom = DateTime.MinValue, _closed = DateTime.MinValue;
         private string? _rejected; // guardado que no servía, para no enviarlo otra vez
         private long _logPos;
 
@@ -39,12 +43,14 @@ namespace Ets2Economy
         /// <param name="gameWasOpen">El juego ya estaba abierto: lo guardado puede ser anterior a lo que se ha conducido.</param>
         /// <param name="press">Pide al plugin "Save" o "Load"; false si no está.</param>
         /// <param name="prepare">Pasa un guardado por la web y devuelve la carpeta con el resultado; null si ese guardado no sirve.</param>
-        public GameSync(string home, GameProfile profile, bool gameWasOpen, Func<string, bool> press, Func<string, string?> prepare, Func<DateTime>? now = null)
+        /// <param name="close">Cierra el juego; true si hay que forzarlo.</param>
+        public GameSync(string home, GameProfile profile, bool gameWasOpen, Func<string, bool> press, Func<string, string?> prepare, Action<bool> close, Func<DateTime>? now = null)
         {
             _profile = profile;
             _log = Path.Combine(home, "Euro Truck Simulator 2", "game.log.txt");
             _press = press;
             _prepare = prepare;
+            _close = close;
             _now = now ?? (() => DateTime.UtcNow);
             _busy = gameWasOpen ? _now() : DateTime.MinValue;
         }
@@ -54,11 +60,13 @@ namespace Ets2Economy
         /// <summary>Se llama cada segundo.</summary>
         /// <param name="frame">Estado del juego; null si no está abierto con la web.</param>
         /// <param name="needed">La web y el juego no coinciden.</param>
+        /// <param name="leave">Ya no hay nada que conducir: se cierra el juego en cuanto esté guardado, sin volver a cargarlo.</param>
+        /// <param name="atOnce">Ha seguido conduciendo por su cuenta: se cierra sin esperar a que pare.</param>
         /// <returns>true si acaba de preparar la partida con los valores actuales de la web</returns>
-        public bool Step(LiveFrame? frame, bool needed)
+        public bool Step(LiveFrame? frame, bool needed, bool leave = false, bool atOnce = false)
         {
             var now = _now();
-            if (frame == null) { State = SyncState.Done; _savePressed = _loadPressed = DateTime.MinValue; return false; }
+            if (frame == null) { State = SyncState.Done; _savePressed = _loadPressed = _leaveFrom = _closed = DateTime.MinValue; return false; }
             bool busy = frame.Job != null || frame.Speed > 1;
             if (busy) _busy = now;
 
@@ -68,6 +76,8 @@ namespace Ets2Economy
                 else if (now - _loadPressed > LoadLimit) { _loadPressed = DateTime.MinValue; State = SyncState.LoadByHand; }
                 return false;
             }
+            if (leave) return Leave(now, busy, atOnce);
+            _leaveFrom = _closed = DateTime.MinValue;
             if (!needed)
             {
                 // Si estaba esperando a que la cargue a mano y ya lo ha hecho, o ha seguido jugando, el aviso sobra
@@ -78,12 +88,7 @@ namespace Ets2Economy
 
             State = SyncState.Working;
             string? save = Fresh(now);
-            if (save == null)
-            {
-                // Tras una entrega el juego guarda solo a los pocos segundos; el guardado rápido lo adelanta cuando ETS2 lo admite
-                if (_savePressed == DateTime.MinValue || now - _savePressed > SaveLimit) { _press("Save"); _savePressed = now; }
-                return false;
-            }
+            if (save == null) { AskSave(now); return false; }
             string? ready = _prepare(save);
             if (ready == null) { _rejected = Stamp(save); return false; }
             GameProfiles.WriteQuickSave(_profile, ready);
@@ -92,6 +97,38 @@ namespace Ets2Economy
             if (_press("Load")) _loadPressed = _now();
             else State = SyncState.LoadByHand;
             return true;
+        }
+
+        /// <summary>
+        /// Primero la partida: hasta que ETS2 no la ha guardado después de lo último que se condujo no se cierra. La web la recogerá en el
+        /// siguiente «Jugar», con lo que guarde el juego al salir.
+        /// </summary>
+        private bool Leave(DateTime now, bool busy, bool atOnce)
+        {
+            State = SyncState.Leaving;
+            if (_closed != DateTime.MinValue)
+            {
+                if (now - _closed > CloseLimit) { _close(true); _closed = now; }
+                return false;
+            }
+            if (_leaveFrom == DateTime.MinValue) _leaveFrom = now;
+            if (!atOnce)
+            {
+                if (busy || now - _busy < Calm) { _savePressed = DateTime.MinValue; return false; }
+                if (Fresh(now) == null) { AskSave(now); return false; }
+                if (now - _leaveFrom < Read) return false; // que dé tiempo a leer por qué
+            }
+            _close(false);
+            _closed = now;
+            return false;
+        }
+
+        /// <summary>Tras una entrega el juego guarda solo a los pocos segundos; el guardado rápido lo adelanta cuando ETS2 lo admite.</summary>
+        private void AskSave(DateTime now)
+        {
+            if (_savePressed != DateTime.MinValue && now - _savePressed <= SaveLimit) return;
+            _press("Save");
+            _savePressed = now;
         }
 
         /// <summary>El último guardado, si es posterior a lo último que se condujo y ya está escrito del todo.</summary>

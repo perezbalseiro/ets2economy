@@ -23,6 +23,18 @@ namespace Ets2Economy
             return p.Length > 0;
         }
 
+        /// <summary>
+        /// Cierra el juego como el aspa de su ventana, así que guarda él mismo al salir. Llamar solo si es la partida de la web.
+        /// </summary>
+        /// <param name="force">No ha respondido: se termina el proceso. Solo con la partida ya guardada.</param>
+        public static void Close(bool force)
+        {
+            foreach (var p in Process.GetProcessesByName("eurotrucks2"))
+                using (p)
+                    try { if (force) p.Kill(); else p.CloseMainWindow(); }
+                    catch (Exception e) when (e is InvalidOperationException || e is System.ComponentModel.Win32Exception) { /* ya se estaba cerrando */ }
+        }
+
         /// <summary>Ventana del juego, o cero.</summary>
         public static IntPtr Window()
         {

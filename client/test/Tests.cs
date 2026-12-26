@@ -395,7 +395,16 @@ public static class Tests
         Check(Key(f) == "job", "sin ruta en el GPS no es llegar");
         Check(Key(f, done: new LiveDelivery()) == "done" && Key(f, cancelled: true) == "cancelled" && Key(f, other: true) == "other", "fin del trabajo y otro perfil");
         f.Job = null;
-        Check(Key(f) == "board", "sin trabajo aceptado");
+        Check(Key(f) == "", "sin trabajo aceptado no manda nada hasta saber si sobra");
+        info.EmptyTo = "Zaragoza";
+        Check(Key(f) == "empty", "viaje sin carga");
+        info.EmptyTo = "";
+        foreach (var (rule, key) in new[] { (Rule.Nothing, "nothing"), (Rule.WrongJob, "wrong"), (Rule.TakeJob, "astray"), (Rule.Delivered, "done") })
+        {
+            info.Rule = rule;
+            Check(Key(f) == key, "fuera de la web: " + rule);
+        }
+        info.Rule = Rule.Fine;
         info.First = true;
         Check(Key(f) == "first", "entrega obligatoria de ETS2");
         info.Job = "Manzanas, Valencia - Madrid";
@@ -749,13 +758,14 @@ public static class Tests
         File.WriteAllText(log, "00:00:01.000 : Loading save. Type: 5\n");
         var now = DateTime.UtcNow;
         var pressed = new List<string>();
+        var closed = new List<bool>();
         int prepared = 0;
         bool jobInSave = false;
         var sync = new GameSync(home, profile, true, b => { pressed.Add(b); return true; }, save =>
         {
             prepared++;
             return jobInSave ? null : GameProfiles.WriteWebSave(profile, save, Encoding.ASCII.GetBytes("web " + prepared), Encoding.ASCII.GetBytes("info"));
-        }, () => now);
+        }, force => closed.Add(force), () => now);
         var driving = new LiveFrame { Speed = 60, Job = new LiveJob() };
         var parked = new LiveFrame();
         bool Step(LiveFrame? f, bool needed, double seconds = 1) { now = now.AddSeconds(seconds); return sync.Step(f, needed); }
@@ -781,9 +791,71 @@ public static class Tests
         File.AppendAllText(log, "00:11:00.000 : Loading save. Type: 1\n");
         Check(!Step(parked, false) && sync.State == SyncState.Done, "al día: quita el aviso cuando el jugador la carga");
         Check(!File.Exists(Path.Combine(profile.Folder, "save", "quicksave", "ets2economy.txt")) && Directory.GetDirectories(Path.Combine(profile.Folder, "save")).Length == 4, "al día: un solo hueco de la web");
+
+        // Al acabar no se vuelve a cargar: se guarda y se cierra
+        int saves = pressed.Count(p => p == "Save"), loads = pressed.Count(p => p == "Load");
+        void Leave(LiveFrame? f, double seconds, bool atOnce = false) { now = now.AddSeconds(seconds); sync.Step(f, true, true, atOnce); }
+        Leave(driving, 1);
+        Leave(parked, 1);
+        Leave(parked, 5);
+        Leave(parked, 5);
+        Check(closed.Count == 0 && sync.State == SyncState.Leaving && pressed.Count(p => p == "Save") == saves + 1, "cierre: sin guardar no cierra, y pide el guardado");
+        Leave(parked, 40);
+        Check(closed.Count == 0, "cierre: por mucho que tarde en guardar");
+        MakeSave(profile.Folder, "autosave", "entregado", now);
+        Leave(parked, 1);
+        Check(closed.Count == 0, "cierre: espera a que el guardado esté completo");
+        Leave(parked, 2);
+        Check(closed.SequenceEqual(new[] { false }) && pressed.Count(p => p == "Load") == loads, "cierre: guardado, cierra sin volver a cargar");
+        Leave(parked, 20);
+        Check(closed.Count == 1, "cierre: da tiempo a que salga");
+        Leave(parked, 11);
+        Check(closed.SequenceEqual(new[] { false, true }), "cierre: si no responde, lo fuerza");
+        Step(null, false);
+        Leave(new LiveFrame { Speed = 80 }, 1);
+        Check(closed.Count == 2, "cierre: en marcha espera");
+        Leave(new LiveFrame { Speed = 80 }, 1, true);
+        Check(closed.Count == 3 && !closed[2], "cierre: conduciendo por su cuenta no espera");
+        Step(null, false);
+        Rules();
         Check(GameProfiles.Applied(profile) == "", "al día: sin huella al principio");
         GameProfiles.SetApplied(profile, "abc");
         Check(GameProfiles.Applied(profile) == "abc", "al día: recuerda la huella");
+    }
+
+    /// <summary>A ETS2 solo se entra para conducir lo elegido en la web.</summary>
+    private static void Rules()
+    {
+        var now = DateTime.UtcNow;
+        var rule = new DriveRule();
+        LiveFrame Frame(string cargo = "", double speed = 60, int deliveries = 0, string session = "s") => new LiveFrame
+        {
+            Session = session, GameTime = 100, Speed = speed, Deliveries = deliveries, Job = cargo == "" ? null : new LiveJob { CargoId = cargo, FromId = "valencia", ToId = "madrid" },
+        };
+        Rule Step(LiveFrame? f, Permit p, int seconds = 1)
+        {
+            for (int i = 0; i < seconds; i++) { now = now.AddSeconds(1); rule.Step(f, p, now); }
+            return rule.Now;
+        }
+        var web = Permit.Read(WebApi.Json(Encoding.UTF8.GetBytes("{\"intro\":false,\"job\":{\"cargo_id\":\"apples\",\"from_id\":\"valencia\",\"to_id\":\"madrid\"}}")));
+        var intro = Permit.Read(WebApi.Json(Encoding.UTF8.GetBytes("{\"intro\":true,\"job\":null}")));
+        var none = Permit.Read(WebApi.Json(Encoding.UTF8.GetBytes("{\"intro\":false,\"job\":null}")));
+        var empty = Permit.Read(WebApi.Json(Encoding.UTF8.GetBytes("{\"job\":null,\"empty_trip\":{\"to\":\"Zaragoza\",\"to_en\":\"Zaragoza\"}}")));
+        Check(web.Any && intro.Any && empty.Any && !none.Any && empty.EmptyTo == "Zaragoza", "permiso: lo que dice la web");
+        Check(Step(new LiveFrame(), none) == Rule.Fine && !rule.Leave, "regla: en el menú principal no cierra");
+        Check(Step(Frame("apples"), web, 600) == Rule.Fine && Step(Frame(), empty, 600) == Rule.Fine && Step(Frame("coal"), intro, 600) == Rule.Fine && !rule.Leave, "regla: trabajo de la web, viaje sin carga e introducción");
+        Check(Step(Frame(speed: 0), web, 600) == Rule.Fine && !rule.Leave, "regla: parado puede coger su trabajo con calma");
+        Check(Step(Frame(), web, 100) == Rule.TakeJob && !rule.Leave && Step(Frame(speed: 0), web, 60) == Rule.TakeJob && !rule.Leave, "regla: avisa si conduce sin cogerlo, y parado no cuenta");
+        Check(Step(Frame("apples"), web) == Rule.Fine && Step(Frame(), web, 100) == Rule.TakeJob && !rule.Leave, "regla: al cogerlo empieza de cero");
+        Step(Frame(), web, 30);
+        Check(rule.Leave && rule.Astray, "regla: a los 2 minutos cierra");
+        Check(Step(null, web) == Rule.Fine && !rule.Leave, "regla: cerrado el juego, se olvida");
+        Check(Step(Frame("coal"), web, 100) == Rule.WrongJob && !rule.Leave && Step(Frame("coal"), web, 30) == Rule.WrongJob && rule.Astray, "regla: otro trabajo avisa y después cierra");
+        Step(null, web);
+        Check(Step(Frame(deliveries: 3), web) == Rule.TakeJob, "regla: entregas de antes de mirar no cuentan");
+        Step(Frame("apples", deliveries: 3), web);
+        Check(Step(Frame("apples", deliveries: 4), web) == Rule.Delivered && rule.Leave && !rule.Astray && Step(Frame(speed: 0, deliveries: 4), none, 60) == Rule.Delivered, "regla: tras entregar, cierra");
+        Check(Step(Frame(session: "otra", speed: 0), none) == Rule.Nothing && rule.Leave && !rule.Astray, "regla: sin nada que conducir, cierra");
     }
 
     private static void Install(string game)
