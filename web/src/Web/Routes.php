@@ -40,8 +40,12 @@ final class Routes
         'panel'         => ['es' => 'panel',            'en' => 'dashboard', 'cat' => 'panel'],
         // Mismo orden que PANEL_MENU: el mapa web lista las páginas en el orden de esta tabla
         'panel.ledger'  => ['es' => 'panel/economia',   'en' => 'dashboard/economy', 'cat' => 'panel'],
+        'panel.bank'    => ['es' => 'panel/banco',      'en' => 'dashboard/bank', 'cat' => 'panel'],
+        'panel.loan'    => ['es' => 'panel/banco/{slug}', 'en' => 'dashboard/bank/{slug}', 'cat' => 'panel'],
         'panel.fleet'   => ['es' => 'panel/flota',      'en' => 'dashboard/fleet', 'cat' => 'panel'],
         'panel.vehicle' => ['es' => 'panel/flota/{slug}', 'en' => 'dashboard/fleet/{slug}', 'cat' => 'panel'],
+        'panel.store'   => ['es' => 'panel/tienda',     'en' => 'dashboard/store', 'cat' => 'panel'],
+        'panel.store.vehicle' => ['es' => 'panel/tienda/{slug}', 'en' => 'dashboard/store/{slug}', 'cat' => 'panel'],
         'panel.garages' => ['es' => 'panel/garajes',    'en' => 'dashboard/garages', 'cat' => 'panel'],
         'panel.workshop'=> ['es' => 'panel/taller',     'en' => 'dashboard/workshop', 'cat' => 'panel'],
         'panel.insurance' => ['es' => 'panel/seguros', 'en' => 'dashboard/insurance', 'cat' => 'panel'],
@@ -70,7 +74,9 @@ final class Routes
     public const PANEL_MENU = [
         'panel'          => ['panel'],
         'panel.ledger'   => ['panel.ledger'],
+        'panel.bank'     => ['panel.bank', 'panel.loan'],
         'panel.fleet'    => ['panel.fleet', 'panel.vehicle'],
+        'panel.store'    => ['panel.store', 'panel.store.vehicle'],
         'panel.garages'  => ['panel.garages'],
         'panel.workshop' => ['panel.workshop'],
         'panel.insurance' => ['panel.insurance'],

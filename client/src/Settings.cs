@@ -13,7 +13,7 @@ namespace Ets2Economy
         public string Url { get; set; } = WebApi.DefaultUrl;
         public string ProtectedToken { get; set; } = "";
         public string GameDir { get; set; } = "";
-        /// <summary>Ventana del tracker: "x,y,ancho,alto" y si estaba maximizada.</summary>
+        /// <summary>Ventana del programa: "x,y,ancho,alto" y si estaba maximizada.</summary>
         public string TrackerBounds { get; set; } = "";
         public bool TrackerMaximized { get; set; }
         /// <summary>Tacógrafo sobre el juego: "x,y", tamaño y opacidad.</summary>
@@ -22,6 +22,10 @@ namespace Ets2Economy
         public double OverlayOpacity { get; set; } = 0.9;
         /// <summary>Pantalla amarilla del tacógrafo en vez de la oscura.</summary>
         public bool OverlayLight { get; set; }
+        /// <summary>Jugar con tacógrafo: sale solo al empezar cada trabajo.</summary>
+        public bool TachoAuto { get; set; } = true;
+        /// <summary>Instrucciones sobre el juego.</summary>
+        public bool ShowGuide { get; set; } = true;
         public bool TachoSound { get; set; } = true;
 
         private static string FilePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ETS2Economy", "settings.json");

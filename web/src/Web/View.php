@@ -80,11 +80,13 @@ final class View
         'panel.trips' => '<circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 19h8a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h8"/>',
         'panel.travel' => '<path d="M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10z"/><circle cx="12" cy="11" r="2.2"/>',
         'panel.fleet' => '<path d="M2 6h11v10H2zM13 9h4l4 4v3h-8z"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+        'panel.store' => '<path d="M5 8h14l1 13H4z"/><path d="M8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5"/>',
         'panel.garages' => '<path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8M7 17h10"/>',
         'panel.workshop' => '<path d="M14.7 6.3a4 4 0 0 0-5.4 5l-6 6a1.9 1.9 0 0 0 2.7 2.7l6-6a4 4 0 0 0 5-5.4l-2.6 2.6-2.3-.6-.6-2.3z"/>',
         'panel.insurance' => '<path d="M12 3l8 3v5c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
         'panel.licenses' => '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.7-1.6 1.8-2.3 3-2.3s2.3.7 3 2.3M14 10h4M14 13h3"/>',
         'panel.ledger' => '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+        'panel.bank' => '<path d="M3 9l9-5 9 5v1H3zM5 10v8M10 10v8M14 10v8M19 10v8M3 20h18"/>',
         'panel.settings' => '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
         'guide' => '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3M8 7h8M8 11h6"/>',
         'logout' => '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H3"/>',
@@ -160,7 +162,7 @@ final class View
         return match (true) {
             $parts !== [] => implode(', ', $parts),
             $l['kind'] === 'fine' => $this->t($this->i18n->has($offence) ? $offence : 'trips.fine.generic'),
-            is_string($l['data']['name'] ?? null) => $l['data']['name'],
+            is_string($l['data']['name'] ?? null) => (is_string($l['data']['slot'] ?? null) ? $this->slotName($l['data']['slot']) . ': ' : '') . $l['data']['name'],
             default => '',
         };
     }
@@ -232,6 +234,7 @@ final class View
                 => $this->t('ledger.' . $r['reference_type'], ['product' => mb_strtolower($this->t('ins.product.' . $m[1]))]) . (isset($m[2]) ? ' · ' . $m[2] : ''),
             preg_match('/^(vehicle|garage)_/', (string) $r['reference_type']) === 1 && $this->i18n->has('ledger.' . $r['reference_type'])
                 => $this->t('ledger.' . $r['reference_type'], ['v' => $r['description']]),
+            str_starts_with((string) $r['reference_type'], 'loan_') => $this->t('ledger.' . $r['reference_type'], ['v' => $r['description']]),
             default => $r['description'],
         };
     }

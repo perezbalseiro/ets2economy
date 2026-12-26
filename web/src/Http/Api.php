@@ -9,17 +9,22 @@ use Ets2Economy\Domain\Dlcs;
 use Ets2Economy\Domain\Economy;
 use Ets2Economy\Domain\Fines;
 use Ets2Economy\Domain\GameError;
+use Ets2Economy\Domain\GameTruck;
+use Ets2Economy\Domain\Garages;
 use Ets2Economy\Domain\Insurance;
 use Ets2Economy\Domain\IntroJob;
 use Ets2Economy\Domain\JobBoard;
 use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Licenses;
 use Ets2Economy\Domain\LiveMap;
+use Ets2Economy\Domain\Loans;
 use Ets2Economy\Domain\Players;
 use Ets2Economy\Domain\Rentals;
 use Ets2Economy\Domain\Trips;
 use Ets2Economy\Domain\VehicleState;
 use Ets2Economy\Game\JobOffers;
+use Ets2Economy\Game\OwnedGarages;
+use Ets2Economy\Game\OwnedVehicles;
 use Ets2Economy\Game\SaveState;
 use Ets2Economy\Security\Auth;
 use Ets2Economy\Sii\SiiDocument;
@@ -201,7 +206,8 @@ final class Api
     private function syncKey(array $player): string
     {
         $job = (new JobBoard($this->db, $this->ledger))->active((int) $player['id']);
-        return substr(hash('sha256', (string) json_encode([$player['career'], $this->serverState($player), $job['id'] ?? null, $this->introPending((int) $player['id'])])), 0, 16);
+        return substr(hash('sha256', (string) json_encode([$player['career'], $this->serverState($player), $job['id'] ?? null, $this->introPending((int) $player['id']),
+            (new GameTruck($this->db))->fingerprint((int) $player['id']), $this->garages()->forGame((int) $player['id'])])), 0, 16);
     }
 
     /** ¿Le falta la entrega con la que ETS2 obliga a empezar? Es un trabajo de introducción: no viene de la bolsa. */
@@ -227,6 +233,8 @@ final class Api
         return ['player_id' => $id, 'career' => (int) $player['career'], 'cap' => 'owned',
             'job' => $job === null ? null : ['cargo' => $job['cargo_name'], 'cargo_en' => $job['cargo_name_en'], 'from' => $job['from_name'], 'from_en' => $job['from_name_en'],
                 'to' => $job['to_name'], 'to_en' => $job['to_name_en'], 'reward' => intdiv(Economy::pay((int) $job['reward_cents'], JobBoard::ownTruck($player)), 100), 'started' => $job['status'] === 'in_progress'],
+            // Con camión propio el trabajo se coge en «Mercado de transportes»: «Trabajo rápido» siempre presta uno
+            'own_truck' => (new GameTruck($this->db))->forGame($id) !== null,
             'sync' => $this->syncKey($player), 'display_name' => $name->fetchColumn(), 'current_city' => $player['current_city'],
             'residence_name' => $city->fetchColumn(),
             'game_profile_path' => $path->fetchColumn() ?: null, 'state' => $this->serverState($player)];
@@ -290,6 +298,7 @@ final class Api
             // La sede no se escribe: el perfil ya se creó en esa ciudad y moverla dejaría el garaje en otra.
             unset($apply['hq_city']);
             $state->applyServerState($apply);
+            $this->putTruck($player, $doc);
             $this->putJob($player, $doc, $before['current_job']);
         } catch (\RuntimeException $e) {
             throw new HttpError(422, $e->getMessage());
@@ -303,6 +312,27 @@ final class Api
         $this->db->prepare('INSERT INTO telemetry_events (player_id, event_type, game_time_min, payload) VALUES (?, ?, ?, ?)')
             ->execute([$player['id'], 'save_sync', $before['game_time_min'], json_encode($before)]);
         return [200, $text, 'text/plain; charset=utf-8'];
+    }
+
+    /**
+     * Pone en la partida el camión que conduce en la web y quita los comprados dentro del juego. Antes de la primera entrega no se
+     * toca nada: ETS2 obliga a hacerla con un camión prestado.
+     */
+    private function putTruck(array $player, SiiDocument $doc): void
+    {
+        if ($this->introPending((int) $player['id'])) {
+            return;
+        }
+        $truck = (new GameTruck($this->db))->forGame((int) $player['id']);
+        if ((new OwnedVehicles($doc))->apply($truck) && $truck !== null) {
+            (new VehicleState($this->db))->written($truck['id']);
+        }
+        (new OwnedGarages($doc))->apply($this->garages()->forGame((int) $player['id']));
+    }
+
+    private function garages(): Garages
+    {
+        return new Garages($this->db, $this->ledger);
     }
 
     /**
@@ -442,6 +472,8 @@ final class Api
             $this->db->rollBack();
             throw $x;
         }
+        // La entrega adelanta el reloj: se cobran las cuotas del banco que hayan vencido
+        (new Loans($this->db, $this->ledger))->collect((int) $player['id']);
         if ($sample !== null) {
             $trips->sample((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));
             (new VehicleState($this->db))->sample((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));

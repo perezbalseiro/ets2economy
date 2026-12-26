@@ -44,6 +44,7 @@ $steps = ['install' => 3, 'play' => 4, 'jobs' => 3];
           </li>
           <?php endfor ?>
         </ol>
+        <?php if ($s === 'play'): ?><h3><?= $this->te('manual.aids_t') ?></h3><p><?= $this->te('manual.aids') ?></p><?php endif ?>
         <?php if ($s === 'install'): ?><h3><?= $this->te('manual.update_t') ?></h3><p><?= $this->te('manual.update') ?></p><p><a href="<?= $this->url('panel.client') ?>"><?= $this->te('client.download_t') ?> →</a></p><?php endif ?>
       </section>
       <?php endforeach ?>
@@ -52,7 +53,7 @@ $steps = ['install' => 3, 'play' => 4, 'jobs' => 3];
         <h2><?= $this->te('manual.tracker_t') ?></h2>
         <p><?= $this->te('manual.tracker') ?></p>
         <ul class="ticks">
-          <?php foreach ([1, 2] as $i): ?><li><strong><?= $this->te("manual.tracker{$i}_t") ?></strong> <?= $this->te("manual.tracker{$i}") ?></li><?php endforeach ?>
+          <?php foreach ([1, 2, 3] as $i): ?><li><strong><?= $this->te("manual.tracker{$i}_t") ?></strong> <?= $this->te("manual.tracker{$i}") ?></li><?php endforeach ?>
         </ul>
         <h3><?= $this->te('manual.tacho_t') ?></h3>
         <p><?= $this->te('manual.tacho') ?></p>

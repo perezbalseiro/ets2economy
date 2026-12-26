@@ -15,10 +15,12 @@ use Ets2Economy\Domain\JobBoard;
 use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Licenses;
 use Ets2Economy\Domain\LiveMap;
+use Ets2Economy\Domain\Loans;
 use Ets2Economy\Domain\MapProjection;
 use Ets2Economy\Domain\Players;
 use Ets2Economy\Domain\Rentals;
 use Ets2Economy\Domain\Restart;
+use Ets2Economy\Domain\Store;
 use Ets2Economy\Domain\Travel;
 use Ets2Economy\Domain\Trips;
 use Ets2Economy\Domain\VehicleCatalog;
@@ -119,8 +121,11 @@ final class App
                 $this->player = (new Players($this->db()))->byUser($uid);
                 if (!$this->player) {
                     Session::logout();
-                } elseif ($this->rentals()->settle((int) $this->player['id'])) {
-                    $this->player = (new Players($this->db()))->byUser($uid); // ha cambiado su dinero
+                } else {
+                    if ($this->rentals()->settle((int) $this->player['id'])) {
+                        $this->player = (new Players($this->db()))->byUser($uid); // ha cambiado su dinero
+                    }
+                    $this->collectLoans();
                 }
             }
         }
@@ -144,6 +149,26 @@ final class App
         } catch (NotFound) {
             $this->notFound();
         }
+    }
+
+    /** Cobra las cuotas que hayan vencido y avisa si alguna no se ha podido pagar. */
+    private function collectLoans(): void
+    {
+        $r = $this->loans()->collect((int) $this->player['id']);
+        if (array_sum($r) === 0) {
+            return;
+        }
+        $this->player = (new Players($this->db()))->byUser((int) $this->player['user_id']);
+        if ($r['seized']) {
+            Session::flash('error', 'flash.loan_seized');
+        } elseif ($r['missed']) {
+            Session::flash('error', 'flash.loan_missed');
+        }
+    }
+
+    private function loans(): Loans
+    {
+        return new Loans($this->db(), $this->ledger());
     }
 
     // ------------------------------------------------------------------ GET
@@ -447,6 +472,7 @@ final class App
             'home' => $this->city($p['residence_city']),
             'dlcs' => $players->dlcs((int) $p['id']),
             'feed' => (new Activity($this->db()))->recentDeliveries(5, (int) $p['id']),
+            'loans' => array_filter($this->loans()->all((int) $p['id']), static fn ($l) => $l['status'] !== 'paid'),
             'uninsured' => $this->insurance()->uninsuredTrucks((int) $p['id']),
             'openClaims' => count(array_filter($this->insurance()->claims((int) $p['id']), static fn (array $c) => $c['status'] === 'open')),
         ]);
@@ -536,9 +562,49 @@ final class App
         ]);
     }
 
+    /** Banco: préstamos del jugador y, con ?config= o ?listing=, el estudio de una compra. */
+    private function pagePanelBank(View $v): string
+    {
+        $id = (int) $this->player['id'];
+        $loans = $this->loans();
+        $history = $loans->history($this->player);
+        $offer = null;
+        $type = isset($_GET['config']) ? 'config' : (isset($_GET['listing']) ? 'listing' : null);
+        if ($type !== null) {
+            $get = static fn (string $k): string => is_string($_GET[$k] ?? null) ? $_GET[$k] : '';
+            try {
+                $asset = $loans->asset($type, (int) $get($type));
+            } catch (GameError) {
+                throw new NotFound();
+            }
+            $down = $get('down') !== '' ? self::cents($get('down')) : Loans::minDown($asset);
+            $studies = [];
+            foreach (Loans::terms($asset['used']) as $months) {
+                $studies[$months] = Loans::study($asset, $history, $down, $months);
+            }
+            // Si no se elige plazo, el más corto que se aprueba; si no hay ninguno, el más largo
+            $approved = array_keys(array_filter($studies, static fn ($s) => !$s['reasons']));
+            $term = (int) $get('term');
+            $offer = ['asset' => $asset, 'studies' => $studies, 'study' => $studies[$term] ?? $studies[$approved[0] ?? array_key_last($studies)]];
+        }
+        return $v->render('panel/bank', ['loans' => $loans->all($id), 'history' => $history, 'offer' => $offer]);
+    }
+
+    private function pagePanelLoan(View $v): string
+    {
+        $loans = $this->loans();
+        $slug = $this->params['slug'];
+        $loan = (ctype_digit($slug) && strlen($slug) < 19 ? $loans->find((int) $this->player['id'], (int) $slug) : null) ?? throw new NotFound();
+        return $v->render('panel/loan', [
+            'loan' => $loan, 'rows' => $loans->installments((int) $loan['id']),
+            'payoff' => $loan['status'] === 'paid' ? null : $loans->payoff($loan, (int) $this->player['game_time_min']),
+        ]);
+    }
+
     private function pagePanelFleet(View $v): string
     {
         return $v->render('panel/fleet', [
+            'loans' => array_column(array_filter($this->loans()->all((int) $this->player['id']), static fn ($l) => $l['status'] === 'active'), null, 'vehicle_id'),
             'fleet' => $this->market()->fleet((int) $this->player['id']),
             'driving' => array_column(array_filter((new VehicleState($this->db()))->forGame((int) $this->player['id'])), 'id'),
             'cash' => $this->ledger()->balance($this->ledger()->account('player', (int) $this->player['id'], 'cash')),
@@ -576,30 +642,65 @@ final class App
         if (!$own && (!$veh || (int) $veh['renter_player_id'] !== $me)) {
             throw new NotFound();
         }
-        $installed = $market->installed((int) $veh['id']);
-        $units = array_column($installed, 'unit');
-        $players = new Players($this->db());
-        $options = [];
-        foreach ((new VehicleCatalog($this->db()))->partsBySlot((string) $veh['model_code']) as $slot => $parts) {
-            foreach ($parts as $p) {
-                $p['fits'] = !$p['suitable_for'] || array_intersect(explode(',', $p['suitable_for']), $units);
-                $p['dlc_ok'] = $players->canUseDlc((int) $this->player['id'], $p['dlc']);
-                $options[$slot][] = $p;
-            }
-        }
         $listed = $this->db()->prepare("SELECT COUNT(*) FROM vehicle_listings WHERE vehicle_id = ? AND status = 'active'");
         $listed->execute([$veh['id']]);
         return $v->render('panel/vehicle', [
             'veh' => $veh,
-            'installed' => $installed,
-            'options' => $options,
+            'installed' => $market->installed((int) $veh['id']),
             'listed' => (int) $listed->fetchColumn() > 0,
             'offer' => VehicleMarket::dealerOffer((int) $veh['new_value_cents'], (int) $veh['odometer_km'], VehicleMarket::wear($veh)),
             'history' => $market->transfers((int) $veh['id']),
             'own' => $own,
             'rental' => $this->rentals()->active('vehicle', (int) $veh['id']),
+            'loan' => ($loan = $this->loans()->onVehicle((int) $veh['id'])) ? $this->loans()->find((int) $this->player['id'], (int) $loan['id']) : null,
             'log' => (new VehicleState($this->db()))->history((int) $veh['id']),
             'cash' => $this->ledger()->balance($this->ledger()->account('player', (int) $this->player['id'], 'cash')),
+        ]);
+    }
+
+    private function pagePanelStore(View $v): string
+    {
+        $id = (int) $this->player['id'];
+        // Solo los suyos: a uno alquilado no se le cambian piezas
+        $own = array_filter($this->market()->fleet($id), static fn (array $r) => $r['owner_type'] === 'player' && (int) $r['owner_id'] === $id);
+        return $v->render('panel/store', ['fleet' => $own]);
+    }
+
+    private function pagePanelStoreVehicle(View $v): string
+    {
+        $id = (int) $this->player['id'];
+        $veh = $this->market()->vehicle((int) $this->params['slug']);
+        if (!$veh || $veh['owner_type'] !== 'player' || (int) $veh['owner_id'] !== $id || !$veh['model_code']) {
+            throw new NotFound();
+        }
+        $store = new Store($this->db(), $this->ledger());
+        $garage = $store->garage($id, $veh);
+        $slot = is_string($_GET['slot'] ?? null) && isset($garage['options'][$_GET['slot']]) ? $_GET['slot'] : null;
+        $quote = $quoteError = null;
+        if (isset($_GET['part'])) {
+            try {
+                $quote = $store->quote($id, $veh, (int) $_GET['part'], $garage);
+                $slot = $quote['part']['slot'];
+            } catch (GameError $e) {
+                $quoteError = $this->i18n->t($e->getMessage(), $e->params);
+            }
+        }
+        try {
+            $this->market()->own($this->player, (int) $veh['id'], true);
+            $locked = null;
+        } catch (GameError $e) {
+            $locked = $this->i18n->t($e->getMessage(), $e->params);
+        }
+        $cat = $slot !== null ? Store::category($slot) : (string) (is_string($_GET['cat'] ?? null) ? $_GET['cat'] : '');
+        $slots = [];
+        foreach (array_keys($garage['options']) as $s) {
+            $slots[Store::category($s)][] = $s;
+        }
+        $cats = array_values(array_intersect(Store::CATEGORIES, array_keys($slots)));
+        return $v->render('panel/store_vehicle', [
+            'veh' => $veh, 'garage' => $garage, 'cats' => $cats, 'cat' => in_array($cat, $cats, true) ? $cat : ($cats[0] ?? ''), 'slots' => $slots,
+            'slot' => $slot, 'quote' => $quote, 'quoteError' => $quoteError, 'locked' => $locked,
+            'cash' => $this->ledger()->balance($this->ledger()->account('player', $id, 'cash')),
         ]);
     }
 
@@ -832,12 +933,38 @@ final class App
                             (new VehicleState($this->db()))->park((int) $p['id'], ($in['kind'] ?? '') === 'trailer' ? 'trailer' : 'truck');
                             Session::flash('ok', 'flash.vehicle_park');
                             break;
-                        case 'install':
-                            $market->installPart($p, $vid, (int) ($in['part'] ?? 0));
-                            Session::flash('ok', 'flash.part_installed');
-                            break;
                         default:
                             throw new NotFound();
+                    }
+                    break;
+                case 'panel.bank':
+                    $type = isset($in['config']) ? 'config' : 'listing';
+                    $asset = (int) ($in[$type] ?? 0);
+                    $back .= '?' . http_build_query([$type => $asset, 'down' => (string) ($in['down'] ?? ''), 'term' => (int) ($in['term'] ?? 0)]);
+                    $loan = $this->loans()->buy($p, $type, $asset, self::cents((string) ($in['down'] ?? '')), (int) ($in['term'] ?? 0));
+                    Session::flash('ok', 'flash.loan_signed');
+                    $back = $this->url('panel.loan', ['slug' => $loan]);
+                    break;
+                case 'panel.loan':
+                    if (($in['action'] ?? '') === 'cancel') {
+                        $this->loans()->cancel($p, (int) $this->params['slug']);
+                        Session::flash('ok', 'flash.loan_cancelled');
+                    } else {
+                        $this->loans()->amortize($p, (int) $this->params['slug'], self::cents((string) ($in['amount'] ?? '')), ($in['mode'] ?? '') === 'term');
+                        Session::flash('ok', 'flash.loan_amortized');
+                    }
+                    break;
+                case 'panel.store.vehicle':
+                    $store = new Store($this->db(), $this->ledger());
+                    $vid = (int) $this->params['slug'];
+                    $slot = is_string($in['slot'] ?? null) ? $in['slot'] : '';
+                    $back .= '?slot=' . rawurlencode($slot);
+                    if (($in['action'] ?? '') === 'remove') {
+                        $store->remove($p, $vid, $slot);
+                        Session::flash('ok', 'flash.part_removed');
+                    } else {
+                        $q = $store->buy($p, $vid, (int) ($in['part'] ?? 0), is_string($in['colour'] ?? null) ? $in['colour'] : null, (int) ($in['total'] ?? -1));
+                        Session::flash('ok', 'flash.part_installed', ['amount' => $this->i18n->money($q['total'])]);
                     }
                     break;
                 case 'panel.garages':

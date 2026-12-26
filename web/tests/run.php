@@ -6,7 +6,10 @@ require __DIR__ . '/../src/autoload.php';
 
 use Ets2Economy\Domain\MapProjection;
 use Ets2Economy\Domain\RoadMap;
+use Ets2Economy\Game\OwnedGarages;
+use Ets2Economy\Game\OwnedVehicles;
 use Ets2Economy\Game\SaveState;
+use Ets2Economy\Game\TruckParts;
 use Ets2Economy\Domain\IntroJob;
 use Ets2Economy\Sii\BsiiDecoder;
 use Ets2Economy\Sii\SiiCrypto;
@@ -250,6 +253,33 @@ check(VehicleMarket::dealerPrice($nv, 0) <= 0.95 * $nv, 'mercado: un usado nunca
 check(App::cents('45.000') === 4500000 && App::cents('45000,50') === 4500050 && App::cents('1.250,5 €') === 125050 && App::cents('1.250,5 v€') === 125050 && App::cents('v€45') === 4500 && App::cents('abc') === 0,
     'mercado: importes escritos por el jugador');
 
+// Préstamos: cuotas, TAE y estudio
+use Ets2Economy\Domain\Loans;
+check(Loans::installment(10000000, 600, 60) === 193329, 'préstamos: 100.000 al 6 % en 60 meses son 1.933,29 al mes');
+$rows = Loans::schedule(10000000, 600, 60);
+check(count($rows) === 60 && array_sum(array_column($rows, 'principal')) === 10000000, 'préstamos: el cuadro devuelve justo el capital');
+check($rows[0]['interest'] === 50000 && $rows[59]['interest'] < 1000, 'préstamos: los intereses bajan con el capital');
+check(array_column(Loans::schedule(100000, 0, 12), 'interest') === array_fill(0, 12, 0), 'préstamos: deuda reclamada sin intereses');
+check(count(Loans::schedule(5000000, 600, 60, 193329)) < 60, 'préstamos: con la misma cuota y menos capital se acaba antes');
+$apr = Loans::apr(10000000, 0, 600, 60);
+check(abs($apr - 0.061678) < 0.0001, "préstamos: TAE sin comisión de un 6 % TIN ({$apr})");
+check(Loans::apr(10000000, 100000, 600, 60) > $apr, 'préstamos: la comisión sube la TAE');
+$asset = ['type' => 'listing', 'used' => true, 'km' => 400000, 'price' => 3000000, 'value' => 3000000];
+$driver = ['deliveries' => 12, 'reputation' => 12, 'on_time' => 0, 'missed' => 0, 'overdue' => 0, 'seized' => 0, 'income' => 290000, 'installments' => 0, 'cash' => 1000000];
+$ok = Loans::study($asset, $driver, 900000, 36);
+check($ok['reasons'] === [] && $ok['quota'] > 60000 && $ok['quota'] < 72000, 'préstamos: un novato puede financiar un usado de 30.000');
+$why = static fn (array $a, array $d, int $down = 900000, int $m = 36): array => Loans::study($a + $asset, $d + $driver, $down, $m)['reasons'];
+check($why([], ['deliveries' => 9]) === ['deliveries'], 'préstamos: pide experiencia');
+check($why([], ['installments' => 90000]) === ['ratio'], 'préstamos: cuentan las cuotas que ya paga');
+check($why([], ['overdue' => 1, 'missed' => 1]) === ['overdue'], 'préstamos: con cuotas sin pagar, no');
+check($why([], ['seized' => 1]) === ['seized'], 'préstamos: con un embargo reciente, no');
+check($why(['km' => 900000], []) === ['km'], 'préstamos: demasiados kilómetros');
+check($why([], [], 800000) === ['down'], 'préstamos: entrada mínima del 30 % en usados');
+check($why([], ['cash' => 900000]) === ['cash'], 'préstamos: hace falta la entrada y la comisión');
+check($why([], ['missed' => 4]) === ['score'], 'préstamos: los impagos bajan la puntuación');
+check(Loans::minDown(['price' => 5000000] + $asset) === 2900000, 'préstamos: lo que supera la tasación lo pone el comprador');
+check(max(Loans::terms(true)) === 60 && max(Loans::terms(false)) === 84, 'préstamos: plazo más corto en usados');
+
 // Seguros: primas, revisión anual y reclamación por la carga
 use Ets2Economy\Domain\Insurance;
 check(Insurance::base('full', 'truck', 20000000) === 700000 && Insurance::base('full', 'truck', 5000000) === 350000, 'seguros: todo riesgo, 3,5 % del valor con un mínimo');
@@ -476,6 +506,40 @@ check($tv->tripEvent('truck_damage', ['parts' => ['cabin' => 0.0125, 'chassis' =
 check($tv->tripDuration(['started_game_min' => 0, 'finished_game_min' => 665]) === null, 'viajes: sin hora de salida no se inventa la duración');
 check($tv->tripCity(['from_name' => null, 'from_city' => 'san_x'], 'from') === 'San x', 'viajes: ciudad que la web no conoce');
 
+// Tienda: compatibilidad de las piezas y cambios que arrastra una compra
+use Ets2Economy\Domain\PartFit;
+use Ets2Economy\Domain\Store;
+$piece = static fn (int $id, string $slot, string $unit, int $euros, ?string $for = null) => ['id' => $id, 'slot' => $slot, 'unit' => $unit, 'code' => "{$slot}/{$unit}",
+    'name' => $unit, 'name_en' => $unit, 'price_cents' => $euros * 100, 'suitable_for' => $for];
+$stock = [
+    'chassis' => [$piece(1, 'chassis', '4x2', 100), $piece(2, 'chassis', '6x2', 200), $piece(3, 'chassis', '8x4', 300)],
+    'accessory/sideskirt' => [$piece(4, 'accessory/sideskirt', 'paint', 20, '4x2'), $piece(5, 'accessory/sideskirt', 'paint_6x2', 30, '6x2'), $piece(6, 'accessory/sideskirt', 'robust_6x2', 5, '6x2')],
+    'accessory/f_bumper' => [$piece(7, 'accessory/f_bumper', 'paint', 40), $piece(8, 'accessory/f_bumper', 'low', 40)],
+    'accessory/b_grill' => [$piece(9, 'accessory/b_grill', 'led', 10, 'paint,low'), $piece(10, 'accessory/b_grill', 'badge', 10, 'v8')],
+    'r_hub' => [$piece(11, 'r_hub', 'hub', 10, '*')],
+    'r_tire' => [$piece(12, 'r_tire', 'wide', 10, '4x2')],
+];
+$fit = new PartFit($stock, PartFit::unitsOf(['accessory/c_badge/v8', 'wheel/r_disc/steel']));
+$on = ['chassis' => $stock['chassis'][0], 'accessory/sideskirt' => $stock['accessory/sideskirt'][0]];
+check(PartFit::unitsOf(['wheel/trailer_wheel/r_tire/x', 'badge/a']) === ['trailer_wheel/r_tire' => ['x'], 'badge' => ['a']], 'tienda: hueco de un código del juego');
+check($fit->supports($stock['accessory/b_grill'][0]) === ['accessory/f_bumper'] && !$fit->fits($stock['accessory/b_grill'][0], $on),
+    'tienda: un faldón que se llama igual que el parachoques no vale como parachoques');
+check($fit->fits($stock['r_hub'][0], []) && $fit->fits($stock['chassis'][0], []), 'tienda: sin lista o con * encaja siempre');
+check($fit->fits($stock['accessory/b_grill'][1], $on, ['accessory/c_badge' => ['v8']]) && !$fit->fits($stock['accessory/b_grill'][1], $on), 'tienda: cuentan las piezas de serie que no se venden');
+$c = Store::consequences($fit, $on, 'chassis', $stock['chassis'][1], $stock, []);
+check(array_column(array_column($c['replaced'], 'new'), 'id') === [5] && $c['removed'] === [], 'tienda: cambiar el chasis cambia el faldón por el más parecido, no por el más barato');
+$c = Store::consequences($fit, $on, 'chassis', $stock['chassis'][2], $stock, []);
+check($c['replaced'] === [] && array_column($c['removed'], 'id') === [4], 'tienda: si no hay faldón compatible, se quita');
+$c = Store::consequences($fit, ['accessory/sideskirt' => $stock['accessory/sideskirt'][1]] + $on, 'accessory/f_bumper', $stock['accessory/f_bumper'][0], $stock, []);
+check($c === ['replaced' => [], 'removed' => []], 'tienda: lo que ya no encajaba de fábrica no se toca');
+$threw = null;
+try { Store::consequences($fit, $on + ['r_tire' => $stock['r_tire'][0]], 'chassis', $stock['chassis'][1], $stock, []); } catch (GameError $e) { $threw = $e->getMessage(); }
+check($threw === 'err.part_no_replacement', 'tienda: no deja el camión sin ruedas');
+check(Store::renews('engine') === 'engine' && Store::renews('trailer_wheel/r_tire') === 'wheels' && Store::renews('accessory/tank') === null, 'tienda: qué queda a estrenar');
+check(Store::category('accessory/toyhang') === 'decor' && Store::category('trailer_wheel/f_hub') === 'wheels' && Store::category('accessory/sideskirt') === 'exterior', 'tienda: secciones');
+
+check($tv->vehicleLog(['kind' => 'upgrade', 'data' => ['slot' => 'engine', 'name' => 'DC13']]) === 'Motor: DC13', 'tienda: la compra en el historial del vehículo');
+
 // Taller y desgaste
 use Ets2Economy\Domain\VehicleState;
 use Ets2Economy\Domain\Workshop;
@@ -491,6 +555,42 @@ check($tv->vehicleLog(['kind' => 'damage', 'data' => ['parts' => ['cabin' => 0.0
     && $tv->vehicleLog(['kind' => 'fine', 'data' => []]) === 'Otra infracción', 'taller: historial del vehículo');
 foreach (['damage', 'fine', 'repair', 'renew', 'service', 'charge', 'upgrade'] as $k) {
     check($tv->t('vlog.' . $k) !== 'vlog.' . $k, "taller: nombre del apunte {$k}");
+}
+
+// Camión y garajes de la web en la partida
+$unit = static fn (string $class, string $id, string $body) => "{$class} : {$id} {\n{$body}}\n";
+$truckless = "SiiNunit\n{\n" . $unit('company', 'company.volatile.acc.murcia', " job_offer: 0\n") . $unit('player', 'pl', " hq_city: murcia\n my_vehicles_mode: none\n my_vehicles: 1\n my_vehicles[0]: pv1\n assigned_vehicles_mode: none\n assigned_vehicles: pv0\n schedule_transfer_to_hq: false\n trailers: 0\n trucks: 1\n trucks[0]: ajeno\n truck_profit_logs: 1\n truck_profit_logs[0]: plog\n drivers: 1\n drivers[0]: yo\n")
+    . $unit('player_vehicles', 'pv0', " vehicle: ajeno\n stored_vehicle_placement: (0, 0, 0) (1; 0, 0, 0)\n trailer: null\n") . $unit('player_vehicles', 'pv1', " vehicle: ajeno\n stored_vehicle_placement: (0, 0, 0) (1; 0, 0, 0)\n trailer: null\n")
+    . $unit('vehicle', 'ajeno', " engine_wear: 0\n engine_wear_unfixable: 0\n accessories: 1\n accessories[0]: acc0\n odometer: 5\n license_plate: \"0000 AAA|spain\"\n wheels_wear: 0\n wheels_wear_unfixable: 0\n") . $unit('vehicle_accessory', 'acc0', " data_path: \"x\"\n")
+    . $unit('profit_log', 'plog', " stats_data: 0\n")
+    . $unit('garage', 'garage.murcia', " vehicles: 1\n vehicles[0]: ajeno\n drivers: 1\n drivers[0]: yo\n trailers: 0\n status: 6\n")
+    . $unit('garage', 'garage.madrid', " vehicles: 0\n drivers: 0\n trailers: 0\n status: 0\n") . $unit('garage', 'garage.lyon', " vehicles: 5\n vehicles[0]: null\n vehicles[1]: null\n vehicles[2]: null\n vehicles[3]: null\n vehicles[4]: null\n drivers: 5\n drivers[0]: null\n drivers[1]: null\n drivers[2]: null\n drivers[3]: null\n drivers[4]: null\n trailers: 0\n status: 3\n") . "}\n";
+$worn = static fn (float $w): array => ['wear' => $w, 'unfixable' => $w / 4];
+$mine = ['model' => 'daf.xd', 'plate' => '1234 BCD', 'odometer_km' => 54321, 'parts' => ['chassis/6x2g_sl' => '6x2g_sl'], 'paint_color' => null,
+    'wear' => ['engine' => $worn(0.05), 'transmission' => $worn(0.0), 'cabin' => $worn(0.0), 'chassis' => $worn(0.0), 'wheels' => $worn(0.2)]];
+$save = SiiDocument::parse($truckless);
+$put = new OwnedVehicles($save);
+$put->apply($mine);
+$own = $save->get('pl', 'trucks')[0];
+check(count($save->get('pl', 'trucks')) === 1 && $own !== 'ajeno' && $save->byId('ajeno') === null && $save->byId('acc0') === null && $save->byId('plog') === null, 'camión: el comprado en el juego se va con sus piezas');
+check($save->get('garage.murcia', 'vehicles') === [$own] && $save->get('pv0', 'vehicle') === $own && $save->get('pv1', 'vehicle') === $own && $save->get('pl', 'my_vehicles_mode') === 'truck', 'camión: en la sede y asignado al jugador');
+check($save->get($own, 'license_plate') === '"1234 BCD|spain"' && $save->get($own, 'odometer') === '54321' && $save->get($own, 'engine_wear') === '0.05' && $save->get($own, 'wheels_wear') === ['0.2', '0.2', '0.2'], 'camión: matrícula, kilómetros y desgaste');
+$pieces = array_map(static fn (string $id): string => (string) $save->get($id, 'data_path'), $save->get($own, 'accessories'));
+check(in_array('"/def/vehicle/truck/daf.xd/chassis/6x2g_sl.sii"', $pieces, true) && count($pieces) > 10, 'camión: sus piezas y las de serie');
+$again = SiiDocument::parse($save->toText());
+(new OwnedVehicles($again))->apply(['odometer_km' => 60000] + $mine);
+check($again->get('pl', 'trucks') === [$own] && $again->get($own, 'odometer') === '60000', 'camión: el mismo se actualiza, no se duplica');
+(new OwnedVehicles($again))->apply(null);
+check($again->get('pl', 'trucks') === '0' && $again->get('garage.murcia', 'vehicles') === ['null'] && $again->get('pv0', 'vehicle') === 'null' && !$again->unitsOf('vehicle') && !$again->unitsOf('vehicle_accessory'), 'camión: al dejarlo en la web desaparece entero');
+(new OwnedGarages($save))->apply(['madrid' => 3]);
+check($save->get('garage.madrid', 'status') === '2' && $save->get('garage.madrid', 'vehicles') === ['null', 'null', 'null'] && $save->get('garage.murcia', 'status') === '6'
+    && $save->get('garage.lyon', 'status') === '0' && $save->get('garage.lyon', 'drivers') === '0', 'garajes: los de la web, la sede siempre y los demás fuera');
+(new OwnedGarages($save))->apply(['murcia' => 5]);
+check($save->get('garage.murcia', 'vehicles') === [$own, 'null', 'null', 'null', 'null'] && $save->get('garage.murcia', 'drivers')[0] === 'yo', 'garajes: al ampliar la sede no se pierde lo de dentro');
+foreach (glob(__DIR__ . '/../src/Game/data/trucks/*.php') as $f) {
+    $t = new TruckParts(basename($f, '.php'));
+    $codes = $t->complete([]);
+    check(count($t->units($codes, null)) >= 8 && array_sum($t->axles($codes)) >= 2, 'camión: de serie ' . basename($f, '.php'));
 }
 
 echo ($tests - $failures) . "/{$tests} tests OK\n";

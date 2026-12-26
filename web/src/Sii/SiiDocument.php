@@ -11,7 +11,7 @@ namespace Ets2Economy\Sii;
  */
 final class SiiDocument
 {
-    /** @var list<array{class:string, id:string, attributes:array<string, string|list<string>>}> */
+    /** @var array<int, array{class:string, id:string, attributes:array<string, string|list<string>>}> con huecos si se quitan unidades */
     private array $units = [];
     /** @var array<string, int> id => posición */
     private array $index = [];
@@ -86,8 +86,15 @@ final class SiiDocument
     /** @param array{class:string, id:string, attributes:array<string, string|list<string>>} $unit */
     public function add(array $unit): void
     {
-        $this->index[$unit['id']] = count($this->units);
         $this->units[] = $unit;
+        $this->index[$unit['id']] = array_key_last($this->units);
+    }
+
+    public function remove(string $id): void
+    {
+        if (isset($this->index[$id])) {
+            unset($this->units[$this->index[$id]], $this->index[$id]);
+        }
     }
 
     /** @return list<array{class:string, id:string, attributes:array<string, string|list<string>>}> */

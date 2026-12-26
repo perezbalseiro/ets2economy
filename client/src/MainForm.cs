@@ -25,14 +25,28 @@ namespace Ets2Economy
         private SyncState _shown = SyncState.Done;
         private readonly TextBox _token = new TextBox { UseSystemPasswordChar = true };
         private readonly Label _account = Status(), _dlc = Status(), _save = Status(), _plugin = Status(), _live = Status(), _version = Status();
+        private readonly Label _who = new Label { AutoSize = false, TextAlign = ContentAlignment.MiddleRight, Dock = DockStyle.Fill, AutoEllipsis = true }, _stepTitle = Status(), _stepText = Status();
         private readonly Tracker _tracker;
-        private readonly Button _connect, _play, _install, _download;
+        private string _aids = "";
+        private readonly Guide _guide = new Guide();
+        private readonly GuideForm _guideForm = new GuideForm();
+        private readonly IconButton _playIcon, _tachoIcon;
+        private readonly MenuStrip _menu;
+        private readonly Control _bar;
+        private readonly FlowLayoutPanel _notices;
+        private readonly Form _accountForm;
+        private readonly Button _connect, _install, _download;
+        private GuideStep? _step;
+        private Rectangle? _gameScreen;
+        private int _ticks;
+        private bool _full, _opening; // _opening: se ha pulsado «Jugar» y ETS2 todavía no ha dado señales
         private WebApi? _api;
         private Dictionary<string, object> _state = new Dictionary<string, object>();
         private bool _cityMissing;
         private string _owner = "";
         private int _career;
         private string _job = ""; // trabajo aceptado en la web y sin empezar
+        private bool _ownTruck; // conduce un camión suyo
         private bool _first; // el perfil todavía no se ha jugado
         private string _homeCity = "", _name = "", _userRoot = GameProfiles.UserRoot;
         private int _playerId;
@@ -49,54 +63,237 @@ namespace Ets2Economy
             AutoScaleDimensions = new SizeF(96, 96);
             BackColor = Back;
             ForeColor = Ink;
-            ClientSize = new Size(600, 735);
-            FormBorderStyle = FormBorderStyle.FixedSingle;
-            MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            _tracker = new Tracker(_settings, Icon);
+            KeyPreview = true;
+            _tracker = new Tracker(_settings);
 
-            _connect = MakeButton(T.L("Conectar", "Connect"), async () => await Connect());
+            _connect = MakeButton(T.L("Conectar", "Connect"), async () =>
+            {
+                await Connect();
+                if (_api != null && _dlc.ForeColor != Bad) _accountForm!.Hide();
+            });
             _install = MakeButton(T.L("Elegir la carpeta de ETS2…", "Choose the ETS2 folder…"), async () => await ChooseGame());
-            _play = MakeButton(T.L("Jugar", "Play"), async () => await Play());
-            _download = MakeButton(T.L("Descargar la nueva versión", "Download the new version"), () => Process.Start(_settings.Url.TrimEnd('/') + T.L("/es/panel/configuracion/api-tracker", "/en/dashboard/settings/api-tracker"))?.Dispose());
+            _download = MakeButton(T.L("Descargar la nueva versión", "Download the new version"), () => Open(T.L("/es/panel/configuracion/api-tracker", "/en/dashboard/settings/api-tracker")));
             _download.Visible = false;
-            var stack = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14, 12, 14, 8), AutoScroll = true };
-            stack.Controls.Add(new Label { Text = T.L("Versión ", "Version ") + Updater.Version, AutoSize = true, ForeColor = Accent, Font = new Font("Segoe UI Semibold", 15f), Margin = new Padding(3, 0, 3, 0) });
-            stack.Controls.Add(_version);
-            stack.Controls.Add(_download);
-            stack.Controls.Add(Row(MakeButton(T.L("Tracker", "Tracker"), _tracker.ShowTracker),
-                MakeButton(T.L("Tacógrafo sobre el juego", "Tachograph over the game"), _tracker.ToggleOverlay),
-                new Label { Text = T.L("Ctrl+F9 lo pone y lo quita", "Ctrl+F9 toggles it"), AutoSize = true, ForeColor = Muted, Margin = new Padding(6, 9, 3, 3) }));
-            stack.Controls.Add(Card(T.L("1. Tu cuenta", "1. Your account"),
-                T.L("Crea un token en la web, en Configuración › API - Tracker, y pégalo aquí.", "Create a token on the website, under Settings › API - Tracker, and paste it here."), Row(_token, 380, _connect), _account, _dlc));
-            stack.Controls.Add(Card(T.L("2. Jugar", "2. Play"),
-                T.L("«Jugar» abre ETS2 con un perfil solo para la web, con tu ciudad, tu dinero y tus carnets. Entra siempre desde aquí. Para tus partidas normales, cierra ETS2 y ábrelo desde Steam como siempre: no hay que deshacer nada.",
-                    "“Play” opens ETS2 with a profile just for the website, with your city, money and licences. Always start from here. For your normal games, close ETS2 and open it from Steam as usual: there is nothing to undo."),
-                _play, _save));
-            var licenses = new LinkLabel { Text = T.L("Licencias", "Licences"), AutoSize = true, LinkColor = Muted, Margin = new Padding(6, 0, 0, 0) };
-            licenses.LinkClicked += (_, _) => MessageBox.Show(this, Encoding.UTF8.GetString(GameInstall.Resource("sdk_license.txt")), "SCS SDK");
-            stack.Controls.Add(Card(T.L("3. Tu viaje en la web", "3. Your trip on the website"),
-                T.L("El plugin lee el viaje mientras conduces. Se pone al pulsar «Jugar» y se quita al cargar, así que no está en tus partidas normales. Al abrir el juego, ETS2 avisará de que se usan funciones avanzadas del SDK: acéptalo.",
-                    "The plugin reads your trip while you drive. It is added when you press “Play” and removed once loaded, so it is never in your normal games. When the game starts, ETS2 will warn that advanced SDK features are in use: accept it."),
-                Row(_install), _plugin, _live));
-            var manual = new LinkLabel { Text = T.L("Manual de uso", "User manual"), AutoSize = true, LinkColor = Accent, Margin = new Padding(6, 0, 12, 0) };
-            manual.LinkClicked += (_, _) => Process.Start(_settings.Url.TrimEnd('/') + T.L("/es/manual", "/en/manual"))?.Dispose();
-            stack.Controls.Add(Row(manual, licenses));
-            Controls.Add(stack);
+            _playIcon = new IconButton(T.L("JUGAR", "PLAY"), IconButton.Play, true);
+            _playIcon.Click += async (_, _) => await Play();
+            _tachoIcon = new IconButton(T.L("TACÓGRAFO", "TACHOGRAPH"), (g, r, c) => Dashboard.Symbol(g, Activity.Drive, r.X + r.Width / 2, r.Y + r.Height / 2, r.Width / 2 - 1, c), false);
+            _tachoIcon.Click += (_, _) => _tracker.ToggleOverlay();
+            var tip = new ToolTip();
+            tip.SetToolTip(_playIcon, T.L("Prepara la partida de la web y abre ETS2", "Prepares the website game and opens ETS2"));
+            tip.SetToolTip(_tachoIcon, T.L("Pone y quita el tacógrafo sobre el juego (Ctrl+F9)", "Shows and hides the tachograph over the game (Ctrl+F9)"));
+
+            _menu = BuildMenu();
+            _accountForm = BuildAccount();
+            var bar = new TableLayoutPanel { Dock = DockStyle.Top, Height = 64, ColumnCount = 3, RowCount = 1, BackColor = Panel, Padding = new Padding(10, 8, 14, 8) };
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            bar.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            bar.Controls.Add(_playIcon, 0, 0);
+            bar.Controls.Add(_tachoIcon, 1, 0);
+            bar.Controls.Add(_who, 2, 0);
+            _bar = bar;
+            _stepTitle.Font = new Font("Segoe UI Semibold", 13f);
+            _notices = new FlowLayoutPanel { Dock = DockStyle.Top, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(14, 8, 14, 4) };
+            foreach (var c in new Control[] { _version, _download, _stepTitle, _stepText, _save, _plugin, _install, _live }) _notices.Controls.Add(c);
+            // Lo último que se añade se coloca primero: menú, botonera, avisos y, en lo que queda, el tracker
+            var view = new TrackerView(_tracker) { Dock = DockStyle.Fill };
+            view.DoubleClick += (_, _) => FullScreen();
+            Controls.Add(view);
+            Controls.Add(_notices);
+            Controls.Add(_bar);
+            Controls.Add(_menu);
+            MainMenuStrip = _menu;
+            MinimumSize = new Size(640, 560);
+            var area = Screen.PrimaryScreen.WorkingArea;
+            ClientSize = new Size(Math.Min(1000, area.Width - 40), Math.Min(840, area.Height - 60));
+            var saved = TrackerView.Numbers(_settings.TrackerBounds, 4);
+            if (saved != null && TrackerView.OnScreen(new Rectangle(saved[0], saved[1], saved[2], saved[3])))
+            {
+                StartPosition = FormStartPosition.Manual;
+                Bounds = new Rectangle(saved[0], saved[1], saved[2], saved[3]);
+            }
+            if (_settings.TrackerMaximized) WindowState = FormWindowState.Maximized;
+            _notices.SizeChanged += (_, _) => Wrap();
+            Wrap();
+            KeyDown += (_, e) => { if (e.KeyCode == Keys.F11 || e.KeyCode == Keys.Escape && _full) FullScreen(); };
+
+            _tracker.TrackerWanted += () =>
+            {
+                if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+                Activate();
+            };
+            _tracker.Updated += () => { view.Invalidate(); Guide(); };
 
             _timer.Tick += async (_, _) => { RemovePlugin(); await Pump(); };
             _syncTimer.Tick += async (_, _) => await SyncGame();
             _syncTimer.Start();
             Shown += async (_, _) =>
             {
+                Notices();
                 RefreshSave();
                 RefreshPlugin();
                 _token.Text = _settings.GetToken();
                 _timer.Start(); // También con una versión antigua, que retira el plugin que quede
                 if (!await CheckVersion(!updated)) return;
                 if (_token.Text != "") await Connect();
+                else ShowAccount();
                 await Pump();
             };
+        }
+
+        // --- Menú y ventana
+
+        private MenuStrip BuildMenu()
+        {
+            ToolStripMenuItem Item(string text, Action act)
+            {
+                var i = new ToolStripMenuItem(text) { ForeColor = Ink };
+                i.Click += (_, _) => act();
+                return i;
+            }
+            ToolStripMenuItem Option(string text, bool on, Action<bool> set)
+            {
+                var i = new ToolStripMenuItem(text) { ForeColor = Ink, CheckOnClick = true, Checked = on };
+                i.CheckedChanged += (_, _) => set(i.Checked);
+                return i;
+            }
+            var settings = new ToolStripMenuItem(T.L("Configuración", "Settings")) { ForeColor = Ink };
+            settings.DropDownItems.AddRange(new ToolStripItem[]
+            {
+                Item(T.L("Cuenta y token…", "Account and token…"), ShowAccount),
+                Item(T.L("Carpeta de ETS2…", "ETS2 folder…"), async () => await ChooseGame()),
+                new ToolStripSeparator(),
+                Option(T.L("Jugar con tacógrafo", "Play with the tachograph"), _settings.TachoAuto, _tracker.SetAuto),
+                Option(T.L("Instrucciones sobre el juego", "Instructions over the game"), _settings.ShowGuide, on => { _settings.ShowGuide = on; _tracker.SaveSettings(); }),
+                new ToolStripSeparator(),
+                Item(T.L("Salir", "Exit"), Close),
+            });
+            var help = new ToolStripMenuItem(T.L("Ayuda", "Help")) { ForeColor = Ink };
+            help.DropDownItems.AddRange(new ToolStripItem[]
+            {
+                Item(T.L("Manual de uso", "User manual"), () => Open(T.L("/es/manual", "/en/manual"))),
+                Item(T.L("Licencias", "Licences"), () => MessageBox.Show(this, Encoding.UTF8.GetString(GameInstall.Resource("sdk_license.txt")), "SCS SDK")),
+            });
+            var menu = new MenuStrip { BackColor = Back, ForeColor = Ink, Renderer = new ToolStripProfessionalRenderer(new MenuColors()), Padding = new Padding(8, 3, 0, 3) };
+            menu.Items.AddRange(new ToolStripItem[] { settings, help });
+            return menu;
+        }
+
+        private sealed class MenuColors : ProfessionalColorTable
+        {
+            public override Color MenuStripGradientBegin => Back;
+            public override Color MenuStripGradientEnd => Back;
+            public override Color MenuItemSelected => Color.FromArgb(44, 62, 72);
+            public override Color MenuItemBorder => Color.FromArgb(44, 62, 72);
+            public override Color MenuItemSelectedGradientBegin => MenuItemSelected;
+            public override Color MenuItemSelectedGradientEnd => MenuItemSelected;
+            public override Color MenuItemPressedGradientBegin => MainForm.Panel;
+            public override Color MenuItemPressedGradientEnd => MainForm.Panel;
+            public override Color MenuBorder => Color.FromArgb(44, 62, 72);
+            public override Color ToolStripDropDownBackground => MainForm.Panel;
+            public override Color ImageMarginGradientBegin => MainForm.Panel;
+            public override Color ImageMarginGradientMiddle => MainForm.Panel;
+            public override Color ImageMarginGradientEnd => MainForm.Panel;
+            public override Color SeparatorDark => Color.FromArgb(70, 90, 100);
+            public override Color SeparatorLight => MainForm.Panel;
+            public override Color CheckBackground => Accent;
+            public override Color CheckSelectedBackground => Accent;
+            public override Color CheckPressedBackground => Accent;
+            public override Color ButtonSelectedBorder => Accent;
+        }
+
+        private Form BuildAccount()
+        {
+            var f = new Form
+            {
+                Text = T.L("Cuenta y token", "Account and token"), Icon = Icon, Font = Font, BackColor = Back, ForeColor = Ink, AutoScaleMode = AutoScaleMode.Dpi, AutoScaleDimensions = new SizeF(96, 96),
+                FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(570, 230), AcceptButton = _connect,
+            };
+            var stack = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14, 12, 14, 8), AutoScroll = true };
+            stack.Controls.Add(new Label { Text = T.L("Crea un token en la web, en Configuración › API - Tracker, y pégalo aquí.", "Create a token on the website, under Settings › API - Tracker, and paste it here."), AutoSize = true, ForeColor = Muted, MaximumSize = new Size(530, 0), Margin = new Padding(3, 0, 3, 4) });
+            stack.Controls.Add(Row(_token, 400, _connect));
+            stack.Controls.Add(_account);
+            stack.Controls.Add(_dlc);
+            f.Controls.Add(stack);
+            // Al cerrarla se esconde: sus controles se usan también al conectar solo
+            f.FormClosing += (_, e) => { if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; f.Hide(); } };
+            return f;
+        }
+
+        private void ShowAccount()
+        {
+            if (!_accountForm.Visible) _accountForm.Show(this);
+            _accountForm.Activate();
+            _token.Focus();
+        }
+
+        private void Open(string page) => Process.Start(_settings.Url.TrimEnd('/') + page)?.Dispose();
+
+        /// <summary>Solo el tracker, a pantalla completa.</summary>
+        private void FullScreen()
+        {
+            if (!_full) Remember();
+            _full = !_full;
+            _menu.Visible = _bar.Visible = _notices.Visible = !_full;
+            WindowState = FormWindowState.Normal; // sin pasar por normal, maximizada no cubre la barra de tareas
+            FormBorderStyle = _full ? FormBorderStyle.None : FormBorderStyle.Sizable;
+            if (_full || _settings.TrackerMaximized) WindowState = FormWindowState.Maximized;
+        }
+
+        private void Remember()
+        {
+            if (_full) return;
+            _settings.TrackerMaximized = WindowState == FormWindowState.Maximized;
+            var b = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            _settings.TrackerBounds = $"{b.X},{b.Y},{b.Width},{b.Height}";
+        }
+
+        /// <summary>Los avisos ocupan el ancho de la ventana.</summary>
+        private void Wrap()
+        {
+            int width = Math.Max(200, _notices.ClientSize.Width - _notices.Padding.Horizontal - 8);
+            foreach (Control c in _notices.Controls) if (c is Label) c.MaximumSize = new Size(width, 0);
+        }
+
+        // --- Instrucciones
+
+        private void Guide()
+        {
+            if (_ticks++ % 4 == 0) _gameScreen = _tracker.Frame != null || _opening ? GameWindow.Visible() : null;
+            if (_tracker.Frame != null || DateTime.UtcNow - _launched > TimeSpan.FromMinutes(5)) _opening = false;
+            if (_tracker.Frame?.Job != null && !_tracker.OtherProfile) _job = ""; // ya lo ha empezado
+            // La primera entrega ya está hecha
+            if (_tracker.Frame != null && !_tracker.OtherProfile && _tracker.Frame.Ended > 0) _first = false;
+            _step = _profile == null ? null : _guide.Now(_tracker.Frame, _tracker.OtherProfile, _tracker.Finished, _tracker.Cancelled, _tracker.Status, _settings.TachoAuto,
+                new GuideInfo { Profile = _profile.Name, Job = _job, OwnTruck = _ownTruck, First = _first, Launching = _opening, Sync = _sync?.State ?? SyncState.Done });
+            _guideForm.Tell(_settings.ShowGuide ? _step : null, _gameScreen, DateTime.UtcNow);
+            _tachoIcon.On = _tracker.OverlayVisible;
+            Notices();
+        }
+
+        /// <summary>Encima del tracker solo está lo que hay que hacer ahora y lo que falla.</summary>
+        private void Notices()
+        {
+            static bool Matters(Label l) => l.Text != "" && (l.ForeColor == Bad || l.ForeColor == Accent);
+            void Show(Control c, bool on) { if ((bool?)c.Tag != on) { c.Tag = on; c.Visible = on; } }
+            void Write(Label l, string text) { if (l.Text != text) l.Text = text; }
+            if (_step != null)
+            {
+                Write(_stepTitle, _step.Title);
+                Write(_stepText, _step.Text);
+                _stepTitle.ForeColor = _step.Urgent ? Bad : Accent;
+            }
+            Show(_stepTitle, _step != null);
+            Show(_stepText, _step != null);
+            Show(_version, Matters(_version));
+            Show(_save, _save.Text != "" && (_step == null || _save.ForeColor == Bad));
+            Show(_plugin, _settings.GameDir == "" || Matters(_plugin));
+            Show(_install, _settings.GameDir == "");
+            Show(_live, Matters(_live));
+            Write(_who, _account.ForeColor == Good ? $"{_name}\n{_state["money"]:N0} v€, {_homeCity}" : _account.Text == "" ? T.L("Sin conectar", "Not connected") : _account.Text);
+            _who.ForeColor = _account.ForeColor == Good ? Ink : _account.ForeColor;
         }
 
         // --- Tecla del tacógrafo. RegisterHotKey no vigila el teclado: Windows solo avisa de esa combinación.
@@ -117,8 +314,16 @@ namespace Ets2Economy
             base.WndProc(ref m);
         }
 
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            Remember();
+            _tracker.SaveSettings();
+            base.OnFormClosing(e);
+        }
+
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            _guideForm.Dispose();
             _tracker.Dispose();
             base.OnFormClosed(e);
         }
@@ -136,7 +341,7 @@ namespace Ets2Economy
             if (latest == null) { Set(_version, "", Muted); return true; }
             if (!Updater.IsNewer(latest.Version, Updater.Version)) { Set(_version, T.L("Es la última versión.", "This is the latest version."), Good); return true; }
 
-            _connect.Enabled = _play.Enabled = false;
+            _connect.Enabled = _playIcon.Enabled = false;
             string error = "";
             if (install)
             {
@@ -192,6 +397,7 @@ namespace Ets2Economy
             _state = (Dictionary<string, object>)me["state"];
             _homeCity = Convert.ToString(me["residence_name"]);
             _name = Convert.ToString(me["display_name"]);
+            _ownTruck = me.TryGetValue("own_truck", out var own) && own is true;
             _job = me.TryGetValue("job", out var j) && j is Dictionary<string, object> job && !(job["started"] is true)
                 ? T.L($"{job["cargo"]}, {job["from"]} - {job["to"]}", $"{job["cargo_en"]}, {job["from_en"]} - {job["to_en"]}") : "";
             Set(_account, T.L($"Conectado como {_name}. Saldo {_state["money"]:N0} v€, residencia en {_homeCity}.",
@@ -204,7 +410,7 @@ namespace Ets2Economy
             var api = _api;
             if (api == null) { Set(_dlc, "", Muted); return; }
             string game = _settings.GameDir;
-            if (game == "") { Set(_dlc, T.L("Para detectar tus DLC necesito la carpeta del juego: elígela en el paso 3.", "To detect your DLCs, the game folder is needed: choose it in step 3."), Muted); return; }
+            if (game == "") { Set(_dlc, T.L("Para detectar tus DLC necesito la carpeta del juego: elígela en Configuración › Carpeta de ETS2.", "To detect your DLCs, the game folder is needed: choose it under Settings › ETS2 folder."), Muted); return; }
             try
             {
                 var n = await Task.Run(() => api.SendDlcs(GameInstall.DlcFiles(game)));
@@ -228,7 +434,7 @@ namespace Ets2Economy
                 if (GameInstall.IsRunning() && !GameProfiles.Exists(GameProfiles.Home, _owner))
                 {
                     // Ni se copia el perfil de la 0.1 ni se aparta el de antes de un reinicio con el juego guardando en ellos
-                    _play.Enabled = false;
+                    _playIcon.Enabled = false;
                     Set(_save, T.L("Cierra ETS2 y vuelve a pulsar «Conectar».", "Close ETS2 and press “Connect” again."), Bad);
                     return;
                 }
@@ -247,7 +453,7 @@ namespace Ets2Economy
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ApiException)
                 {
                     _profile = null;
-                    _play.Enabled = false;
+                    _playIcon.Enabled = false;
                     Set(_save, Explain(e), Bad);
                     return;
                 }
@@ -257,13 +463,13 @@ namespace Ets2Economy
 
         private void RefreshSave()
         {
-            _play.Enabled = _profile != null && !_cityMissing;
-            if (_profile == null) Set(_save, T.L("Conecta primero tu cuenta.", "Connect your account first."), Muted);
+            _playIcon.Enabled = _profile != null && !_cityMissing;
+            if (_profile == null) Set(_save, T.L("Conecta tu cuenta en Configuración › Cuenta y token.", "Connect your account under Settings › Account and token."), Muted);
             else if (_cityMissing) Set(_save, T.L($"Tu residencia es {_homeCity} y no tienes instalado el DLC de esa ciudad: ETS2 no puede empezar ahí.",
                 $"Your home is {_homeCity} and the DLC for that city is not installed: ETS2 cannot start there."), Bad);
             else
             {
-                string text = _first ? T.L($"Todo listo. Empiezas en {_homeCity}.", $"All set. You start in {_homeCity}.") : T.L("Todo listo.", "All set.");
+                string text = _first ? T.L($"Todo listo: empiezas en {_homeCity}. Pulsa JUGAR.", $"All set: you start in {_homeCity}. Press PLAY.") : T.L("Todo listo. Pulsa JUGAR.", "All set. Press PLAY.");
                 if (_first) text += T.L(" El garaje que tienes ahí es cedido, no tuyo: ETS2 obliga a tener uno.", " The garage you have there is on loan, not yours: ETS2 requires one.");
                 Set(_save, text, Good);
             }
@@ -274,7 +480,7 @@ namespace Ets2Economy
             if (_api == null || _profile == null) return;
             if (GameInstall.IsRunning()) { Set(_save, T.L("ETS2 ya está abierto. Ciérralo y vuelve a pulsar «Jugar».", "ETS2 is already open. Close it and press “Play” again."), Bad); return; }
             if (_settings.GameDir == "") { Set(_plugin, NoGame(), Bad); return; }
-            _play.Enabled = _connect.Enabled = false;
+            _playIcon.Enabled = _connect.Enabled = false;
             // El programa puede llevar días abierto
             if (!await CheckVersion(true)) return;
             // Desde que se conectó, el jugador puede haber comprado algo o reiniciado la cuenta en la web
@@ -282,18 +488,19 @@ namespace Ets2Economy
             var api = _api;
             var profile = _profile;
             if (api == null || profile == null || _cityMissing) return;
-            _play.Enabled = _connect.Enabled = false;
+            _playIcon.Enabled = _connect.Enabled = false;
             Set(_save, T.L("Preparando la partida…", "Preparing the save…"), Muted);
             try
             {
                 string source = GameProfiles.LatestSave(profile)!;
                 await Task.Run(() => SaveSync.Run(api, profile, source));
                 GameMod.Install(GameProfiles.Home, profile, _name, GameInstall.Resource("mod.scs"));
+                DrivingAids.Remove(GameProfiles.Home, profile);
                 GameInstall.InstallPlugin(_settings.GameDir);
                 _launched = DateTime.UtcNow;
                 GameInstall.Launch(GameProfiles.Home);
-                Set(_save, T.L($"Abriendo ETS2. Dentro del juego:\n1. Acepta el aviso de funciones avanzadas del SDK.\n2. Arriba a la derecha tiene que poner «{profile.Name}». Si no, elígelo en «Cambiar trayectoria».\n3. Pulsa «Iniciar trayectoria» o, si ya has jugado, «Continuar trayectoria».{WorkNote()}",
-                    $"Opening ETS2. In the game:\n1. Accept the notice about advanced SDK features.\n2. The top right corner must say “{profile.Name}”. If not, choose it in “Change Career”.\n3. Press “Start Career” or, if you have already played, “Continue Career”.{WorkNote()}"), Accent);
+                _opening = true;
+                Set(_save, T.L("Abriendo ETS2…", "Opening ETS2…"), Accent);
             }
             catch (Exception e)
             {
@@ -301,19 +508,14 @@ namespace Ets2Economy
                 _launched = DateTime.MinValue;
                 RemovePlugin();
             }
-            _play.Enabled = _connect.Enabled = true;
+            _playIcon.Enabled = _connect.Enabled = true;
         }
-
-        private string WorkNote() => _first ? T.L("\n4. ETS2 empieza con una entrega obligatoria. Después, acepta trabajos en la Bolsa de trabajo de la web.", "\n4. ETS2 starts with a mandatory delivery. After that, accept jobs on the website Job board.")
-            : _job != "" ? T.L($"\n4. Ve a «Mercado de trabajo › Trabajo rápido»: ahí está tu trabajo ({_job}).", $"\n4. Go to “Job Market › Quick Job”: your job is there ({_job}).")
-            : T.L("\nNo tienes ningún trabajo aceptado. Acepta uno en la Bolsa de trabajo de la web y aparecerá en «Trabajo rápido».", "\nYou have no accepted job. Accept one on the website Job board and it will appear under “Quick Job”.");
 
         // --- 3. Del juego a la web
 
         private void RefreshPlugin()
         {
             if (_settings.GameDir == "" || !GameInstall.IsGame(_settings.GameDir)) _settings.GameDir = GameInstall.Find() ?? "";
-            _install.Visible = _settings.GameDir == "";
             Set(_plugin, _settings.GameDir == "" ? NoGame() : T.L("ETS2 encontrado.", "ETS2 found."), _settings.GameDir == "" ? Muted : Good);
             RemovePlugin();
         }
@@ -357,10 +559,20 @@ namespace Ets2Economy
                     "ETS2 is open with your normal games: nothing is sent to the website. To play with the website, close it and press “Play”."), Accent);
                 else if (reader.OtherProfile) Set(_live, T.L("Estás jugando sin el perfil de la web: ese viaje no se envía. Abre ETS2 con «Jugar».", "You are playing without the website profile: that trip is not sent. Open ETS2 with “Play”."), Muted);
                 else if (reader.LastSample == null) Set(_live, T.L("Esperando al juego.", "Waiting for the game."), Muted);
+                else if (Aids() is string aids && aids != "") Set(_live, T.L($"Hay ayudas del juego activadas: {aids}. Desactívalas, o cierra ETS2 y pulsa «Jugar» para que el programa las quite.",
+                    $"Some driving aids are on: {aids}. Turn them off, or close ETS2 and press “Play” so the program removes them."), Bad);
                 else Set(_live, Live(reader), Good);
             }
             catch (Exception e) { Set(_live, T.L("Se reintentará: ", "Will retry: ") + Explain(e), Bad); }
             _pumping = false;
+        }
+
+        /// <summary>Ayudas del juego activadas ahora. Al aparecer una nueva, avisa también el tacógrafo.</summary>
+        private string Aids()
+        {
+            string aids = _profile == null || !GameInstall.IsRunning() ? "" : string.Join(", ", DrivingAids.Active(GameProfiles.Home, _profile));
+            if (aids != "" && aids != _aids) _tracker.WarnAids();
+            return _aids = aids;
         }
 
         /// <summary>
@@ -404,7 +616,7 @@ namespace Ets2Economy
         }
 
         /// <summary>Trabajo aceptado en la web que espera en el juego.</summary>
-        private string JobNote() => _job == "" ? "" : T.L($" y tu trabajo ({_job}) en «Mercado de trabajo › Trabajo rápido»", $" and your job ({_job}) under “Job Market › Quick Job”");
+        private string JobNote() => _job == "" ? "" : T.L($" y tu trabajo ({_job}) en «{GuideInfo.Market(_ownTruck)}»", $" and your job ({_job}) under “{GuideInfo.Market(_ownTruck)}”");
 
         private static string Live(TelemetryReader reader)
         {
@@ -444,14 +656,50 @@ namespace Ets2Economy
             }
             return row;
         }
+    }
 
-        private static Control Card(string title, string help, params Control[] content)
+    /// <summary>Botón grande con dibujo.</summary>
+    public sealed class IconButton : Button
+    {
+        private readonly Action<Graphics, RectangleF, Color> _icon;
+        private readonly bool _main;
+        private bool _on;
+
+        public IconButton(string text, Action<Graphics, RectangleF, Color> icon, bool main)
         {
-            var card = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, MinimumSize = new Size(560, 0), BackColor = Panel, Padding = new Padding(12, 8, 12, 10), Margin = new Padding(3, 3, 3, 9) };
-            card.Controls.Add(new Label { Text = title, AutoSize = true, Font = new Font("Segoe UI Semibold", 12f), Margin = new Padding(3, 0, 3, 2) });
-            card.Controls.Add(new Label { Text = help, AutoSize = true, ForeColor = Muted, MaximumSize = new Size(530, 0), Margin = new Padding(3, 0, 3, 4) });
-            card.Controls.AddRange(content);
-            return card;
+            _icon = icon;
+            _main = main;
+            Text = text;
+            Font = new Font("Segoe UI Semibold", 12f);
+            Size = new Size(main ? 140 : 178, 46);
+            Margin = new Padding(0, 0, 10, 0);
+            FlatStyle = FlatStyle.Flat;
+            Cursor = Cursors.Hand;
+        }
+
+        /// <summary>Encendido: lo que abre está a la vista.</summary>
+        public bool On { get => _on; set { if (_on != value) { _on = value; Invalidate(); } } }
+
+        public static void Play(Graphics g, RectangleF r, Color color)
+        {
+            using var b = new SolidBrush(color);
+            g.FillPolygon(b, new[] { new PointF(r.X + r.Width * 0.15f, r.Y), new PointF(r.Right, r.Y + r.Height / 2), new PointF(r.X + r.Width * 0.15f, r.Bottom) });
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Parent?.BackColor ?? BackColor);
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            bool over = ClientRectangle.Contains(PointToClient(MousePosition));
+            bool full = Enabled && (_main || _on);
+            Color back = !Enabled ? Color.FromArgb(38, 52, 60) : full ? Dashboard.Accent : Color.FromArgb(44, 62, 72), ink = !Enabled ? Color.FromArgb(120, 138, 148) : full ? Color.Black : Color.FromArgb(232, 240, 243);
+            if (Enabled && over) back = ControlPaint.Light(back, 0.3f);
+            float h = Height, icon = h * 0.46f;
+            using (var b = new SolidBrush(back)) using (var p = Dashboard.Round(new RectangleF(0, 0, Width - 1, h - 1), h * 0.17f)) g.FillPath(b, p);
+            if (Focused && ShowFocusCues) using (var pen = new Pen(Color.White)) using (var p = Dashboard.Round(new RectangleF(2, 2, Width - 5, h - 5), h * 0.14f)) g.DrawPath(pen, p);
+            _icon(g, new RectangleF(h * 0.34f, (h - icon) / 2, icon, icon), ink);
+            TextRenderer.DrawText(g, Text, Font, new Rectangle((int)(h * 0.34f + icon), 0, (int)(Width - h * 0.34f - icon), Height), ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
         }
     }
 }

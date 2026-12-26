@@ -14,7 +14,7 @@ errors = []
 
 def read(p):
     text = p.read_text(encoding="utf-8-sig").replace("\r", "")
-    return re.sub(r'("[^"\n]*")|#[^\n]*', lambda m: m[1] or "", text)
+    return re.sub(r'("[^"\n]*")|(?:#|//)[^\n]*', lambda m: m[1] or "", text)
 
 
 def attributes(text):
@@ -37,6 +37,10 @@ for f in sorted((SRC / "def").rglob("*.s?i")):
         for (k, v), (_, w) in zip(a, b):
             if v != w:
                 print(f"  {k}: {w or '(vacío)'} -> {v}")
+    elif f.parent.name == "units":
+        # Cámaras de fuera de la cabina: solo cambia el campo de visión
+        if [x for x in b if x[0] != "camera_fov"] != [x for x in a if x[0] != "camera_fov"] or ("camera_fov", "1") not in a:
+            errors.append(f"{rel}: solo debe cambiar camera_fov")
     else:
         # Los menús solo quitan cosas: nada que el juego no tenga ya
         extra = [x for x in a if x not in b]

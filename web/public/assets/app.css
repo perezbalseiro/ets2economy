@@ -538,6 +538,21 @@ a.tile .price { margin-top: auto; }
 .trip-map__mark--bad circle { fill: var(--bad); }
 .trip-map__mark text { fill: #0c171c; font-weight: 800; text-anchor: middle; }
 
+/* Tienda de mejoras */
+.store-cats { margin-bottom: 1rem; }
+.store-cats a { color: var(--text); text-decoration: none; padding: .4rem .9rem; font-weight: 600; }
+.store-cats a.chip--on { background: var(--accent); color: var(--accent-ink); }
+.store-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.part-list { list-style: none; padding: 0; }
+.part { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: .4rem 1rem; padding: .7rem 0; border-bottom: 1px solid var(--line); }
+.part[hidden] { display: none; }
+.part > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .5rem; min-width: 0; }
+.part > div > .muted.small { flex-basis: 100%; }
+.part .price { white-space: nowrap; }
+.part--on { border: 1px solid var(--accent); border-radius: 10px; padding: .7rem 1rem; }
+.store-colour input { width: 5rem; height: 2.4rem; padding: .15rem; }
+@media (max-width: 560px) { .part { grid-template-columns: 1fr auto; } .part > div { grid-column: 1 / -1; } }
+
 /* Taller */
 .wear { width: 100%; min-width: 90px; height: 8px; border-radius: 99px; display: block; background: var(--surface-2); }
 .wear rect { fill: var(--ok); }
