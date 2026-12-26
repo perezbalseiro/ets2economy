@@ -20,6 +20,6 @@ $this->meta = ['title' => $this->t('shop.shop_title', ['name' => $name, 'city' =
     <?php if ($listings): ?><?= $this->include('partials/listings', ['listings' => $listings]) ?>
     <?php else: ?><p class="empty"><?= $this->te('market.empty') ?></p><?php endif ?>
   </section>
-  <p class="muted small"><?= $this->te('rental.rules') ?></p>
+  <p class="muted small shop-end"><?= $this->te('rental.rules') ?></p>
   <p class="muted small"><?= $this->te('market.note') ?></p>
 </div>

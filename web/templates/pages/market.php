@@ -26,5 +26,5 @@ $this->meta = [
     </a>
     <?php endforeach ?>
   </div>
-  <p class="muted small"><?= $this->te('market.note') ?></p>
+  <p class="muted small shop-end"><?= $this->te('market.note') ?></p>
 </div>

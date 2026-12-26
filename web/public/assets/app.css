@@ -534,7 +534,7 @@ a.tile .price { margin-top: auto; }
 .catalog__list { list-style: none; padding: 0; display: grid; gap: .7rem; }
 .vrow { display: grid; grid-template-columns: 200px 1fr auto; gap: 1.2rem; align-items: center; padding: .8rem; text-decoration: none; color: inherit; }
 .vrow:hover { border-color: var(--accent); }
-.vphoto { aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: var(--surface-2); display: grid; place-items: center; }
+.vphoto { text-decoration: none; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: var(--surface-2); display: grid; place-items: center; }
 .vphoto img { width: 100%; height: 100%; object-fit: cover; }
 .vphoto--none { color: var(--muted); align-content: center; gap: .3rem; text-align: center; }
 .vphoto--none .icon { width: 36px; height: 36px; margin-inline: auto; opacity: .5; }
@@ -647,3 +647,6 @@ a.tile .price { margin-top: auto; }
 .firm-hero .firm__motto { font-size: 1.15rem; }
 .rental { display: grid; gap: .5rem; }
 .firm-story { display: grid; gap: 1rem; align-content: start; max-width: 62ch; }
+.shop p:has(> .icon), .card p.small:has(> .icon) { display: flex; align-items: center; gap: .45rem; }
+.shop-end { margin-top: 1.5rem; }
+a:has(> .vphoto) { text-decoration: none; }

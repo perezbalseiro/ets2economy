@@ -33,5 +33,5 @@ $tow = !$this->player || $here ? 0 : Dealerships::towCents((int) $nearest['km'])
       <?php foreach ($configs as $c): ?><?= $this->include('partials/config_card', ['c' => $c, 'model' => $model, 'buy' => ['tow' => $tow]]) ?><?php endforeach ?>
     </div>
   </section>
-  <p class="muted small"><?= $this->te('rental.rules') ?></p>
+  <p class="muted small shop-end"><?= $this->te('rental.rules') ?></p>
 </div>
