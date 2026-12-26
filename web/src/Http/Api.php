@@ -4,16 +4,21 @@ declare(strict_types=1);
 namespace Ets2Economy\Http;
 
 use Ets2Economy\Domain\ClientRelease;
+use Ets2Economy\Domain\Damages;
 use Ets2Economy\Domain\Dlcs;
 use Ets2Economy\Domain\Economy;
 use Ets2Economy\Domain\Fines;
 use Ets2Economy\Domain\GameError;
+use Ets2Economy\Domain\Insurance;
+use Ets2Economy\Domain\IntroJob;
 use Ets2Economy\Domain\JobBoard;
 use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Licenses;
 use Ets2Economy\Domain\LiveMap;
 use Ets2Economy\Domain\Players;
+use Ets2Economy\Domain\Rentals;
 use Ets2Economy\Domain\Trips;
+use Ets2Economy\Domain\VehicleState;
 use Ets2Economy\Game\JobOffers;
 use Ets2Economy\Game\SaveState;
 use Ets2Economy\Security\Auth;
@@ -209,6 +214,7 @@ final class Api
 
     private function me(array $player): array
     {
+        (new IntroJob($this->db, $this->ledger))->settle((int) $player['id']); // las hechas antes de que se pagara
         $path = $this->db->prepare('SELECT game_profile_path FROM users WHERE id = ?');
         $path->execute([$player['user_id']]);
         $name = $this->db->prepare('SELECT display_name FROM users WHERE id = ?');
@@ -377,6 +383,7 @@ final class Api
         $trips = new Trips($this->db);
         $sample = null;
         $board = new JobBoard($this->db, $this->ledger);
+        $insurance = new Insurance($this->db, $this->ledger);
         // Evento y pago van juntos: si algo falla, el programa reenvía el lote y la entrega sigue contando
         $this->db->beginTransaction();
         try {
@@ -393,22 +400,36 @@ final class Api
                 $eventId = (int) $this->db->lastInsertId();
                 $trip = $trips->record((int) $player['id'], $eventId, $e['type'], $e['game_time'], $data);
                 $job = in_array($e['type'], ['job_started', 'job_delivered', 'job_cancelled'], true) ? $board->matching((int) $player['id'], $data) : null;
+                $payCents = 0;
                 if ($job !== null && $e['type'] === 'job_delivered') {
                     $paid = $board->deliver((new Players($this->db))->byUser((int) $player['user_id']), max(0, (int) ($data['delivery.time'] ?? 0)),
-                        $trips->cargoDamage($trip), false, $trips->running($trip));
+                        $trips->cargoDamage($trip), false, $trips->running($trip), $trips->ownTruck($trip));
                     $trips->markPaid($trip, (int) $job['id'], $paid);
+                    $payCents = $paid['pay_cents'];
                 } elseif ($job !== null) {
                     $board->setStarted((int) $job['id'], $e['type'] === 'job_started');
                 }
                 if ($e['type'] === 'job_delivered' || $e['type'] === 'job_cancelled') {
                     $q = $this->db->prepare('SELECT game_time_min FROM players WHERE id = ?');
                     $q->execute([$player['id']]);
-                    (new Fines($this->db, $this->ledger))->settle((int) $player['id'], $trip, (int) $q->fetchColumn());
+                    $clock = (int) $q->fetchColumn();
+                    (new Fines($this->db, $this->ledger))->settle((int) $player['id'], $trip, $clock);
+                    (new Damages($this->db, $this->ledger))->settle((int) $player['id'], $trip, $payCents, $clock);
+                    $truck = $trips->truckId($trip);
+                    $insurance->closeTrip((int) $player['id'], $trip, $truck);
+                    if ($job !== null && $e['type'] === 'job_delivered') {
+                        $insurance->cargoDamage((int) $player['id'], $trip, $truck, $trips->cargoDamage($trip), $job);
+                    }
+                } elseif ($e['type'] === 'tacho_infringement' || ($e['type'] === 'fine' && ($data['fine.offence'] ?? null) !== 'crash')) {
+                    $insurance->offence((int) $player['id']);
                 }
                 if ($e['type'] === 'job_delivered') {
                     // La experiencia cuenta conduzca lo que conduzca: también la entrega con la que empieza ETS2
                     $this->db->prepare('UPDATE players SET driven_km = driven_km + ? WHERE id = ?')
                         ->execute([(int) round(max(0, min(20000, (float) ($data['distance.km'] ?? 0)))), $player['id']]);
+                    if ($job === null) {
+                        (new IntroJob($this->db, $this->ledger))->settle((int) $player['id']);
+                    }
                     if ($job === null && $board->active((int) $player['id']) === null) {
                         // Fuera de la bolsa también se llega al destino. Si la web no conoce la ciudad, se queda donde estaba
                         $this->db->prepare('UPDATE players p JOIN cities c ON c.game_code = ? SET p.current_city = c.code WHERE p.id = ?')
@@ -423,8 +444,10 @@ final class Api
         }
         if ($sample !== null) {
             $trips->sample((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));
+            (new VehicleState($this->db))->sample((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));
             (new LiveMap($this->db))->record((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));
         }
+        (new Rentals($this->db, $this->ledger))->settle((int) $player['id']);
         return ['accepted' => count($events), 'sync' => $this->syncKey($player)];
     }
 

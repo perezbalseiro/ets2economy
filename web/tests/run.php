@@ -6,6 +6,7 @@ require __DIR__ . '/../src/autoload.php';
 
 use Ets2Economy\Domain\MapProjection;
 use Ets2Economy\Game\SaveState;
+use Ets2Economy\Domain\IntroJob;
 use Ets2Economy\Sii\BsiiDecoder;
 use Ets2Economy\Sii\SiiCrypto;
 use Ets2Economy\Sii\SiiDocument;
@@ -71,6 +72,31 @@ check(str_contains($text, ' city: valencia'), 'token base 38');
 check(str_contains($text, " rates: 2\n rates[0]: 1\n rates[1]: &3dcccccd"), 'array de floats (exacto y hex)');
 check(str_contains($text, 'bank : _nameless.194.b7bc.f0a8 {'), 'id sin nombre con formato del juego');
 check(str_contains($text, ' city: ""'), 'token vacío');
+
+// Valores vacíos, giros y posiciones: con otra escritura ETS2 no abre la partida («Se ha producido un error con la partida guardada»)
+$b = 'BSII' . pack('V', 3) . pack('V', 0) . chr(1) . pack('V', 1) . pack('V', 1) . 'v';
+foreach ([[0x27, 'u32'], [0x2B, 'u16'], [0x29, 's16'], [0x33, 'u64'], [0x33, 'grande'], [0x2B, 'cero'], [0x18, 'giros'], [0x19, 'norte'], [0x19, 'sur']] as [$t, $n]) {
+    $b .= pack('V', $t) . pack('V', strlen($n)) . $n;
+}
+$place = static fn (int $x, int $z): string => pack('g8', 100.5, 20, 30, ($x + 2048) | (($z + 2048) << 12), 1, 0, 0, 0);
+$b .= pack('V', 0) . pack('V', 1) . chr(0xFF) . pack('P', 1) . pack('V', 0xFFFFFFFF) . pack('v', 0xFFFF) . pack('v', 0x7FFF) . pack('P', -1) . pack('P', -4523424674107501705) . pack('v', 0)
+    . pack('V', 1) . pack('g4', 1, 0, 0, 0) . $place(-10, -3) . $place(2, 5) . pack('V', 0) . chr(0);
+$v = SiiDocument::fromAny($b);
+foreach (['u32', 'u16', 's16', 'u64'] as $k) {
+    check($v->get('_nameless.1', $k) === 'nil', "valor vacío {$k}");
+}
+check($v->get('_nameless.1', 'cero') === '0' && $v->get('_nameless.1', 'giros') === ['(1; 0, 0, 0)'], 'giro con punto y coma');
+check($v->get('_nameless.1', 'grande') === '13923319399602049911', 'entero de 64 bits sin signo: ' . $v->get('_nameless.1', 'grande'));
+$hex = static fn (float $f): string => '&' . bin2hex(strrev(pack('g', $f)));
+check($v->get('_nameless.1', 'norte') === '(' . $hex(100.5 - 5120) . ', 20, -1506) (1; 0, 0, 0)', 'posición al norte del origen: ' . $v->get('_nameless.1', 'norte'));
+check($v->get('_nameless.1', 'sur') === '(' . $hex(100.5 + 1024) . ', 20, 2590) (1; 0, 0, 0)', 'posición al sur del origen');
+check(SiiDocument::parse($v->toText())->toText() === $v->toText(), 'valores vacíos y giros: ida y vuelta');
+$old = SiiDocument::parse("SiiNunit\n{\nv : a {\n t: 4294967295\n urgency: 65535\n company_check_hash: -4523424674107501705\n m: 65535\n g: 1\n g[0]: (1, &3f000000, 0, 0)\n p: (1, 2, 3)\n q: (1, 2, 3) (1; 0, 0, 0)\n s: \"(1, 2, 3, 4)\"\n}\n}\n");
+check([$old->get('a', 't'), $old->get('a', 'urgency'), $old->get('a', 'company_check_hash'), $old->get('a', 'm'), $old->get('a', 'g'), $old->get('a', 'p'), $old->get('a', 'q'), $old->get('a', 's')]
+    === ['nil', 'nil', '13923319399602049911', '65535', ['(1; &3f000000, 0, 0)'], '(1, 2, 3)', '(1, 2, 3) (1; 0, 0, 0)', '"(1, 2, 3, 4)"'], 'repara las partidas que preparó la web antes');
+
+// Trabajo de introducción: tarifa de la bolsa con camión de empresa
+check(IntroJob::pay(300, 133, 0.0) === 17955 && IntroJob::pay(20, 133, 0.0) === 5400 && IntroJob::pay(300, 133, 0.1) === 16160 && IntroJob::pay(300, null, 2.0) === 0, 'introducción: pago');
 
 // 3. Documento de texto: ida y vuelta y cifrado + binario
 $fixture = (string) file_get_contents(__DIR__ . '/fixtures/mini_game.sii.txt');
@@ -201,6 +227,20 @@ foreach ([0, 50000, 200000, 500000, 900000, 1500000] as $km) {
     $prev = $o;
 }
 check($monotone, 'mercado: la oferta baja con los kilómetros');
+use Ets2Economy\Domain\Garages;
+use Ets2Economy\Domain\Rentals;
+check(Rentals::vehicleRent(12000000) === 180000 && Rentals::vehicleRent(100000) === Rentals::VEHICLE_MIN_CENTS, 'alquiler: 1,5 % al mes con mínimo');
+check(Rentals::garageRent(14000000) === 70000, 'alquiler: garaje al 0,5 % al mes');
+check(Garages::value(10000000, 5) === 15500000 && Garages::buyback(10000000, 3) === 8500000, 'garajes: valor ampliado y recompra');
+check(VehicleMarket::askingPrices(500000, 0) === [500000, null] && VehicleMarket::askingPrices(0, 9000) === [null, 9000], 'anuncios: venta, alquiler o los dos');
+foreach ([[0, 0], [50, 0], [500000, 50]] as $pair) {
+    try {
+        VehicleMarket::askingPrices(...$pair);
+        check(false, 'anuncios: precio no válido ' . implode('/', $pair));
+    } catch (\Ets2Economy\Domain\GameError) {
+        check(true, 'anuncios: precio no válido');
+    }
+}
 check(VehicleMarket::dealerOffer($nv, 400000) > 0.40 * $nv && VehicleMarket::dealerOffer($nv, 400000) < 0.50 * $nv, 'mercado: 400.000 km ≈ 44 %');
 check(VehicleMarket::dealerOffer($nv, 9000000) === (int) floor($nv * VehicleMarket::RESIDUAL_MIN), 'mercado: suelo de valor residual');
 check(VehicleMarket::dealerOffer($nv, 300000, 0.4) < VehicleMarket::dealerOffer($nv, 300000), 'mercado: el desgaste baja la oferta');
@@ -208,6 +248,24 @@ check(VehicleMarket::dealerPrice($nv, 300000) > VehicleMarket::dealerOffer($nv, 
 check(VehicleMarket::dealerPrice($nv, 0) <= 0.95 * $nv, 'mercado: un usado nunca cuesta más del 95 % del nuevo');
 check(App::cents('45.000') === 4500000 && App::cents('45000,50') === 4500050 && App::cents('1.250,5 €') === 125050 && App::cents('1.250,5 v€') === 125050 && App::cents('v€45') === 4500 && App::cents('abc') === 0,
     'mercado: importes escritos por el jugador');
+
+// Seguros: primas, revisión anual y reclamación por la carga
+use Ets2Economy\Domain\Insurance;
+check(Insurance::base('full', 'truck', 20000000) === 700000 && Insurance::base('full', 'truck', 5000000) === 350000, 'seguros: todo riesgo, 3,5 % del valor con un mínimo');
+check(Insurance::premium(180000, 125, 10) === 247500, 'seguros: prima con coeficiente y recargo');
+$clean = ['bonus' => 100, 'clean_years' => 0, 'floor_years' => 0, 'claims' => 0, 'offences' => 0];
+check(Insurance::review($clean, true)['bonus'] === 95 && Insurance::review($clean, false)['bonus'] === 100, 'seguros: un año limpio solo cuenta estando asegurado');
+check(Insurance::review(['claims' => 2] + $clean, true)['bonus'] === 156, 'seguros: dos partes, 1,25 por 1,25');
+check(Insurance::review(['claims' => 50] + $clean, true)['bonus'] === Insurance::BONUS_MAX, 'seguros: tope del coeficiente');
+check(Insurance::review(['bonus' => 50, 'floor_years' => 3, 'claims' => 1] + $clean, true)['bonus'] === 50, 'seguros: primer parte perdonado tras 3 años en el mínimo');
+check(Insurance::review(['bonus' => 195, 'clean_years' => 1] + $clean, true)['bonus'] === 100, 'seguros: dos años limpios borran la subida');
+check(Insurance::review(['offences' => 75] + $clean, true)['surcharge'] === Insurance::SURCHARGE_MAX, 'seguros: tope del recargo por multas');
+for ($d = $clean, $y = 0; $y < 20; $y++) {
+    $d = Insurance::review($d, true);
+}
+check($d['bonus'] === Insurance::BONUS_MIN, 'seguros: el coeficiente no baja del mínimo');
+check(Insurance::goodsClaim(0.029, 20000, 100000) === 0 && Insurance::goodsClaim(0.05, 20000, 100000) === 100000 && Insurance::goodsClaim(0.5, 20000, 100000) === 200000,
+    'seguros: la carga se reclama desde el 3 % y como mucho dos fletes');
 
 // 10. Seguridad: TOTP (vectores de la RFC 6238), cifrado de secretos, QR, contraseñas y cabeceras
 use Ets2Economy\Security\Auth;
@@ -339,7 +397,7 @@ $game = SiiDocument::parse("SiiNunit\n{\neconomy : e {\n event_queue: q\n game_t
 $offers = new JobOffers($game);
 check($offers->known(), 'ofertas: la partida tiene empresas');
 $offers->clear();
-check($game->get('o1', 'cargo') === 'null' && $game->get('o1', 'expiration_time') === '4294967295' && $game->get('o1', 'fill_ratio') === '1', 'ofertas: vaciadas como las deja el juego');
+check($game->get('o1', 'cargo') === 'null' && $game->get('o1', 'expiration_time') === 'nil' && $game->get('o1', 'fill_ratio') === '1', 'ofertas: vaciadas como las deja el juego');
 $job = ['id' => 5, 'cargo' => 'corks', 'from_city' => 'murcia', 'from_company' => 'no_instalada', 'to_city' => 'lyon', 'to_company' => 'otra', 'distance_km' => 404];
 check($offers->put($job) === ['from' => 'acc', 'to' => 'otra'], 'ofertas: si la empresa no está, usa otra de la ciudad');
 check($game->get('o0', 'cargo') === 'cargo.corks' && $game->get('o0', 'target') === '"otra.lyon"' && $game->get('o0', 'units_count') === (string) Freight::cargo('corks')['units'], 'ofertas: trabajo escrito');
@@ -388,6 +446,23 @@ check($tv->tripEvent('tacho_infringement', ['code' => 'x', 'text_es' => 'Sin pau
 check($tv->tripEvent('truck_damage', ['parts' => ['cabin' => 0.0125, 'chassis' => 0.008]]) === 'Cabina +1,3 %, Chasis +0,8 %', 'viajes: golpe en el camión');
 check($tv->tripDuration(['started_game_min' => 0, 'finished_game_min' => 665]) === null, 'viajes: sin hora de salida no se inventa la duración');
 check($tv->tripCity(['from_name' => null, 'from_city' => 'san_x'], 'from') === 'San x', 'viajes: ciudad que la web no conoce');
+
+// Taller y desgaste
+use Ets2Economy\Domain\VehicleState;
+use Ets2Economy\Domain\Workshop;
+check(VehicleState::plate('1234 BCD|spain') === '1234BCD' && VehicleState::plate(' 1234-bcd ') === '1234BCD' && VehicleState::plate(null) === '', 'taller: matrícula de la partida y de la web');
+$wear = VehicleState::kmWear('truck', 1000, false);
+check(array_keys($wear) === VehicleState::PARTS['truck'] && abs($wear['wheels'] - 0.01) < 1e-9, 'taller: desgaste por kilómetros');
+$late = VehicleState::kmWear('truck', 1000, true);
+check($late['engine'] === $wear['engine'] * VehicleState::OVERDUE_FACTOR && $late['wheels'] === $wear['wheels'], 'taller: sin revisión se gastan más motor y caja');
+check(VehicleState::serviceIn(['last_service_km' => 1000, 'odometer_km' => 32000]) === -1000, 'taller: revisión pasada');
+check(array_keys(VehicleState::wear(['kind' => 'trailer', 'wear_body' => '0.2'])) === ['body', 'chassis', 'wheels'], 'taller: piezas de un remolque');
+check(Workshop::repairCost(['chassis' => 2000000, 'wheels' => 500000], ['chassis' => 0.1, 'wheels' => 0.1]) === 100000, 'taller: piezas reparadas y neumáticos en proporción');
+check($tv->vehicleLog(['kind' => 'damage', 'data' => ['parts' => ['cabin' => 0.045]]]) === 'Cabina +4,5 %' && $tv->vehicleLog(['kind' => 'repair', 'data' => ['parts' => ['engine' => 0.1]]]) === 'Motor −10,0 %'
+    && $tv->vehicleLog(['kind' => 'fine', 'data' => []]) === 'Otra infracción', 'taller: historial del vehículo');
+foreach (['damage', 'fine', 'repair', 'renew', 'service', 'charge', 'upgrade'] as $k) {
+    check($tv->t('vlog.' . $k) !== 'vlog.' . $k, "taller: nombre del apunte {$k}");
+}
 
 echo ($tests - $failures) . "/{$tests} tests OK\n";
 exit($failures ? 1 : 0);

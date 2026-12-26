@@ -18,6 +18,10 @@ $owned = array_values(array_filter($licenses, static fn ($l) => $l['owned']));
       <div class="kpi"><span><?= $this->te('panel.deliveries') ?></span><strong><?= $this->num($p['deliveries']) ?></strong></div>
     </div>
 
+    <?php foreach (['uninsured' => $uninsured, 'claims' => $openClaims] as $what => $n): if ($n > 0): ?>
+    <p class="notice"><?= $this->te('ins.notice_' . $what, ['n' => $n]) ?> <a href="<?= $this->url('panel.insurance') ?>"><?= $this->te('ins.go') ?> →</a></p>
+    <?php endif; endforeach ?>
+
     <div class="grid grid--2">
       <section class="card">
         <h2><?= $this->te('panel.current_job') ?></h2>
