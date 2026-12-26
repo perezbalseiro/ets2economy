@@ -70,6 +70,11 @@ namespace Ets2Economy
                 Key = "done", Seconds = 25, Title = T.L("Trabajo terminado", "Job finished"),
                 Text = T.L("Pulsa «Continuar». En cuanto se guarde la partida, ETS2 se cerrará solo. La web te paga: elige allí tu siguiente trabajo.", "Press “Continue”. As soon as the game is saved, ETS2 will close by itself. The website pays you: choose your next job there."),
             };
+            if (i.Rule == Rule.Arrived) return new GuideStep
+            {
+                Key = "arrived", Seconds = 0, Title = T.L("Has llegado", "You have arrived"),
+                Text = T.L("Para el camión donde puedas: se guardará la partida y ETS2 se cerrará solo. Sigue en la web.", "Stop the truck where you can: your game will be saved and ETS2 will close by itself. Carry on at the website."),
+            };
             if (i.Rule == Rule.Nothing) return new GuideStep
             {
                 Key = "nothing", Seconds = 25, Urgent = true, Title = T.L("No tienes ningún trabajo", "You have no job"),
