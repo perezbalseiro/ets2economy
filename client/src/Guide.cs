@@ -60,7 +60,7 @@ namespace Ets2Economy
             if (finished != null) return new GuideStep
             {
                 Key = "done", Seconds = 15, Title = T.L("Trabajo terminado", "Job finished"),
-                Text = T.L("Pulsa «Continuar» y no cierres ETS2 ni este programa: en unos segundos la partida se pone al día con la web.", "Press “Continue” and keep ETS2 and this app open: in a few seconds the game catches up with the website."),
+                Text = T.L("Pulsa «Continuar» y no cierres ETS2 ni este programa: la web te paga sola y en unos segundos pone la partida al día.", "Press “Continue” and keep ETS2 and this app open: the website pays you by itself and updates your game in a few seconds."),
             };
             if (cancelled) return new GuideStep
             {

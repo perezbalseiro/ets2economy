@@ -622,8 +622,8 @@ public static class Tests
         main.Activate();
         Wait(4000);
         Capture(shots, "win-programa");
-        var menu = main.Controls.OfType<System.Windows.Forms.MenuStrip>().Single();
-        var settings = (System.Windows.Forms.ToolStripMenuItem)menu.Items[0];
+        var bar = main.Controls.OfType<System.Windows.Forms.MenuStrip>().Single();
+        var settings = (System.Windows.Forms.ToolStripMenuItem)bar.Items[0];
         settings.ShowDropDown();
         Wait(300);
         using (var b = new System.Drawing.Bitmap(settings.DropDown.Width, settings.DropDown.Height))
