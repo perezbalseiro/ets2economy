@@ -22,6 +22,12 @@ namespace Ets2Economy
         private readonly string _url;
         private readonly string _token;
 
+        static WebApi()
+        {
+            // Sin esto, cada envío pregunta antes si puede y espera la respuesta: dos viajes a la web en lugar de uno
+            ServicePointManager.Expect100Continue = false;
+        }
+
         public WebApi(string url, string token)
         {
             var uri = new Uri(url);

@@ -59,7 +59,8 @@ final class GameTruck
 
     private function row(int $playerId): ?array
     {
-        return $this->state->forGame($playerId)['truck'];
+        $v = $this->state->active($playerId, 'truck');
+        return $v === null ? null : $v + ['wear' => VehicleState::wear($v)];
     }
 
     private function parts(int $vehicleId): array

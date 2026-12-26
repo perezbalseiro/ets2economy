@@ -15,3 +15,4 @@ tools/freight/cargo_types.sql
 /mod/build/
 !/mod/**/*.sii
 !/mod/**/*.sui
+__pycache__/

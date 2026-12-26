@@ -27,6 +27,17 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      # Base de datos vacía para smoke.php, con los datos de config.example.php
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: ets2e
+          MYSQL_USER: ets2e
+          MYSQL_PASSWORD: cambia-esto
+          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+        ports: ['3306:3306']
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1" --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -37,6 +48,8 @@ jobs:
         run: find web -name '*.php' -print0 | xargs -0 -n1 php -l
       - name: Tests
         run: php web/tests/run.php
+      - name: Migraciones, páginas y API con una base de datos de verdad
+        run: php web/tests/smoke.php
 
   client:
     # Plugin de telemetría y cliente de Windows, compilados en Linux

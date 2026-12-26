@@ -19,7 +19,6 @@ namespace Ets2Economy
         private TelemetryReader? _telemetry;
         private GameProfile? _profile;
         private readonly Timer _timer = new Timer { Interval = 5000 }, _syncTimer = new Timer { Interval = 1000 };
-        private readonly LiveReader _liveReader = new LiveReader();
         private GameSync? _sync;
         private bool _syncing, _moneyChanged; // _moneyChanged: ETS2 ha pagado o cobrado un trabajo por su cuenta
         private SyncState _shown = SyncState.Done;
@@ -124,7 +123,8 @@ namespace Ets2Economy
                 if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
                 Activate();
             };
-            _tracker.Updated += () => { view.Invalidate(); Guide(); };
+            // Con el juego cerrado no cambia nada: basta con pintar una vez por segundo
+            _tracker.Updated += () => { if (_tracker.Frame != null || _ticks % 4 == 0) view.Invalidate(); Guide(); };
 
             _timer.Tick += async (_, _) => { RemovePlugin(); await Pump(); };
             _syncTimer.Tick += async (_, _) => await SyncGame();
@@ -553,13 +553,21 @@ namespace Ets2Economy
             try
             {
                 int ended = reader.JobsEnded;
-                await Task.Run(() => reader.Pump(api.SendEvents));
+                var profile = _profile;
+                // Mirar los procesos y los ficheros del juego también va aparte: aquí pararía la ventana y el tacógrafo un momento
+                var (running, web, aids) = await Task.Run(() =>
+                {
+                    reader.Pump(api.SendEvents);
+                    bool on = GameInstall.IsRunning();
+                    bool ours = on && GameInstall.IsWebGame(GameProfiles.Home);
+                    return (on, ours, ours && profile != null ? string.Join(", ", DrivingAids.Active(GameProfiles.Home, profile)) : "");
+                });
                 if (reader.JobsEnded > ended) _moneyChanged = true;
-                if (GameInstall.IsRunning() && !GameInstall.IsWebGame(GameProfiles.Home)) Set(_live, T.L("ETS2 está abierto con tus partidas normales: no se envía nada a la web. Para jugar con la web, ciérralo y pulsa «Jugar».",
+                if (running && !web) Set(_live, T.L("ETS2 está abierto con tus partidas normales: no se envía nada a la web. Para jugar con la web, ciérralo y pulsa «Jugar».",
                     "ETS2 is open with your normal games: nothing is sent to the website. To play with the website, close it and press “Play”."), Accent);
                 else if (reader.OtherProfile) Set(_live, T.L("Estás jugando sin el perfil de la web: ese viaje no se envía. Abre ETS2 con «Jugar».", "You are playing without the website profile: that trip is not sent. Open ETS2 with “Play”."), Muted);
                 else if (reader.LastSample == null) Set(_live, T.L("Esperando al juego.", "Waiting for the game."), Muted);
-                else if (Aids() is string aids && aids != "") Set(_live, T.L($"Hay ayudas del juego activadas: {aids}. Desactívalas, o cierra ETS2 y pulsa «Jugar» para que el programa las quite.",
+                else if (Aids(aids)) Set(_live, T.L($"Hay ayudas del juego activadas: {aids}. Desactívalas, o cierra ETS2 y pulsa «Jugar» para que el programa las quite.",
                     $"Some driving aids are on: {aids}. Turn them off, or close ETS2 and press “Play” so the program removes them."), Bad);
                 else Set(_live, Live(reader), Good);
             }
@@ -567,12 +575,12 @@ namespace Ets2Economy
             _pumping = false;
         }
 
-        /// <summary>Ayudas del juego activadas ahora. Al aparecer una nueva, avisa también el tacógrafo.</summary>
-        private string Aids()
+        /// <summary>¿Hay ayudas del juego activadas? Al aparecer una nueva, avisa también el tacógrafo.</summary>
+        private bool Aids(string aids)
         {
-            string aids = _profile == null || !GameInstall.IsRunning() ? "" : string.Join(", ", DrivingAids.Active(GameProfiles.Home, _profile));
             if (aids != "" && aids != _aids) _tracker.WarnAids();
-            return _aids = aids;
+            _aids = aids;
+            return aids != "";
         }
 
         /// <summary>
@@ -586,7 +594,7 @@ namespace Ets2Economy
             _syncing = true;
             try
             {
-                var frame = _liveReader.Read();
+                var frame = _tracker.Frame;
                 if (frame != null && frame.Profile != profile.Name) frame = null;
                 bool needed = frame != null && api.Sync != "" && (_moneyChanged || api.Sync != GameProfiles.Applied(profile));
                 if (await Task.Run(() => sync.Step(frame, needed)))

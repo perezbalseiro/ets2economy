@@ -356,7 +356,6 @@ return [
     'ledger.license_refund' => 'Devolución de las tasas del CAP',
     'ledger.amount' => 'Importe',
 
-    'client.h1' => 'API - Tracker',
     'client.lead' => 'El tracker es el programa de escritorio que conecta tu partida de ETS2 con la web. Se identifica con una clave de API, nunca con tu contraseña.',
     'client.new_token' => 'Token nuevo',
     'client.copy_now' => 'Cópialo ahora: no se volverá a mostrar.',

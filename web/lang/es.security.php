@@ -16,7 +16,6 @@ return [
     'reset.again' => 'Pedir otro enlace',
     'reset.note' => 'Se cerrarán todas tus sesiones abiertas. Si tienes la verificación en dos pasos, te la seguiremos pidiendo al entrar.',
     'reset.submit' => 'Guardar la contraseña',
-    'settings.security_hint' => 'La verificación en dos pasos, la confirmación del correo, las sesiones abiertas y la actividad reciente están en',
 
     'security.lead' => 'Protege tu cuenta: con la verificación en dos pasos nadie puede entrar solo con tu contraseña.',
     'security.code' => 'Código de verificación',

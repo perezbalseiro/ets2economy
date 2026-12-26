@@ -6,6 +6,9 @@ namespace Ets2Economy\Domain;
 /** Alta de jugadores y consultas comunes sobre su estado. Lo usan la web y la API. */
 final class Players
 {
+    /** @var array<int, array{codes:list<string>, known:bool}> DLC ya leídos: las listas de ciudades y piezas preguntan una vez por fila */
+    private array $dlcs = [];
+
     public function __construct(private readonly \PDO $db)
     {
     }
@@ -94,6 +97,7 @@ final class Players
         }
         $valid = $this->db->query('SELECT code FROM dlcs')->fetchAll(\PDO::FETCH_COLUMN);
         $codes = array_values(array_intersect($valid, $codes));
+        unset($this->dlcs[$playerId]);
         $this->db->beginTransaction();
         try {
             $this->db->prepare('DELETE FROM player_dlcs WHERE player_id = ?')->execute([$playerId]);
@@ -124,8 +128,11 @@ final class Players
         if ($dlc === null) {
             return true;
         }
-        $owned = $this->dlcs($playerId);
-        return in_array($dlc, $owned, true) || ($owned === [] && (new Dlcs($this->db))->syncedAt($playerId) === null);
+        if (!isset($this->dlcs[$playerId])) {
+            $codes = $this->dlcs($playerId);
+            $this->dlcs[$playerId] = ['codes' => $codes, 'known' => $codes !== [] || (new Dlcs($this->db))->syncedAt($playerId) !== null];
+        }
+        return !$this->dlcs[$playerId]['known'] || in_array($dlc, $this->dlcs[$playerId]['codes'], true);
     }
 
     /** @return list<string> */
