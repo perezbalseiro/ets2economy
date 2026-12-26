@@ -109,10 +109,14 @@ final class VehicleState
     /** Elige con qué camión o remolque se conduce en ETS2. @throws GameError */
     public function drive(int $playerId, int $vehicleId): void
     {
-        $q = $this->db->prepare('SELECT v.kind FROM vehicles v JOIN players p ON p.id = ? WHERE v.id = ? AND ' . self::usable());
+        $q = $this->db->prepare('SELECT v.kind, COALESCE(v.garage_city = p.current_city, 1) AS here
+                                 FROM vehicles v JOIN players p ON p.id = ? WHERE v.id = ? AND ' . self::usable());
         $q->execute([$playerId, $vehicleId]);
-        $kind = $q->fetchColumn() ?: throw new GameError('err.vehicle_not_usable');
-        $this->setActive($playerId, $kind, $vehicleId);
+        $v = $q->fetch() ?: throw new GameError('err.vehicle_not_usable');
+        if (!$v['here']) {
+            throw new GameError('err.vehicle_elsewhere');
+        }
+        $this->setActive($playerId, $v['kind'], $vehicleId);
     }
 
     /** Vuelve a conducir el vehículo de la empresa del trabajo. @throws GameError */
@@ -135,8 +139,22 @@ final class VehicleState
     {
         $this->db->prepare(
             "UPDATE players p JOIN vehicles v ON v.id = ? SET p.active_truck_id = IF(v.kind = 'truck', COALESCE(p.active_truck_id, v.id), p.active_truck_id),
-                    p.active_trailer_id = IF(v.kind = 'trailer', COALESCE(p.active_trailer_id, v.id), p.active_trailer_id) WHERE p.id = ?"
+                    p.active_trailer_id = IF(v.kind = 'trailer', COALESCE(p.active_trailer_id, v.id), p.active_trailer_id)
+             WHERE p.id = ? AND COALESCE(v.garage_city = p.current_city, 1)"
         )->execute([$vehicleId, $playerId]);
+    }
+
+    /** Los vehículos que conduce el jugador están donde él: se llama cada vez que llega a una ciudad con ellos. */
+    public function follow(int $playerId): void
+    {
+        $this->db->prepare('UPDATE vehicles v JOIN players p ON v.id IN (p.active_truck_id, p.active_trailer_id) SET v.garage_city = p.current_city WHERE p.id = ?')
+            ->execute([$playerId]);
+    }
+
+    /** El jugador se va en transporte público: lo que conducía se queda aparcado donde está. */
+    public function leaveBehind(int $playerId): void
+    {
+        $this->db->prepare('UPDATE players SET active_truck_id = NULL, active_trailer_id = NULL WHERE id = ?')->execute([$playerId]);
     }
 
     /** Al venderlo, anunciarlo, alquilarlo o devolverlo, quien lo conducía deja de hacerlo. @throws GameError si está en marcha con él */

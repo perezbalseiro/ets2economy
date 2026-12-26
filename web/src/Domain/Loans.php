@@ -247,9 +247,9 @@ final class Loans
     }
 
     /** Firma el préstamo y compra el vehículo con él, todo o nada. Devuelve el id del préstamo. */
-    public function buy(array $player, string $type, int $id, int $down, int $months): int
+    public function buy(array $player, string $type, int $id, int $down, int $months, string $delivery = 'pickup'): int
     {
-        return $this->tx(function () use ($player, $type, $id, $down, $months) {
+        return $this->tx(function () use ($player, $type, $id, $down, $months, $delivery) {
             $pid = (int) $player['id'];
             $cash = $this->ledger->account('player', $pid, 'cash');
             $this->ledger->balanceForUpdate($cash);
@@ -268,7 +268,7 @@ final class Loans
             $this->ledger->post($asset['name'], [$cash => -$s['fee'], $this->bankAccount() => $s['fee']], 'loan_fee', $loan, $now);
 
             $market = new VehicleMarket($this->db, $this->ledger);
-            $vehicle = $type === 'config' ? $market->buyNew($player, $id) : $market->buyListing($player, $id);
+            $vehicle = $type === 'config' ? $market->buyNew($player, $id, $delivery) : $market->buyListing($player, $id, $delivery);
             $v = $market->vehicle($vehicle);
             if ((int) $v['purchase_price_cents'] !== $asset['price']) {
                 throw new GameError('err.loan_price'); // el vendedor lo cambió mientras se firmaba

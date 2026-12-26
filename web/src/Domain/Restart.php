@@ -47,7 +47,7 @@ final class Restart
             }
             (new Rentals($this->db, $this->ledger))->endAllOf($playerId);
             $this->exec("UPDATE players SET residence_city = ?, current_city = ?, stage = 'employee', reputation = 0, game_time_min = 0,
-                         driven_km = 0, deliveries = 0, active_truck_id = NULL, active_trailer_id = NULL, career = career + 1 WHERE id = ?", $city, $city, $playerId);
+                         driven_km = 0, deliveries = 0, active_truck_id = NULL, active_trailer_id = NULL, empty_trip_to = NULL, career = career + 1 WHERE id = ?", $city, $city, $playerId);
             (new Players($this->db))->grantStart($playerId, $startingCash);
             $this->db->commit();
         } catch (\Throwable $e) {
