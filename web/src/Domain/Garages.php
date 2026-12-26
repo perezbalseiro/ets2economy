@@ -186,6 +186,15 @@ final class Garages
             $this->checkLeaving($player, $g);
             $paid = self::buyback((int) $g['garage_price_cents'], (int) $g['places']);
             $this->pay($player, -$paid, $this->system(), 'garage_buyback', $id, $g['city']);
+            // Si es la garantía de un préstamo, se cancela con lo cobrado (y con la caja si no llega)
+            $loans = new Loans($this->db, $this->ledger);
+            if ($loan = $loans->onGarage($id)) {
+                $cash = $this->ledger->account('player', (int) $player['id'], 'cash');
+                if ($this->ledger->balanceForUpdate($cash) < $loans->payoff($loan, (int) $player['game_time_min'])['total']) {
+                    throw new GameError('err.loan_sale_short');
+                }
+                $loans->settle($loan, $cash, (int) $player['game_time_min']);
+            }
             $this->db->prepare('DELETE FROM garages WHERE id = ?')->execute([$id]);
             return $paid;
         });
@@ -198,6 +207,10 @@ final class Garages
         $this->tx(function () use ($player, $id, $sale, $rent, $description) {
             $g = $this->own($player, $id);
             $this->checkLeaving($player, $g);
+            $loan = (new Loans($this->db, $this->ledger))->onGarage($id);
+            if ($loan && ($sale !== null || $loan['held_game_min'] !== null)) {
+                throw new GameError($loan['held_game_min'] !== null ? 'err.loan_held' : 'err.loan_lien');
+            }
             $this->db->prepare('INSERT INTO garage_listings (garage_id, price_cents, rent_cents, description) VALUES (?, ?, ?, ?)')
                 ->execute([$id, $sale, $rent, VehicleMarket::cleanText($description)]);
         });
@@ -212,14 +225,31 @@ final class Garages
         }
     }
 
+    /** El banco embarga un garaje y se lo queda el sistema. Devuelve lo que paga por él; el apunte es de quien llama. */
+    public function repossess(int $id): int
+    {
+        $this->lockGarage($id);
+        $q = $this->db->prepare('SELECT g.places, c.garage_price_cents FROM garages g JOIN cities c ON c.code = g.city_code WHERE g.id = ?');
+        $q->execute([$id]);
+        $g = $q->fetch();
+        $this->release($id);
+        return self::buyback((int) $g['garage_price_cents'], (int) $g['places']);
+    }
+
+    /** Deja de tener dueño. Quien lo tenga alquilado termina el mes que ha pagado. */
+    private function release(int $id): void
+    {
+        $sql = $this->rentals->endWithMonth('garage', $id) ? 'UPDATE garages SET owner_player_id = NULL, owner_company_id = NULL WHERE id = ?' : 'DELETE FROM garages WHERE id = ?';
+        $this->db->prepare($sql)->execute([$id]);
+    }
+
     /** Reinicio de la cuenta: los suyos vuelven al sistema. Quien los tenga alquilados termina el mes que ha pagado. */
     public function surrender(int $playerId): void
     {
         $q = $this->db->prepare('SELECT id FROM garages WHERE owner_player_id = ? FOR UPDATE');
         $q->execute([$playerId]);
         foreach ($q->fetchAll(\PDO::FETCH_COLUMN) as $id) {
-            $sql = $this->rentals->endWithMonth('garage', (int) $id) ? 'UPDATE garages SET owner_player_id = NULL WHERE id = ?' : 'DELETE FROM garages WHERE id = ?';
-            $this->db->prepare($sql)->execute([$id]);
+            $this->release((int) $id);
         }
     }
 

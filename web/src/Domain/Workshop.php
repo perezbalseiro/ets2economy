@@ -149,8 +149,8 @@ final class Workshop
             $q->execute([$vehicleId, $player['id'], $player['id']]);
             $vehicle = $q->fetch() ?: throw new GameError('err.vehicle_not_yours');
             [$cents, $data] = $do($this->quote($vehicle));
-            $cash = (new Wallets($this->db, $this->ledger))->payer((int) $player['id'], $cents);
-            $this->ledger->post("{$vehicle['model']} ({$vehicle['plate']})", [$cash => -$cents, $this->ledger->account('system', null, 'workshop') => $cents],
+            $payer = (new Wallets($this->db, $this->ledger))->cardPayer((int) $player['id'], $cents);
+            $this->ledger->post("{$vehicle['model']} ({$vehicle['plate']})", [$payer => -$cents, $this->ledger->account('system', null, 'workshop') => $cents],
                 'vehicle_' . $kind, $vehicleId, (int) $player['game_time_min']);
             $this->state->log($vehicleId, $kind, $data, $cents, (int) $player['id'], null, (int) $player['game_time_min']);
             if ($own) {

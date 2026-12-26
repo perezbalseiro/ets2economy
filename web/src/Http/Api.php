@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Ets2Economy\Http;
 
+use Ets2Economy\Domain\Banking;
 use Ets2Economy\Domain\ClientRelease;
 use Ets2Economy\Domain\Companies;
 use Ets2Economy\Domain\Damages;
@@ -493,7 +494,8 @@ final class Api
             $this->db->rollBack();
             throw $x;
         }
-        // La entrega adelanta el reloj: se cobran las cuotas del banco que hayan vencido
+        // La entrega adelanta el reloj: el banco cierra el mes y cobra las cuotas que hayan vencido
+        (new Banking($this->db, $this->ledger))->tick((int) $player['id']);
         (new Loans($this->db, $this->ledger))->collect((int) $player['id']);
         if ($sample !== null) {
             // Juntas: se escribe una vez en disco y no cuatro

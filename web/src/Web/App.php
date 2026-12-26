@@ -5,6 +5,8 @@ namespace Ets2Economy\Web;
 
 use Ets2Economy\Domain\Accounts;
 use Ets2Economy\Domain\Activity;
+use Ets2Economy\Domain\Banking;
+use Ets2Economy\Domain\Banks;
 use Ets2Economy\Domain\Companies;
 use Ets2Economy\Domain\Dlcs;
 use Ets2Economy\Domain\GameError;
@@ -154,16 +156,19 @@ final class App
         }
     }
 
-    /** Cobra las cuotas que hayan vencido y avisa si alguna no se ha podido pagar. */
+    /** Cierra el mes del banco, cobra las cuotas que hayan vencido y avisa si alguna no se ha podido pagar. */
     private function collectLoans(): void
     {
+        $closed = (new Banking($this->db(), $this->ledger()))->tick((int) $this->player['id']);
         $r = $this->loans()->collect((int) $this->player['id']);
-        if (array_sum($r) === 0) {
+        if (!$closed && array_sum($r) === 0) {
             return;
         }
         $this->player = (new Players($this->db()))->byUser((int) $this->player['user_id']);
         if ($r['seized']) {
             Session::flash('error', 'flash.loan_seized');
+        } elseif ($r['held']) {
+            Session::flash('error', 'flash.loan_held');
         } elseif ($r['missed']) {
             Session::flash('error', 'flash.loan_missed');
         }
@@ -216,8 +221,8 @@ final class App
         }
         $method = 'page' . str_replace('.', '', ucwords($this->route, '.'));
         $view = $this->view();
-        $html = $this->$method($view);
         header('Content-Type: text/html; charset=utf-8');
+        $html = $this->$method($view);
         if ($private || in_array($this->route, [...self::ACCOUNT_ROUTES, 'email.verify'], true)) {
             Headers::private();
         }
@@ -590,32 +595,49 @@ final class App
         ]);
     }
 
-    /** Banco: préstamos del jugador y, con ?config= o ?listing=, el estudio de una compra. */
+    private function bank(): BankPages
+    {
+        return new BankPages($this->db(), $this->ledger(), $this->player, $this->i18n);
+    }
+
+    private function pageBanks(View $v): string
+    {
+        return $v->render('banks', $this->bank()->banks());
+    }
+
+    private function pageBank(View $v): string
+    {
+        return $v->render('bank', $this->bank()->bank($this->params['slug']));
+    }
+
     private function pagePanelBank(View $v): string
     {
-        $id = (int) $this->player['id'];
-        $loans = $this->loans();
-        $history = $loans->history($this->player);
-        $offer = null;
-        $type = isset($_GET['config']) ? 'config' : (isset($_GET['listing']) ? 'listing' : null);
-        if ($type !== null) {
-            $get = static fn (string $k): string => is_string($_GET[$k] ?? null) ? $_GET[$k] : '';
-            try {
-                $asset = $loans->asset($type, (int) $get($type));
-            } catch (GameError) {
-                throw new NotFound();
-            }
-            $down = $get('down') !== '' ? self::cents($get('down')) : Loans::minDown($asset);
-            $studies = [];
-            foreach (Loans::terms($asset['used']) as $months) {
-                $studies[$months] = Loans::study($asset, $history, $down, $months);
-            }
-            // Si no se elige plazo, el más corto que se aprueba; si no hay ninguno, el más largo
-            $approved = array_keys(array_filter($studies, static fn ($s) => !$s['reasons']));
-            $term = (int) $get('term');
-            $offer = ['asset' => $asset, 'studies' => $studies, 'study' => $studies[$term] ?? $studies[$approved[0] ?? array_key_last($studies)]];
+        // Enlaces antiguos de «Financiar»
+        if (isset($_GET['config']) || isset($_GET['listing'])) {
+            $this->redirect($this->url('panel.bank.loans') . '?' . http_build_query($_GET));
+            return '';
         }
-        return $v->render('panel/bank', ['loans' => $loans->all($id), 'history' => $history, 'offer' => $offer]);
+        return $v->render('panel/bank', $this->bank()->overview());
+    }
+
+    private function pagePanelBankAccounts(View $v): string
+    {
+        return $v->render('panel/bank_accounts', $this->bank()->accounts());
+    }
+
+    private function pagePanelBankLoans(View $v): string
+    {
+        return $v->render('panel/bank_loans', $this->bank()->loans($_GET));
+    }
+
+    private function pagePanelBankInvest(View $v): string
+    {
+        return $v->render('panel/bank_invest', $this->bank()->invest());
+    }
+
+    private function pagePanelBankSummary(View $v): string
+    {
+        return $v->render('panel/bank_summary', $this->bank()->summary($_GET));
     }
 
     private function pagePanelLoan(View $v): string
@@ -624,7 +646,7 @@ final class App
         $slug = $this->params['slug'];
         $loan = (ctype_digit($slug) && strlen($slug) < 19 ? $loans->find((int) $this->player['id'], (int) $slug) : null) ?? throw new NotFound();
         return $v->render('panel/loan', [
-            'loan' => $loan, 'rows' => $loans->installments((int) $loan['id']),
+            'loan' => $loan + ['cash_cents' => $this->ledger()->balance($this->ledger()->account($loan['owner_type'], (int) $loan['owner_id'], 'cash'))], 'rows' => $loans->installments((int) $loan['id']),
             'payoff' => $loan['status'] === 'paid' ? null : $loans->payoff($loan, (int) $this->player['game_time_min']),
         ]);
     }
@@ -775,27 +797,16 @@ final class App
         ]);
     }
 
+    /** Movimientos de las cuentas; con ?export=csv, para descargar. */
     private function pagePanelLedger(View $v): string
     {
-        $cash = $this->ledger()->account('player', (int) $this->player['id'], 'cash');
-        $rows = $this->ledger()->statement($cash, 200);
-        $balance = $this->ledger()->balance($cash);
-        // ingresos y gastos de los últimos 7 días reales y evolución del saldo (últimos 30 apuntes)
-        $in = $out = 0;
-        $since = time() - 7 * 86400;
-        foreach ($rows as $r) {
-            if (strtotime($r['created_at']) >= $since) {
-                $r['amount_cents'] > 0 ? $in += (int) $r['amount_cents'] : $out += (int) $r['amount_cents'];
-            }
+        if (($_GET['export'] ?? '') === 'csv') {
+            $csv = $this->bank()->export($_GET, $v);
+            header('Content-Type: text/csv; charset=utf-8');
+            header('Content-Disposition: attachment; filename="ets2economy.csv"');
+            return $csv;
         }
-        $series = [];
-        $running = $balance;
-        foreach (array_slice($rows, 0, 30) as $r) {
-            $series[] = $running;
-            $running -= (int) $r['amount_cents'];
-        }
-        $series[] = $running;
-        return $v->render('panel/ledger', ['cash' => $balance, 'rows' => $rows, 'in7' => $in, 'out7' => $out, 'series' => array_reverse($series)]);
+        return $v->render('panel/ledger', $this->bank()->movements($_GET));
     }
 
     private function pagePanelCompany(View $v): string
@@ -977,12 +988,13 @@ final class App
                     }
                     break;
                 case 'panel.bank':
-                    $type = isset($in['config']) ? 'config' : 'listing';
-                    $asset = (int) ($in[$type] ?? 0);
-                    $back .= '?' . http_build_query([$type => $asset, 'down' => (string) ($in['down'] ?? ''), 'term' => (int) ($in['term'] ?? 0)]);
-                    $loan = $this->loans()->buy($p, $type, $asset, self::cents((string) ($in['down'] ?? '')), (int) ($in['term'] ?? 0));
-                    Session::flash('ok', 'flash.loan_signed');
-                    $back = $this->url('panel.loan', ['slug' => $loan]);
+                case 'panel.bank.accounts':
+                case 'panel.bank.loans':
+                case 'panel.bank.invest':
+                    $back .= BankPages::simulator($in);
+                    [$flash, $data, $route, $params] = $this->bank()->post($this->route, $in);
+                    Session::flash('ok', $flash, $data);
+                    $back = $this->url($route, $params);
                     break;
                 case 'panel.loan':
                     if (($in['action'] ?? '') === 'cancel') {
@@ -1403,7 +1415,12 @@ final class App
     private function dynamicPages(): array
     {
         $db = $this->db();
+        $banks = [];
+        foreach (Banks::ALL as $code => $b) {
+            $banks[] = ['slug' => $code, 'name' => $b['name'], 'name_en' => $b['name'], 'group' => '', 'group_en' => ''];
+        }
         return [
+            'bank' => $banks,
             'city' => $db->query('SELECT c.slug, c.name, c.name_en, co.name AS `group`, co.name_en AS group_en
                                   FROM cities c JOIN countries co ON co.code = c.country_code ORDER BY c.slug')->fetchAll(),
             'company' => $db->query("SELECT slug, name, name AS name_en, '' AS `group`, '' AS group_en FROM companies ORDER BY name")->fetchAll(),

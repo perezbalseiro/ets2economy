@@ -1,121 +1,94 @@
 <?php
 /** @var \Ets2Economy\Web\View $this */
-use Ets2Economy\Domain\Economy;
-use Ets2Economy\Domain\Loans;
-
+/** @var array $owners */ /** @var array $assets */ /** @var array $evolution */ /** @var array $summary */ /** @var array $moves */ /** @var array $investments */ /** @var array $loans */
 $this->meta = ['title' => $this->t('panel.bank') . ' · ETS2 Economy'];
-$pct = fn (float $x, int $dec = 1): string => $this->num($x * 100, $dec) . ' %';
-$open = array_filter($loans, static fn ($l) => $l['status'] !== 'paid');
-$closed = array_filter($loans, static fn ($l) => $l['status'] === 'paid');
+$sum = static fn (string ...$kinds): int => array_sum(array_map(static fn (array $o) => array_sum(array_intersect_key($o['balances'], array_flip($kinds))), $owners));
+$money = $sum('cash', 'savings', 'deposit', 'fund');
+$debt = -$sum('card', 'loan');
+$worth = $money + array_sum($assets) - $debt;
+$accounts = $this->url('panel.bank.accounts');
+$both = count($owners) > 1;
+$without = array_filter($owners, static fn (array $o) => !$o['terms']);
 ?>
 <div class="wrap panel">
   <div class="panel__main">
-    <header class="row-head">
-      <h1><?= $this->te('panel.bank') ?></h1>
-      <p class="muted"><?= $this->te('bank.lead') ?></p>
-    </header>
-
-    <?php if ($offer): $a = $offer['asset']; $s = $offer['study']; ?>
-    <section class="card" id="offer">
-      <p class="tag"><?= $this->te($a['used'] ? 'bank.used' : 'bank.new') ?></p>
-      <h2><?= $this->e($this->name($a)) ?></h2>
-      <dl class="kv kv--row">
-        <div><dt><?= $this->te('catalog.price') ?></dt><dd><?= $this->money($a['price']) ?></dd></div>
-        <?php if ($a['used'] && $a['value'] < $a['price']): ?><div><dt><?= $this->te('bank.appraisal') ?></dt><dd><?= $this->money($a['value']) ?></dd></div><?php endif ?>
-        <div><dt><?= $this->te('bank.min_down') ?></dt><dd><?= $this->money($s['min_down']) ?></dd></div>
-        <div><dt><?= $this->te('bank.your_cash') ?></dt><dd><?= $this->money($history['cash']) ?></dd></div>
-      </dl>
-      <form class="row-card" method="get" action="#offer">
-        <input type="hidden" name="<?= $a['type'] ?>" value="<?= (int) $a['id'] ?>">
-        <label class="small"><strong><?= $this->te('bank.down') ?></strong><input name="down" inputmode="decimal" value="<?= $this->e(number_format($s['down'] / 100, 2, ',', '')) ?>"></label>
-        <label class="small"><strong><?= $this->te('bank.term') ?></strong>
-          <select name="term"><?php foreach ($offer['studies'] as $m => $x): ?><option value="<?= $m ?>"<?= $m === $s['months'] ? ' selected' : '' ?>><?= $this->te('bank.months', ['n' => $m]) ?></option><?php endforeach ?></select></label>
-        <button class="btn btn--small btn--ghost" type="submit"><?= $this->te('bank.recalc') ?></button>
-      </form>
-      <div class="table-wrap"><table>
-        <thead><tr><th><?= $this->te('bank.term') ?></th><th class="num"><?= $this->te('bank.quota') ?></th><th class="num"><?= $this->te('bank.apr') ?></th><th class="num"><?= $this->te('bank.interest_total') ?></th><th></th></tr></thead>
-        <tbody><?php foreach ($offer['studies'] as $m => $x): ?>
-          <tr<?= $m === $s['months'] ? ' aria-current="true"' : '' ?>><td><?= $m === $s['months'] ? '<strong>' . $this->te('bank.months', ['n' => $m]) . '</strong>' : $this->te('bank.months', ['n' => $m]) ?></td><td class="num"><?= $this->money($x['quota']) ?></td><td class="num"><?= $pct($x['apr'], 2) ?></td><td class="num"><?= $this->money($x['interest']) ?></td>
-            <td><span class="tag <?= $x['reasons'] ? 'tag--bad' : 'tag--done' ?>"><?= $this->te($x['reasons'] ? 'bank.denied' : 'bank.approved') ?></span></td></tr>
-        <?php endforeach ?></tbody>
-      </table></div>
-    </section>
-
-    <div class="grid grid--2">
-      <section class="card">
-        <h2><?= $this->te($s['reasons'] ? 'bank.denied_t' : 'bank.approved_t', ['n' => $s['months']]) ?></h2>
-        <?php if ($s['reasons']): ?>
-        <ul>
-          <?php foreach ($s['reasons'] as $r): ?>
-          <li><?= $this->te('bank.reason.' . $r, ['min' => $this->money($r === 'min' ? Loans::MIN_PRINCIPAL_CENTS : $s['min_down']), 'n' => Loans::MIN_DELIVERIES, 'have' => $history['deliveries'],
-              'km' => $this->num(Loans::MAX_KM), 'ratio' => $pct($s['ratio'], 0), 'max' => $pct(Loans::MAX_DEBT_RATIO, 0), 'need' => $this->money($s['down'] + $s['fee']), 'score' => $s['score']['total'],
-              'min_score' => min(array_keys(Loans::RATES))]) ?></li>
-          <?php endforeach ?>
-        </ul>
-        <?php endif ?>
-        <dl class="kv">
-          <div><dt><?= $this->te('bank.principal') ?></dt><dd><?= $this->money($s['principal']) ?></dd></div>
-          <div><dt><?= $this->te('bank.rate') ?></dt><dd><?= $this->num($s['rate'] / 100, 2) ?> %</dd></div>
-          <div><dt><?= $this->te('bank.quota') ?></dt><dd><?= $this->money($s['quota']) ?></dd></div>
-          <div><dt><?= $this->te('bank.fee') ?></dt><dd><?= $this->money($s['fee']) ?></dd></div>
-          <div><dt><?= $this->te('bank.today') ?></dt><dd><strong><?= $this->money($s['down'] + $s['fee']) ?></strong></dd></div>
-        </dl>
-        <?php if (!$s['reasons']): ?>
-        <p class="muted small"><?= $this->te('bank.sign_note') ?></p>
-        <form method="post"><?= $this->csrf() ?>
-          <input type="hidden" name="<?= $a['type'] ?>" value="<?= (int) $a['id'] ?>">
-          <input type="hidden" name="down" value="<?= $this->e(number_format($s['down'] / 100, 2, ',', '')) ?>"><input type="hidden" name="term" value="<?= (int) $s['months'] ?>">
-          <button class="btn" type="submit"><?= $this->te('bank.sign') ?></button>
-        </form>
-        <?php endif ?>
-      </section>
-      <section class="card">
-        <h2><?= $this->te('bank.study_t') ?></h2>
-        <dl class="kv">
-          <div><dt><?= $this->te('bank.income') ?></dt><dd><?= $this->money($history['income']) ?></dd></div>
-          <div><dt><?= $this->te('bank.ratio') ?></dt><dd class="<?= $s['ratio'] > Loans::MAX_DEBT_RATIO ? 'neg' : '' ?>"><?= $pct($s['ratio'], 0) ?> / <?= $pct(Loans::MAX_DEBT_RATIO, 0) ?></dd></div>
-          <?php foreach ($s['score']['parts'] as $k => $n): ?><div><dt><?= $this->te('bank.score.' . $k) ?></dt><dd class="<?= $n < 0 ? 'neg' : '' ?>"><?= $n > 0 ? '+' : '' ?><?= $n ?></dd></div><?php endforeach ?>
-          <div><dt><strong><?= $this->te('bank.score') ?></strong></dt><dd><strong><?= $s['score']['total'] ?> / 100</strong></dd></div>
-        </dl>
-        <?php if ($history['novice']): ?><p class="muted small"><?= $this->te('bank.novice') ?></p><?php endif ?>
-      </section>
+    <header class="row-head"><h1><?= $this->icon('panel.bank') ?><?= $this->te('panel.bank') ?></h1></header>
+    <?= $this->include('partials/bank_tabs') ?>
+    <?php if ($without): ?>
+    <p class="notice"><?= $this->te('bk.choose_note') ?> <a href="<?= $this->url('banks') ?>"><?= $this->te('bk.choose') ?> →</a></p>
+    <?php endif ?>
+    <div class="grid grid--kpi">
+      <div class="kpi"><span><?= $this->te('bk.worth') ?></span><strong><?= $this->money($worth) ?></strong><small class="muted"><?= $this->te('bk.worth_help') ?></small></div>
+      <div class="kpi"><span><?= $this->te('bk.money') ?></span><strong><?= $this->money($money) ?></strong><small class="muted"><?= $this->te('bk.money_help') ?></small></div>
+      <div class="kpi"><span><?= $this->te('bk.assets') ?></span><strong><?= $this->money(array_sum($assets)) ?></strong><small class="muted"><?= $this->te('bk.assets_help') ?></small></div>
+      <div class="kpi"><span><?= $this->te('bk.debt') ?></span><strong><?= $this->money($debt) ?></strong><small class="muted"><?= $this->te('bk.debt_help') ?></small></div>
     </div>
-    <?php endif ?>
-
-    <section class="card">
-      <h2><?= $this->te('bank.loans_t') ?></h2>
-      <?php if ($open): ?>
-      <div class="table-wrap"><table>
-        <thead><tr><th><?= $this->te('bank.vehicle') ?></th><th class="num"><?= $this->te('bank.left') ?></th><th class="num"><?= $this->te('bank.quota') ?></th><th><?= $this->te('bank.next') ?></th><th></th></tr></thead>
-        <tbody><?php foreach ($open as $l): ?>
-          <tr><td><a href="<?= $this->url('panel.loan', ['slug' => $l['id']]) ?>"><?= $this->e($l['vehicle_name']) ?></a></td><td class="num"><?= $this->money($l['left_cents']) ?></td><td class="num"><?= $this->money($l['quota_cents']) ?></td>
-            <td><?= $l['next_due'] !== null ? $this->e($this->i18n->gameTime((int) $l['next_due'])) : '—' ?></td><td><?= $this->include('partials/loan_status', ['loan' => $l]) ?></td></tr>
-        <?php endforeach ?></tbody>
-      </table></div>
-      <?php else: ?>
-      <p class="muted"><?= $this->te('bank.none') ?></p>
-      <a class="btn btn--small" href="<?= $this->url('market') ?>"><?= $this->te('fleet.go_market') ?></a>
-      <?php endif ?>
-    </section>
-
-    <section class="card">
-      <h2><?= $this->te('bank.terms_t') ?></h2>
-      <ul>
-        <?php foreach (['down', 'term', 'rate', 'approve', 'charge', 'late', 'lien', 'early'] as $k): ?>
-        <li><strong><?= $this->te("bank.terms.{$k}_t") ?></strong> <?= $this->te("bank.terms.{$k}", ['new' => $pct(Loans::DOWN_NEW, 0), 'used' => $pct(Loans::DOWN_USED, 0), 'min' => min(Loans::TERMS), 'max' => max(Loans::TERMS), 'max_used' => Loans::USED_MAX_MONTHS,
-            'from' => $this->num(min(Loans::RATES) / 100, 2), 'to' => $this->num(max(Loans::RATES) / 100, 2), 'fee' => $pct(Loans::OPENING_FEE, 0), 'ratio' => $pct(Loans::MAX_DEBT_RATIO, 0), 'n' => Loans::MIN_DELIVERIES,
-            'km' => $this->num(Loans::MAX_KM), 'days' => Economy::MONTH_MIN / 1440, 'missed' => $this->money(Loans::MISSED_FEE_CENTS), 'extra' => Loans::LATE_EXTRA_BP / 100, 'seize' => Loans::SEIZE_AFTER, 'claim' => Loans::CLAIM_MONTHS, 'early' => $pct(Loans::EARLY_FEE, 0)]) ?></li>
+    <div class="bk-grid">
+      <div class="bk-col">
+        <?php foreach ($owners as $scope => $o): $t = $o['terms']; ?>
+        <section class="card">
+          <h2><?= $this->icon($scope === 'company' ? 'panel.garages' : 'wallet') ?><?= $this->te('bk.accounts_of.' . $scope) ?></h2>
+          <p class="small"><?= $this->e($o['name']) ?> · <?php if ($t): ?><a href="<?= $this->url('bank', ['slug' => $t['code']]) ?>"><?= $this->e($t['name']) ?></a><?php else: ?><a href="<?= $this->url('banks') ?>"><?= $this->te('bk.choose') ?></a><?php endif ?></p>
+          <?= $this->include('partials/bank_card', ['kind' => 'cash', 'o' => $o, 'amount' => $o['balances']['cash'], 'note' => $t && $t['checking'] > 0 ? $this->t('bk.earns', ['n' => $this->num($t['checking'] / 100, 2)]) : $this->t('bk.earns_nothing'),
+              'links' => $both ? [[$accounts . '#transfer', 'transfer', $this->t('bk.transfer')]] : []]) ?>
+          <?php if ($t): ?>
+          <?= $this->include('partials/bank_card', ['kind' => 'savings', 'o' => $o, 'amount' => $o['balances']['savings'], 'note' => $this->t('bk.earns', ['n' => $this->num($t['savings'] / 100, 2)]),
+              'links' => [["{$accounts}#{$scope}-savings", 'deposit', $this->t('bk.save')], ["{$accounts}#{$scope}-savings", 'withdraw', $this->t('bk.unsave')]]]) ?>
+          <?php if ($o['card']): ?>
+          <?= $this->include('partials/bank_card', ['kind' => 'card', 'o' => $o, 'amount' => (int) $o['card']['limit_cents'] - $o['card']['debt'],
+              'note' => $o['card']['missed'] ? $this->t('bk.card_blocked') : $this->t('bk.card_used', ['used' => $this->money($o['card']['debt']), 'limit' => $this->money($o['card']['limit_cents'])]),
+              'links' => [["{$accounts}#{$scope}-card", 'card', $this->t('bk.card_manage')]]]) ?>
+          <?php else: ?>
+          <a class="btn btn--small btn--ghost" href="<?= "{$accounts}#{$scope}-card" ?>"><?= $this->icon('card') ?><span><?= $this->te('bk.card_ask') ?></span></a>
+          <?php endif; endif ?>
+        </section>
         <?php endforeach ?>
-      </ul>
-    </section>
-
-    <?php if ($closed): ?>
-    <section class="card">
-      <h2><?= $this->te('bank.closed_t') ?></h2>
-      <div class="table-wrap"><table><tbody><?php foreach ($closed as $l): ?>
-        <tr><td><a href="<?= $this->url('panel.loan', ['slug' => $l['id']]) ?>"><?= $this->e($l['vehicle_name']) ?></a></td><td class="num"><?= $this->money($l['principal_cents']) ?></td><td><?= $this->include('partials/loan_status', ['loan' => $l]) ?></td></tr>
-      <?php endforeach ?></tbody></table></div>
-    </section>
-    <?php endif ?>
+      </div>
+      <div class="bk-col">
+        <section class="card">
+          <h2><?= $this->icon('trend') ?><?= $this->te('bk.evolution_t') ?></h2>
+          <?= $this->include('partials/bank_evolution', ['evolution' => $evolution]) ?>
+        </section>
+        <section class="card">
+          <h2><?= $this->icon('transfer') ?><?= $this->te('bk.flow_t') ?></h2>
+          <div class="bk-inout"><p><strong class="pos">+<?= $this->money($summary['total_in']) ?></strong><small class="muted"><?= $this->te('bk.income_month') ?></small></p><p><strong class="neg"><?= $this->money(-$summary['total_out']) ?></strong><small class="muted"><?= $this->te('bk.spending_month') ?></small></p></div>
+          <?= $this->include('partials/bank_flow', ['months' => $evolution['months']]) ?>
+          <h3><?= $this->te('bk.top_spending') ?></h3>
+          <?= $this->include('partials/bank_breakdown', ['rows' => array_slice($summary['out'], 0, 5, true), 'total' => $summary['total_out'], 'side' => 'out', 'query' => null]) ?>
+          <a class="btn btn--small btn--ghost" href="<?= $this->url('panel.bank.summary') ?>"><?= $this->icon('panel.ledger') ?><span><?= $this->te('bk.see_summary') ?></span></a>
+        </section>
+        <section class="card">
+          <h2><?= $this->icon('star') ?><?= $this->te('bk.quick') ?></h2>
+          <div class="actions-grid">
+            <a class="action tone--ok" href="<?= $accounts ?>"><?= $this->icon('deposit') ?><span><?= $this->te('bk.save') ?></span></a>
+            <a class="action tone--blue" href="<?= $this->url('panel.bank.loans') ?>#simulator"><?= $this->icon('calculator') ?><span><?= $this->te('bk.ask_loan') ?></span></a>
+            <a class="action tone--purple" href="<?= $this->url('panel.bank.invest') ?>"><?= $this->icon('trend') ?><span><?= $this->te('bk.invest') ?></span></a>
+            <a class="action tone--accent" href="<?= $this->url('banks') ?>"><?= $this->icon('panel.bank') ?><span><?= $this->te('bk.compare') ?></span></a>
+          </div>
+        </section>
+      </div>
+      <div class="bk-col">
+        <section class="card">
+          <h2><?= $this->icon('handshake') ?><?= $this->te('bk.loans_t') ?></h2>
+          <?php foreach ($loans as $l): ?><?= $this->include('partials/loan_bar', ['loan' => $l]) ?><?php endforeach ?>
+          <?php if (!$loans): ?><p class="muted"><?= $this->te('bk.no_loans') ?></p><?php endif ?>
+          <a class="btn btn--small btn--ghost" href="<?= $this->url('panel.bank.loans') ?>#simulator"><?= $this->icon('plus') ?><span><?= $this->te('bk.ask_loan') ?></span></a>
+        </section>
+        <section class="card">
+          <h2><?= $this->icon('coins') ?><?= $this->te('bk.invest_t') ?></h2>
+          <?php if ($investments): ?><ul class="bk-cats"><?php foreach ($investments as $i): $gain = $i['value_cents'] - $i['amount_cents']; ?>
+            <li><span class="bk-ico"><?= $this->icon($i['product'] === 'deposit' ? 'lock' : 'trend') ?></span><span><?= $this->te('bk.product.' . $i['product']) ?></span><strong><?= $this->money($i['value_cents']) ?></strong>
+              <small class="<?= $gain < 0 ? 'neg' : 'pos' ?>"><?= $i['product'] === 'deposit' ? $this->num($i['rate_bp'] / 100, 2) . ' %' : ($gain >= 0 ? '+' : '') . $this->num($gain / max(1, $i['amount_cents']) * 100, 1) . ' %' ?></small></li>
+          <?php endforeach ?></ul><?php else: ?><p class="muted"><?= $this->te('bk.no_invest') ?></p><?php endif ?>
+          <a class="btn btn--small btn--ghost" href="<?= $this->url('panel.bank.invest') ?>"><?= $this->icon('plus') ?><span><?= $this->te('bk.invest') ?></span></a>
+        </section>
+        <section class="card">
+          <h2><?= $this->icon('list') ?><?= $this->te('bk.moves_t') ?></h2>
+          <?php if ($moves): ?><?= $this->include('partials/bank_moves', ['rows' => $moves, 'both' => $both]) ?><?php else: ?><p class="muted"><?= $this->te('panel.no_moves') ?></p><?php endif ?>
+          <div class="actions"><a class="btn btn--small btn--ghost" href="<?= $this->url('panel.ledger') ?>"><?= $this->icon('list') ?><span><?= $this->te('bk.see_all') ?></span></a>
+            <a class="btn btn--small btn--ghost" href="<?= $this->url('panel.ledger') ?>?export=csv"><?= $this->icon('download') ?><span><?= $this->te('bk.export') ?></span></a></div>
+        </section>
+      </div>
+    </div>
   </div>
 </div>

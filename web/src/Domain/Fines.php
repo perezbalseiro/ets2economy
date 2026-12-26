@@ -40,7 +40,7 @@ final class Fines
             $total += $cents;
         }
         if ($total > 0) {
-            $this->ledger->post('Multas', [$this->ledger->account('player', $playerId, 'cash') => -$total,
+            $this->ledger->post('Multas', [(new Banking($this->db, $this->ledger))->payer('player', $playerId, $total) => -$total,
                 $this->ledger->account('system', null, 'fines') => $total], 'fine', $tripId, $gameTime);
         }
         return $total;

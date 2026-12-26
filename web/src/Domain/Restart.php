@@ -23,7 +23,7 @@ final class Restart
             foreach ($this->column('SELECT id FROM companies WHERE owner_player_id = ? FOR UPDATE', $playerId) as $company) {
                 $this->deleteCompany((int) $company);
             }
-            $this->exec('DELETE FROM loans WHERE player_id = ?', $playerId);
+            (new Banking($this->db, $this->ledger))->forget('player', $playerId);
             (new Garages($this->db, $this->ledger))->surrender($playerId);
             foreach (['insurance_claims', 'insurance_policies', 'insurance_drivers'] as $table) {
                 $this->exec("DELETE FROM {$table} WHERE player_id = ?", $playerId);
@@ -58,6 +58,7 @@ final class Restart
 
     private function deleteCompany(int $id): void
     {
+        (new Banking($this->db, $this->ledger))->forget('company', $id);
         $this->deleteVehicles('company', $id);
         $this->closeAccounts('company', $id);
         $this->exec("UPDATE jobs SET status = 'cancelled' WHERE issuer_type = 'company' AND issuer_id = ? AND status = 'open'", $id);

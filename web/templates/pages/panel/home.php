@@ -75,7 +75,7 @@ $owned = array_values(array_filter($licenses, static fn ($l) => $l['owned']));
         <?php else: ?>
           <p class="muted"><?= $this->te('panel.no_moves') ?></p>
         <?php endif ?>
-        <a href="<?= $this->url('panel.ledger') ?>"><?= $this->te('panel.see_ledger') ?> →</a>
+        <a href="<?= $this->url('panel.bank') ?>"><?= $this->te('panel.see_ledger') ?> →</a>
       </section>
       <section class="card">
         <h2><?= $this->icon('pin') ?><?= $this->te('panel.home_city') ?></h2>

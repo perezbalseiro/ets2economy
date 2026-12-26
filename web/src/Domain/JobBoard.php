@@ -282,12 +282,14 @@ final class JobBoard
                 'UPDATE players SET current_city = ?, game_time_min = ?, deliveries = deliveries + 1, reputation = reputation + ? WHERE id = ?'
             )->execute([$job['to_city'], $arrival, $late ? -1 : 1, $player['id']]);
             $wallets = (new Wallets($this->db, $this->ledger));
-            $cash = $wallets->business((int) $player['id'])['account'];
+            $wallet = $wallets->business((int) $player['id']);
+            $cash = $wallet['account'];
             $route = "#{$job['id']} {$job['from_city']} → {$job['to_city']}";
             $this->ledger->post("Porte {$route}", [$cash => $pay, $this->ledger->account('system', null, 'jobs') => -$pay], 'job', (int) $job['id'], $arrival);
+            $banking = new Banking($this->db, $this->ledger);
             foreach (['fuel' => ['Gasóleo', $fuel], 'toll' => ['Peajes', $toll]] as $kind => [$name, $cents]) {
                 if ($cents > 0) {
-                    $this->ledger->post("{$name} {$route}", [$cash => -$cents, $this->ledger->account('system', null, $kind) => $cents], $kind, (int) $job['id'], $arrival);
+                    $this->ledger->post("{$name} {$route}", [$banking->payer($wallet['owner_type'], $wallet['owner_id'], $cents) => -$cents, $this->ledger->account('system', null, $kind) => $cents], $kind, (int) $job['id'], $arrival);
                 }
             }
             if ($company = $wallets->company((int) $player['id'])) {

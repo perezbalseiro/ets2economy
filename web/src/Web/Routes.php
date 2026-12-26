@@ -29,6 +29,8 @@ final class Routes
         'company'       => ['es' => 'empresas/{slug}',  'en' => 'companies/{slug}', 'cat' => 'economy'],
         'market'        => ['es' => 'mercado',          'en' => 'market',            'sitemap' => true, 'cat' => 'economy'],
         'listing'       => ['es' => 'mercado/{slug}',   'en' => 'market/{slug}', 'cat' => 'economy'],
+        'banks'         => ['es' => 'bancos',           'en' => 'banks',             'sitemap' => true, 'cat' => 'economy'],
+        'bank'          => ['es' => 'bancos/{slug}',    'en' => 'banks/{slug}', 'cat' => 'economy'],
         'vehicles'      => ['es' => 'vehiculos',        'en' => 'vehicles',          'sitemap' => true, 'cat' => 'vehicles'],
         'vehicle'       => ['es' => 'vehiculos/{slug}', 'en' => 'vehicles/{slug}', 'cat' => 'vehicles'],
         'register'      => ['es' => 'registro',         'en' => 'sign-up', 'cat' => 'account'],
@@ -39,8 +41,13 @@ final class Routes
         'logout'        => ['es' => 'salir',            'en' => 'log-out'],
         'panel'         => ['es' => 'panel',            'en' => 'dashboard', 'cat' => 'panel'],
         // Mismo orden que PANEL_MENU: el mapa web lista las páginas en el orden de esta tabla
-        'panel.ledger'  => ['es' => 'panel/economia',   'en' => 'dashboard/economy', 'cat' => 'panel'],
         'panel.bank'    => ['es' => 'panel/banco',      'en' => 'dashboard/bank', 'cat' => 'panel'],
+        'panel.bank.accounts' => ['es' => 'panel/banco/cuentas', 'en' => 'dashboard/bank/accounts', 'cat' => 'panel'],
+        'panel.bank.loans' => ['es' => 'panel/banco/prestamos', 'en' => 'dashboard/bank/loans', 'cat' => 'panel'],
+        'panel.bank.invest' => ['es' => 'panel/banco/inversiones', 'en' => 'dashboard/bank/investments', 'cat' => 'panel'],
+        'panel.bank.summary' => ['es' => 'panel/banco/ingresos-y-gastos', 'en' => 'dashboard/bank/income-and-spending', 'cat' => 'panel'],
+        'panel.ledger'  => ['es' => 'panel/banco/movimientos', 'en' => 'dashboard/bank/transactions', 'cat' => 'panel'],
+        // Detrás de las anteriores: match() se queda con la primera que encaja
         'panel.loan'    => ['es' => 'panel/banco/{slug}', 'en' => 'dashboard/bank/{slug}', 'cat' => 'panel'],
         'panel.company' => ['es' => 'panel/empresa',    'en' => 'dashboard/company', 'cat' => 'panel'],
         'panel.fleet'   => ['es' => 'panel/flota',      'en' => 'dashboard/fleet', 'cat' => 'panel'],
@@ -64,8 +71,8 @@ final class Routes
 
     /** Direcciones antiguas que redirigen (301) a la ruta actual. */
     public const MOVED = [
-        'es' => ['panel/cuentas' => 'panel.ledger', 'panel/ajustes' => 'panel.settings', 'panel/seguridad' => 'panel.security', 'panel/cliente' => 'panel.client', 'panel/dlc' => 'panel.dlc'],
-        'en' => ['dashboard/accounts' => 'panel.ledger', 'dashboard/security' => 'panel.security', 'dashboard/client' => 'panel.client', 'dashboard/dlc' => 'panel.dlc'],
+        'es' => ['panel/cuentas' => 'panel.ledger', 'panel/economia' => 'panel.bank.summary', 'panel/ajustes' => 'panel.settings', 'panel/seguridad' => 'panel.security', 'panel/cliente' => 'panel.client', 'panel/dlc' => 'panel.dlc'],
+        'en' => ['dashboard/accounts' => 'panel.ledger', 'dashboard/economy' => 'panel.bank.summary', 'dashboard/security' => 'panel.security', 'dashboard/client' => 'panel.client', 'dashboard/dlc' => 'panel.dlc'],
     ];
 
     /** Pestañas de la página de configuración, en orden. */
@@ -74,8 +81,7 @@ final class Routes
     /** Menú del panel (lateral y desplegable del perfil), en orden: ruta => rutas que la marcan como activa. */
     public const PANEL_MENU = [
         'panel'          => ['panel'],
-        'panel.ledger'   => ['panel.ledger'],
-        'panel.bank'     => ['panel.bank', 'panel.loan'],
+        'panel.bank'     => ['panel.bank', 'panel.bank.accounts', 'panel.bank.loans', 'panel.bank.invest', 'panel.bank.summary', 'panel.ledger', 'panel.loan', 'banks', 'bank'],
         'panel.fleet'    => ['panel.fleet', 'panel.vehicle'],
         'market'         => ['market', 'listing', 'vehicles', 'vehicle'],
         'panel.store'    => ['panel.store', 'panel.store.vehicle'],

@@ -148,6 +148,7 @@ foreach ($all as $f) {
 
 
 // 6. Web: rutas en los dos idiomas
+use Ets2Economy\Web\BankPages;
 use Ets2Economy\Web\I18n;
 use Ets2Economy\Web\Routes;
 use Ets2Economy\Domain\Geo;
@@ -264,6 +265,9 @@ check(App::cents('45.000') === 4500000 && App::cents('45000,50') === 4500050 && 
     'mercado: importes escritos por el jugador');
 
 // Préstamos: cuotas, TAE y estudio
+use Ets2Economy\Domain\Banking;
+use Ets2Economy\Domain\Banks;
+use Ets2Economy\Domain\Finance;
 use Ets2Economy\Domain\Loans;
 check(Loans::installment(10000000, 600, 60) === 193329, 'préstamos: 100.000 al 6 % en 60 meses son 1.933,29 al mes');
 $rows = Loans::schedule(10000000, 600, 60);
@@ -289,6 +293,25 @@ check($why([], ['cash' => 900000]) === ['cash'], 'préstamos: hace falta la entr
 check($why([], ['missed' => 4]) === ['score'], 'préstamos: los impagos bajan la puntuación');
 check(Loans::minDown(['price' => 5000000] + $asset) === 2900000, 'préstamos: lo que supera la tasación lo pone el comprador');
 check(max(Loans::terms(true)) === 60 && max(Loans::terms(false)) === 84, 'préstamos: plazo más corto en usados');
+
+// Bancos: condiciones, demanda, depósitos, fondos y categorías del resumen
+check(count(Banks::ALL) === 10 && count(array_unique(array_column(Banks::ALL, 'country'))) === 10, 'bancos: diez, cada uno de un país');
+foreach (array_keys(Banks::ALL) as $code) {
+    [$person, $company, $full, $empty] = [Banks::terms($code, 'player'), Banks::terms($code, 'company'), Banks::terms($code, 'player', 1.0), Banks::terms($code, 'player', -1.0)];
+    check($company['loan'] < $person['loan'] && $company['savings'] >= $person['savings'] && $company['debt'] > $person['debt'] && $company['card'] > $person['card'], "bancos: {$code}, mejor para empresas");
+    check($full['loan'] > $person['loan'] && $empty['loan'] < $person['loan'] && $full['savings'] < $empty['savings'] && $full['debt'] < $empty['debt'], "bancos: {$code}, la demanda mueve las condiciones");
+    foreach ([$person, $company, $full, $empty] as $t) {
+        // Nunca sale a cuenta pedir prestado para ahorrar
+        check(Banks::loanRange($t)[0] > 0 && max($t['deposits']) < Banks::loanRange($t)[0] && $t['savings'] < Banks::loanRange($t)[0] && $t['card_rate'] > Banks::loanRange($t)[1], "bancos: {$code}, prestar cuesta más de lo que da el ahorro");
+    }
+}
+check(Banks::demand(0, 0) === 0.0 && Banks::demand(0, 100) < 0 && Banks::demand(100, 100) === 1.0, 'bancos: demanda');
+check(Banking::depositInterest(1_000_000, 300, 12) === 30_000, 'depósito: 10.000 al 3 % en un año dan 300');
+check(abs(Banking::fundReturn('bonds', 100, 0.0) * 12 - 0.02) < 1e-9 && Banking::fundReturn('electric', 0, -9.0) > -0.2, 'fondos: media menos comisión y caída limitada');
+foreach (['job' => 'jobs', 'fine' => 'fines', 'insurance_premium' => 'insurance', 'bank_interest' => 'interest', 'card_interest' => 'bank', 'loan_payment' => 'bank', 'vehicle_new' => 'vehicles', 'grant' => 'grant', 'nada' => 'other'] as $type => $category) {
+    check(Finance::category($type) === $category && isset(BankPages::ICONS[$category]), "resumen: {$type} es {$category}");
+}
+check(array_diff(array_keys(Finance::CATEGORIES), array_keys(BankPages::ICONS)) === [], 'resumen: cada categoría tiene icono');
 
 // Seguros: primas, revisión anual y reclamación por la carga
 use Ets2Economy\Domain\Insurance;

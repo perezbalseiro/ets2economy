@@ -62,7 +62,7 @@ $side = $p && \Ets2Economy\Web\Routes::hasSideMenu($this->route);
     </nav>
     <div class="top__right">
       <?php if ($p): ?>
-        <a class="cash" href="<?= $this->url('panel.ledger') ?>" title="<?= $this->te('wallet.personal') ?>"><?= $this->icon('wallet') ?><span><?= $this->money($p['cash_cents'] ?? 0) ?></span></a>
+        <a class="cash" href="<?= $this->url('panel.bank') ?>" title="<?= $this->te('wallet.personal') ?>"><?= $this->icon('wallet') ?><span><?= $this->money($p['cash_cents'] ?? 0) ?></span></a>
         <?php if ($p['company_cash_cents'] !== null): ?>
         <a class="cash cash--company" href="<?= $this->url('panel.company') ?>" title="<?= $this->te('wallet.company') ?>"><?= $this->icon('panel.company') ?><span><?= $this->money($p['company_cash_cents']) ?></span></a>
         <?php endif ?>
