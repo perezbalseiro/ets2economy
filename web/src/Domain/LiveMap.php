@@ -16,8 +16,9 @@ final class LiveMap
     /** Una unidad del mapa son unos 5 km. */
     private const TRAIL_STEP = 1.0;
     private const TRAIL_MAX = 400;
-    /** Ir campo a través cuesta más que por la red, para que la ruta se pegue a las carreteras. */
-    private const OFF_ROAD = 1.4;
+    /** A más distancia de la ruta (unidades del mapa), el conductor va por otro sitio y se traza de nuevo, como mucho cada minuto. */
+    private const OFF_ROUTE = 1.5;
+    private const REROUTE_SECONDS = 60;
 
     public function __construct(private readonly \PDO $db)
     {
@@ -26,12 +27,12 @@ final class LiveMap
     /** Guarda la última muestra del jugador y alarga el camino recorrido en el porte. */
     public function record(int $playerId, int $gameTime, array $data): void
     {
-        $q = $this->db->prepare('SELECT trail FROM player_live WHERE player_id = ?');
+        $q = $this->db->prepare('SELECT trail, route FROM player_live WHERE player_id = ?');
         $q->execute([$playerId]);
-        $trail = json_decode((string) $q->fetchColumn(), true);
+        [$trail, $route] = array_map(static fn (?string $v) => json_decode((string) $v, true), $q->fetch(\PDO::FETCH_NUM) ?: [null, null]);
         $trip = self::trip($data);
         if ($trip === null) {
-            $trail = null;
+            $trail = $route = null;
         } else {
             if (($trail['trip'] ?? null) !== $trip) {
                 $trail = ['trip' => $trip, 'points' => []];
@@ -45,11 +46,49 @@ final class LiveMap
                     $trail['points'] = array_values(array_filter($trail['points'], static fn (int $i) => $i % 2 === 0, ARRAY_FILTER_USE_KEY));
                 }
             }
+            if ($pos) {
+                $route = $this->reroute($route, $trip, $pos, (string) $data['to']);
+            }
         }
         $this->db->prepare(
-            'INSERT INTO player_live (player_id, game_time_min, payload, trail) VALUES (?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE game_time_min = VALUES(game_time_min), payload = VALUES(payload), trail = VALUES(trail), updated_at = NOW()'
-        )->execute([$playerId, $gameTime, json_encode((object) $data), $trail ? json_encode($trail) : null]);
+            'INSERT INTO player_live (player_id, game_time_min, payload, trail, route) VALUES (?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE game_time_min = VALUES(game_time_min), payload = VALUES(payload), trail = VALUES(trail), route = VALUES(route), updated_at = NOW()'
+        )->execute([$playerId, $gameTime, json_encode((object) $data), $trail ? json_encode($trail) : null,
+            $route ? json_encode($route) : null]);
+    }
+
+    /**
+     * Ruta hasta la ciudad de destino. Se traza al empezar el porte y al salirse de ella; el resto del tiempo vale la guardada.
+     *
+     * @return array{trip:string, at:int, total:int, km:int, points:list}|null
+     */
+    private function reroute(?array $route, string $trip, array $pos, string $to): ?array
+    {
+        $same = $route && $route['trip'] === $trip;
+        if ($same && (time() - $route['at'] < self::REROUTE_SECONDS
+            || count($route['points']) > 1 && RoadMap::nearest($route['points'], ...$pos)[0] <= self::OFF_ROUTE)) {
+            return $route;
+        }
+        $q = $this->db->prepare('SELECT lat, lon FROM cities WHERE game_code = ? AND lat IS NOT NULL');
+        $q->execute([$to]);
+        $city = $q->fetch();
+        $new = $city ? RoadMap::route($pos, MapProjection::point((float) $city['lat'], (float) $city['lon'])) : null;
+        if (!$new) {
+            return ['trip' => $trip, 'at' => time(), 'total' => 0, 'km' => 0, 'points' => []];
+        }
+        // Al trazarla de nuevo, el total del porte cambia en lo mismo que lo que falta
+        $total = $same && $route['total'] > 0 ? $route['total'] - self::left($route, $pos)[1] + $new['km'] : $new['km'];
+        return ['trip' => $trip, 'at' => time(), 'total' => max($total, $new['km']), 'km' => $new['km'], 'points' => $new['points']];
+    }
+
+    /** Lo que queda de la ruta desde donde va el camión. @return array{0:list<array{0:float,1:float}>, 1:int} [puntos, km] */
+    private static function left(array $route, array $pos): array
+    {
+        if (count($route['points']) < 2) {
+            return [[], 0];
+        }
+        [, $at, $behind] = RoadMap::nearest($route['points'], ...$pos);
+        return [[$pos, ...array_slice($route['points'], $at + 1)], (int) round($route['km'] * (1 - $behind))];
     }
 
     /** Jugadores que están enviando muestras ahora mismo. @return list<int> */
@@ -63,7 +102,7 @@ final class LiveMap
     public function trucks(I18n $i18n): array
     {
         $rows = $this->db->query(
-            'SELECT l.player_id, l.payload, l.trail, TIMESTAMPDIFF(SECOND, l.updated_at, NOW()) AS age, u.display_name
+            'SELECT l.player_id, l.payload, l.trail, l.route, TIMESTAMPDIFF(SECOND, l.updated_at, NOW()) AS age, u.display_name
              FROM player_live l JOIN players p ON p.id = l.player_id JOIN users u ON u.id = p.user_id
              WHERE u.deleted_at IS NULL AND l.updated_at > NOW() - INTERVAL ' . self::KEEP_HOURS . ' HOUR
              ORDER BY l.updated_at DESC LIMIT 200'
@@ -90,7 +129,8 @@ final class LiveMap
             $from = $cities[$d['from'] ?? ''] ?? null;
             $to = $cities[$d['to'] ?? ''] ?? null;
             if ($trip !== null && $from && $to) {
-                $t = $this->withTrip($t, $i18n, $cities, $from, $to, $d);
+                $route = (array) json_decode((string) $r['route'], true);
+                $t = $this->withTrip($t, $i18n, ($route['trip'] ?? null) === $trip ? $route : null, $from, $to, $d);
                 $trail = (array) json_decode((string) $r['trail'], true);
                 $t['trail'] = ($trail['trip'] ?? null) === $trip ? $trail['points'] : [];
             }
@@ -99,10 +139,11 @@ final class LiveMap
         return $trucks;
     }
 
-    private function withTrip(array $t, I18n $i18n, array $cities, array $from, array $to, array $d): array
+    private function withTrip(array $t, I18n $i18n, ?array $route, array $from, array $to, array $d): array
     {
         $name = static fn (array $c): string => $i18n->lang === 'en' && $c['name_en'] ? $c['name_en'] : $c['name'];
-        [$t['route'], $left, $total] = $this->route([$t['x'], $t['y']], $from, $to, $cities);
+        [$t['route'], $left] = $route ? self::left($route, [$t['x'], $t['y']]) : [[], 0];
+        $total = $route['total'] ?? 0;
         // El programa avisa al empezar el porte con la carga y su peso; la muestra solo trae el código de la carga
         $q = $this->db->prepare("SELECT payload FROM telemetry_events WHERE player_id = ? AND event_type = 'job_started' ORDER BY id DESC LIMIT 1");
         $q->execute([$t['id']]);
@@ -121,69 +162,13 @@ final class LiveMap
         ] + $t;
     }
 
-    /**
-     * Ruta que queda por la red de carreteras aproximada. ETS2 no dice por dónde lleva el GPS, así que es la más corta.
-     *
-     * @return array{0:list<array{0:float,1:float}>, 1:int, 2:int} [puntos, km que quedan, km de todo el porte]
-     */
-    private function route(array $pos, array $from, array $to, array $cities): array
-    {
-        static $links = null;
-        if ($links === null) {
-            $by = array_column($cities, null, 'code');
-            $links = [];
-            foreach (require __DIR__ . '/data/roads.php' as [$a, $b]) {
-                if (isset($by[$a], $by[$b])) {
-                    $links[$a][$b] = $links[$b][$a] = Geo::between($by[$a], $by[$b]);
-                }
-            }
-        }
-        // Dijkstra desde el destino: da la distancia y el siguiente paso desde cualquier ciudad
-        $dist = [$to['code'] => 0];
-        $next = [];
-        $done = [];
-        $queue = new \SplPriorityQueue();
-        $queue->insert($to['code'], 0);
-        while (!$queue->isEmpty()) {
-            $c = $queue->extract();
-            if (isset($done[$c])) {
-                continue;
-            }
-            $done[$c] = true;
-            foreach ($links[$c] ?? [] as $n => $km) {
-                if ($dist[$c] + $km < ($dist[$n] ?? PHP_INT_MAX)) {
-                    $dist[$n] = $dist[$c] + $km;
-                    $next[$n] = $c;
-                    $queue->insert($n, -$dist[$n]);
-                }
-            }
-        }
-        [$lat, $lon] = MapProjection::geo(...$pos);
-        $here = ['lat' => $lat, 'lon' => $lon];
-        $points = array_column($cities, null, 'code');
-        $best = null;
-        $left = $cost = PHP_INT_MAX;
-        foreach ($dist as $c => $km) {
-            $off = Geo::between($here, $points[$c]);
-            if ($off * self::OFF_ROAD + $km < $cost) {
-                [$best, $cost, $left] = [$c, $off * self::OFF_ROAD + $km, $off + $km];
-            }
-        }
-        $path = [$pos];
-        for ($c = $best; $c !== null; $c = $next[$c] ?? null) {
-            $path[] = [$points[$c]['x'], $points[$c]['y']];
-        }
-        return [$path, $left, $dist[$from['code']] ?? 0];
-    }
-
     /** Todas las ciudades del mapa por su código del juego. */
     private function cities(): array
     {
         $cities = [];
         foreach ($this->db->query(
-            'SELECT c.code, c.game_code, c.slug, c.name, c.name_en, c.lat, c.lon, k.iso2 FROM cities c JOIN countries k ON k.code = c.country_code WHERE c.lat IS NOT NULL'
+            'SELECT c.game_code, c.slug, c.name, c.name_en, k.iso2 FROM cities c JOIN countries k ON k.code = c.country_code WHERE c.lat IS NOT NULL'
         )->fetchAll() as $c) {
-            [$c['x'], $c['y']] = MapProjection::point((float) $c['lat'], (float) $c['lon']);
             $cities[$c['game_code']] = $c;
         }
         return $cities;

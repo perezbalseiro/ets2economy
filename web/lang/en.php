@@ -414,7 +414,7 @@ return [
     'map.speed' => 'Speed',
     'map.time_left' => 'Time left',
     'map.license_used' => 'Licence required',
-    'map.telemetry_note' => 'Positions come from ETS2 while the driver plays with the app open. The remaining route is approximate: ETS2 does not share its GPS path.',
+    'map.telemetry_note' => 'Positions come from ETS2 while the driver plays with the app open. The remaining route follows the ETS2 roads, but the in-game GPS may take different ones.',
     'live.now' => 'trucks driving now',
     'live.none' => 'Nobody is on the road right now.',
     'live.driving' => 'Driving',

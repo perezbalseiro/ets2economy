@@ -2,7 +2,8 @@
 
 Uso: python3 game_roads.py mapas.zip [otro.zip ...]   (los zip los hace extract_map.py; necesita php)
      python3 game_roads.py --resumen salida.json.gz mapas.zip   (lo mismo en unos pocos MB, para llevarlo de un equipo a otro)
-Escribe web/src/Domain/data/roads.php (grafo para las rutas) y roads.json y roads-detail.json (dibujo, para gen.mjs).
+Escribe web/src/Domain/data/roads.php (grafo para las rutas) y web/public/assets/roads.svg y roads-detail.svg (dibujo; el
+segundo es el que usa el mapa al acercarse).
 
 Cada sector (.base) lleva la lista de objetos y, detrás, la de nodos (56 bytes: uid, posición en coma fija /256, giro,
 objeto anterior, objeto siguiente, flags). Los objetos no indican su tamaño, pero no hace falta interpretarlos: los nodos
@@ -22,6 +23,12 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, '..', '..', 'web', 'src', 'Domain', 'data')
+ASSETS = os.path.join(HERE, '..', '..', 'web', 'public', 'assets')
+# Sin el DLC de Islandia no hay archivos de los que sacarla: líneas entre ciudades hasta que se pueda leer
+ICELAND = '''husavik-akureyri blonduos-akureyri hofn-akureyri borgarnes-blonduos thorshofn-egilsstadir hofn-egilsstadir selfoss-hofn
+thorshofn-husavik selfoss-reykjavik keflavik-reykjavik blonduos-holmavik isafjordur-patreksfjordur holmavik-isafjordur
+olafsvik-patreksfjordur borgarnes-reykjavik borgarnes-olafsvik'''.split()
+WIDTH = {'roads.svg': 1, 'roads-detail.svg': 0.45}
 HIDDEN = 1 << 25 | 1 << 16  # no sale en el mapa del juego, o es carretera secreta
 MOTORWAY, EXPRESSWAY, LOCAL = 0, 1, 2
 ROAD, PREFAB, FERRY = 3, 4, 0x13
@@ -127,6 +134,30 @@ def to_map(points):
     return [tuple(p) for p in json.loads(out)]
 
 
+def web(lat, lon):
+    return (601.8118211717167 + 750.1024326581894 * math.radians(lon),
+            1373.8082923746638 - 750.1024326581894 * math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)))
+
+
+def svg(name, lines, step):
+    """Un trazo por clase de vía, en décimas y con desplazamientos relativos para que pese poco. Mismo lienzo que europe.svg."""
+    paths = collections.defaultdict(list)
+    for line, _, cls in lines:
+        pts = [(round(x * step * 10), round(y * step * 10)) for x, y in line]
+        d, (px, py) = 'M%d %d' % pts[0], pts[0]
+        for i, (x, y) in enumerate(pts[1:]):
+            d += ('l' if i == 0 else '' if x - px < 0 else ' ') + '%d%s%d' % (x - px, '' if y - py < 0 else ' ', y - py)
+            px, py = x, y
+        paths[cls].append(d)
+    style = {LOCAL: ('#2b4c5b', 6), EXPRESSWAY: ('#36606f', 8), MOTORWAY: ('#4a7f92', 9)}
+    with open(os.path.join(ASSETS, name), 'w') as f:
+        f.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10000 0 34000 9000"><g fill="none" stroke-linecap="round" stroke-linejoin="round">')
+        for cls in (LOCAL, EXPRESSWAY, MOTORWAY):
+            f.write('<path stroke="%s" stroke-width="%d" d="%s"/>' % (*[style[cls][0], style[cls][1] * WIDTH[name]], ''.join(paths[cls])))
+        f.write('</g></svg>')
+    print(name, sum(len(x[0]) for x in lines), 'puntos', os.path.getsize(os.path.join(ASSETS, name)) // 1024, 'KB')
+
+
 def segments(nodes, items, looks):
     """Tramos rectos [(punto, punto, clase)] en coordenadas del juego. Los cruces unen sus entradas con el centro."""
     start, end, touch = {}, {}, collections.defaultdict(list)
@@ -207,11 +238,11 @@ def prune(graph, longest):
                         graph[r].pop(q, None)
 
 
-def chains(graph, by_class=True):
-    """Recorre el grafo en líneas de cruce a cruce. @return [(puntos, km, clase)]"""
+def chains(graph, stops=()):
+    """Recorre el grafo en líneas de cruce a cruce; los puntos de stops cuentan como cruces. @return [(puntos, km, clase)]"""
     def joint(p):
         n = graph[p]
-        return len(n) != 2 or by_class and len({v[1] for v in n.values()}) > 1
+        return len(n) != 2 or p in stops or len({v[1] for v in n.values()}) > 1
     done, out = set(), []
     for p in [p for p in graph if joint(p)] + list(graph):
         for q in graph[p]:
@@ -273,23 +304,31 @@ def main():
     segs = [(place(a), place(b), km(place(a), place(b)), LOCAL if c is None else c) for a, b, c in raw]
     print('tramos', len(raw), 'puertos', len(ports), 'ferris', len(links))
 
-    for name, step, spur, tol in (('roads.json', 0.4, 5, 0.7), ('roads-detail.json', 0.1, 8, 0.7)):
+    where = {}
+    for row in open(os.path.join(HERE, 'cities.tsv'), encoding='utf-8'):
+        if not row.startswith('#'):
+            c = row.split('|')
+            where[c[0]] = web(float(c[5]), float(c[6]))
+    for a, b in (x.split('-') for x in ICELAND):
+        parts = [tuple(where[a][k] + (where[b][k] - where[a][k]) * i / 40 for k in (0, 1)) for i in range(41)]
+        segs += [(p, q, km(p, q) * 1.25, LOCAL) for p, q in zip(parts, parts[1:])]
+
+    for name, step, spur, tol in (('roads.svg', 0.8, 9, 0.7), ('roads-detail.svg', 0.15, 7, 0.8)):
         graph = snap(segs, step)
         prune(graph, spur)
-        lines = [[cls, *(round(v * step, 1) for p in simplify(line, tol) for v in p)] for line, _, cls in chains(graph)]
-        json.dump(lines, open(os.path.join(HERE, name), 'w'), separators=(',', ':'))
-        print(name, len(lines), 'líneas', sum(len(x) // 2 for x in lines), 'puntos')
+        svg(name, [(simplify(line, tol), dist, cls) for line, dist, cls in chains(graph)], step)
 
     step = 0.2
     graph = snap(segs, step)
     prune(graph, 10)
+    # Un cruce junto a cada ciudad, para que las rutas acaben en ella y no en el cruce siguiente
+    stops = {min(graph, key=lambda p: math.dist(p, (x / step, y / step))) for x, y in where.values()}
     ids, edges = {}, []
     node = lambda p: ids.setdefault(p, len(ids))  # noqa: E731
-    for line, dist, cls in chains(graph):
+    for line, dist, cls in chains(graph, stops):
         inner = simplify(line, 1)[1:-1]
         edges.append((node(line[0]), node(line[-1]), round(dist, 1), cls, inner))
     tenth = lambda p: (round(p[0] * step * 10), round(p[1] * step * 10))  # noqa: E731
-    roads = len(edges)
     for a, b, dist, via in links:
         ends = []
         for port in (a, b):
@@ -300,6 +339,28 @@ def main():
             pts.reverse()
         edges.append((ids[ends[0]], ids[ends[1]], dist or round(km(*(tuple(v * step for v in e) for e in ends))), 3,
                       [tuple(v / step for v in place(ports[a])), *pts, tuple(v / step for v in place(ports[b]))]))
+    # Islandia no tiene ferry propio en estos archivos: se une a la red por donde se ha hecho siempre en la web
+    a, b = (min(ids, key=lambda p: math.dist((p[0] * step, p[1] * step), where[c])) for c in ('egilsstadir', 'bergen'))
+    edges.append((ids[a], ids[b], 1200, 3, []))
+    # Solo lo que está unido entre sí: así siempre hay ruta
+    near = collections.defaultdict(list)
+    for e in edges:
+        near[e[0]].append(e[1])
+        near[e[1]].append(e[0])
+    group = {}
+    for i in range(len(ids)):
+        todo = [i]
+        while todo:
+            c = todo.pop()
+            if c not in group:
+                group[c] = i
+                todo += near[c]
+    main_group = collections.Counter(group.values()).most_common(1)[0][0]
+    kept = {i: n for n, i in enumerate(i for i in range(len(ids)) if group[i] == main_group)}
+    edges = [(kept[e[0]], kept[e[1]], *e[2:]) for e in edges if e[0] in kept]
+    lost = [c for c, (x, y) in where.items() if (d := min(math.dist((p[0] * step, p[1] * step), (x, y)) for p, i in ids.items() if i in kept)) > 6]
+    print('fuera de la red', len(ids) - len(kept), 'cruces; ciudades lejos de ella:', ' '.join(lost) or 'ninguna')
+    ids = {p: kept[i] for p, i in ids.items() if i in kept}
     with open(os.path.join(DATA, 'roads.php'), 'w') as f:
         f.write('<?php\n// Generado por tools/mapgen/game_roads.py. No editar a mano. Coordenadas del mapa por 10.\nreturn [\n')
         f.write("// cruces: x, y, x, y...\n'nodes' => [%s],\n" % ','.join('%d,%d' % tenth(p) for p in ids))
@@ -307,7 +368,7 @@ def main():
         for a, b, dist, cls, inner in edges:
             f.write('[%d,%d,%g,%d%s],\n' % (a, b, dist, cls, ''.join(',%d,%d' % tenth(p) for p in inner)))
         f.write(']];\n')
-    print('grafo', len(ids), 'cruces', roads, 'tramos', sum(e[2] for e in edges[:roads]), 'km')
+    print('grafo', len(ids), 'cruces', len(edges), 'tramos', round(sum(e[2] for e in edges)), 'km')
 
 
 if __name__ == '__main__':

@@ -1,3 +1,4 @@
 node_modules/
 europe.svg
 roads*.json
+__pycache__/

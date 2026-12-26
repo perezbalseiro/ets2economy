@@ -424,7 +424,7 @@ return [
     'map.speed' => 'Velocidad',
     'map.time_left' => 'Margen',
     'map.license_used' => 'Carnet requerido',
-    'map.telemetry_note' => 'Las posiciones llegan desde ETS2 mientras el conductor juega con el programa abierto. La ruta que queda es aproximada: ETS2 no comparte el trazado de su GPS.',
+    'map.telemetry_note' => 'Las posiciones llegan desde ETS2 mientras el conductor juega con el programa abierto. La ruta que queda va por las carreteras de ETS2, pero el GPS del juego puede llevar por otras.',
     'live.now' => 'camiones conduciendo ahora',
     'live.none' => 'Ahora mismo no hay nadie en la carretera.',
     'live.driving' => 'En marcha',
