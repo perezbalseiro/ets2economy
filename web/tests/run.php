@@ -5,7 +5,10 @@ declare(strict_types=1);
 require __DIR__ . '/../src/autoload.php';
 
 use Ets2Economy\Domain\MapProjection;
+use Ets2Economy\Game\OwnedGarages;
+use Ets2Economy\Game\OwnedVehicles;
 use Ets2Economy\Game\SaveState;
+use Ets2Economy\Game\TruckParts;
 use Ets2Economy\Domain\IntroJob;
 use Ets2Economy\Sii\BsiiDecoder;
 use Ets2Economy\Sii\SiiCrypto;
@@ -462,6 +465,42 @@ check($tv->vehicleLog(['kind' => 'damage', 'data' => ['parts' => ['cabin' => 0.0
     && $tv->vehicleLog(['kind' => 'fine', 'data' => []]) === 'Otra infracción', 'taller: historial del vehículo');
 foreach (['damage', 'fine', 'repair', 'renew', 'service', 'charge', 'upgrade'] as $k) {
     check($tv->t('vlog.' . $k) !== 'vlog.' . $k, "taller: nombre del apunte {$k}");
+}
+
+// Camión y garajes de la web en la partida
+$unit = static fn (string $class, string $id, string $body) => "{$class} : {$id} {\n{$body}}\n";
+$truckless = "SiiNunit\n{\n" . $unit('company', 'company.volatile.acc.murcia', " job_offer: 0\n") . $unit('player', 'pl', " hq_city: murcia\n my_vehicles_mode: none\n my_vehicles: 1\n my_vehicles[0]: pv1\n assigned_vehicles_mode: none\n assigned_vehicles: pv0\n schedule_transfer_to_hq: false\n trailers: 0\n trucks: 1\n trucks[0]: ajeno\n truck_profit_logs: 1\n truck_profit_logs[0]: plog\n drivers: 1\n drivers[0]: yo\n")
+    . $unit('player_vehicles', 'pv0', " vehicle: ajeno\n stored_vehicle_placement: (0, 0, 0) (1; 0, 0, 0)\n trailer: null\n") . $unit('player_vehicles', 'pv1', " vehicle: ajeno\n stored_vehicle_placement: (0, 0, 0) (1; 0, 0, 0)\n trailer: null\n")
+    . $unit('vehicle', 'ajeno', " engine_wear: 0\n engine_wear_unfixable: 0\n accessories: 1\n accessories[0]: acc0\n odometer: 5\n license_plate: \"0000 AAA|spain\"\n wheels_wear: 0\n wheels_wear_unfixable: 0\n") . $unit('vehicle_accessory', 'acc0', " data_path: \"x\"\n")
+    . $unit('profit_log', 'plog', " stats_data: 0\n")
+    . $unit('garage', 'garage.murcia', " vehicles: 1\n vehicles[0]: ajeno\n drivers: 1\n drivers[0]: yo\n trailers: 0\n status: 6\n")
+    . $unit('garage', 'garage.madrid', " vehicles: 0\n drivers: 0\n trailers: 0\n status: 0\n") . $unit('garage', 'garage.lyon', " vehicles: 5\n vehicles[0]: null\n vehicles[1]: null\n vehicles[2]: null\n vehicles[3]: null\n vehicles[4]: null\n drivers: 5\n drivers[0]: null\n drivers[1]: null\n drivers[2]: null\n drivers[3]: null\n drivers[4]: null\n trailers: 0\n status: 3\n") . "}\n";
+$worn = static fn (float $w): array => ['wear' => $w, 'unfixable' => $w / 4];
+$mine = ['model' => 'daf.xd', 'plate' => '1234 BCD', 'odometer_km' => 54321, 'parts' => ['chassis/6x2g_sl' => '6x2g_sl'], 'paint_color' => null,
+    'wear' => ['engine' => $worn(0.05), 'transmission' => $worn(0.0), 'cabin' => $worn(0.0), 'chassis' => $worn(0.0), 'wheels' => $worn(0.2)]];
+$save = SiiDocument::parse($truckless);
+$put = new OwnedVehicles($save);
+$put->apply($mine);
+$own = $save->get('pl', 'trucks')[0];
+check(count($save->get('pl', 'trucks')) === 1 && $own !== 'ajeno' && $save->byId('ajeno') === null && $save->byId('acc0') === null && $save->byId('plog') === null, 'camión: el comprado en el juego se va con sus piezas');
+check($save->get('garage.murcia', 'vehicles') === [$own] && $save->get('pv0', 'vehicle') === $own && $save->get('pv1', 'vehicle') === $own && $save->get('pl', 'my_vehicles_mode') === 'truck', 'camión: en la sede y asignado al jugador');
+check($save->get($own, 'license_plate') === '"1234 BCD|spain"' && $save->get($own, 'odometer') === '54321' && $save->get($own, 'engine_wear') === '0.05' && $save->get($own, 'wheels_wear') === ['0.2', '0.2', '0.2'], 'camión: matrícula, kilómetros y desgaste');
+$pieces = array_map(static fn (string $id): string => (string) $save->get($id, 'data_path'), $save->get($own, 'accessories'));
+check(in_array('"/def/vehicle/truck/daf.xd/chassis/6x2g_sl.sii"', $pieces, true) && count($pieces) > 10, 'camión: sus piezas y las de serie');
+$again = SiiDocument::parse($save->toText());
+(new OwnedVehicles($again))->apply(['odometer_km' => 60000] + $mine);
+check($again->get('pl', 'trucks') === [$own] && $again->get($own, 'odometer') === '60000', 'camión: el mismo se actualiza, no se duplica');
+(new OwnedVehicles($again))->apply(null);
+check($again->get('pl', 'trucks') === '0' && $again->get('garage.murcia', 'vehicles') === ['null'] && $again->get('pv0', 'vehicle') === 'null' && !$again->unitsOf('vehicle') && !$again->unitsOf('vehicle_accessory'), 'camión: al dejarlo en la web desaparece entero');
+(new OwnedGarages($save))->apply(['madrid' => 3]);
+check($save->get('garage.madrid', 'status') === '2' && $save->get('garage.madrid', 'vehicles') === ['null', 'null', 'null'] && $save->get('garage.murcia', 'status') === '6'
+    && $save->get('garage.lyon', 'status') === '0' && $save->get('garage.lyon', 'drivers') === '0', 'garajes: los de la web, la sede siempre y los demás fuera');
+(new OwnedGarages($save))->apply(['murcia' => 5]);
+check($save->get('garage.murcia', 'vehicles') === [$own, 'null', 'null', 'null', 'null'] && $save->get('garage.murcia', 'drivers')[0] === 'yo', 'garajes: al ampliar la sede no se pierde lo de dentro');
+foreach (glob(__DIR__ . '/../src/Game/data/trucks/*.php') as $f) {
+    $t = new TruckParts(basename($f, '.php'));
+    $codes = $t->complete([]);
+    check(count($t->units($codes, null)) >= 8 && array_sum($t->axles($codes)) >= 2, 'camión: de serie ' . basename($f, '.php'));
 }
 
 echo ($tests - $failures) . "/{$tests} tests OK\n";

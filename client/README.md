@@ -32,7 +32,7 @@ Sube `<Version>` en `ETS2Economy.csproj` con cada cambio del programa o del plug
 ## Límites de esta versión
 
 - Solo mueven dinero en la web el trabajo de introducción y las entregas de trabajos de la bolsa. Las multas, el combustible y los peajes se guardan, pero no se cobran.
-- Los vehículos y garajes comprados en la web no se escriben en la partida, ni se quitan los comprados en el juego.
+- Los remolques comprados en la web no se escriben en la partida. El camión que se conduce y los garajes, sí (`Game/OwnedVehicles.php` y `OwnedGarages.php`), y los comprados en el juego se quitan.
 - La partida inicial (`src/start_game.sii.txt`) es mínima y se salta la creación de partida del juego (`new_game: false`). Lleva un garaje de una plaza en la sede porque ETS2 no admite que falte («Economy reset - missing HQ garage»): para la web es cedido, no del jugador.
 - Si `career` de `GET /api/v1/me` cambia (cuenta reiniciada), el programa aparta el perfil anterior en `ets2economy_old`, descarta su telemetría pendiente y crea otro. Si no llega, vale 0. Lo envía en `X-Career` para que un viaje de la partida anterior no cuente en la nueva.
 

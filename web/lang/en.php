@@ -302,6 +302,7 @@ return [
     'jobs.accept' => 'Accept',
     'jobs.abandon' => 'Give up',
     'jobs.abandon_confirm' => 'Give up this job? You will lose reputation.',
+    'jobs.drive_own_truck' => 'With the program open, this job appears in ETS2 under “Job Market › Freight Market”, so that you can do it with your truck. Drive it to pick up the cargo. It is paid here automatically when you deliver it.',
     'jobs.drive_in_game' => 'With the program open, this job appears in ETS2 under “Job Market › Quick Job”. It is paid here automatically when you deliver it.',
     'jobs.in_game' => 'You are driving it in ETS2. It is paid here automatically when you deliver it.',
     'jobs.companies' => 'Pick-up at {from}, delivery at {to}.',

@@ -310,6 +310,7 @@ return [
     'jobs.accept' => 'Aceptar',
     'jobs.abandon' => 'Renunciar',
     'jobs.abandon_confirm' => '¿Renunciar al trabajo? Perderás reputación.',
+    'jobs.drive_own_truck' => 'Con el programa abierto, este trabajo aparece en ETS2 en «Mercado de trabajo › Mercado de transportes», para hacerlo con tu camión. Ve con él a recoger la carga. Al entregarla se cobra aquí solo.',
     'jobs.drive_in_game' => 'Con el programa abierto, este trabajo aparece en ETS2 en «Mercado de trabajo › Trabajo rápido». Al entregarlo se cobra aquí solo.',
     'jobs.in_game' => 'Lo tienes en marcha en ETS2. Al entregarlo se cobra aquí solo.',
     'jobs.companies' => 'Recogida en {from}, entrega en {to}.',
