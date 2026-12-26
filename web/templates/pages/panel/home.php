@@ -1,4 +1,7 @@
 <?php
+use Ets2Economy\Domain\Economy;
+use Ets2Economy\Domain\JobBoard;
+
 /** @var \Ets2Economy\Web\View $this */
 $this->meta = ['title' => $this->t('panel.home') . ' · ETS2 Economy'];
 $p = $this->player;
@@ -23,7 +26,7 @@ $owned = array_values(array_filter($licenses, static fn ($l) => $l['owned']));
         <h2><?= $this->te('panel.current_job') ?></h2>
         <?php if ($job): ?>
           <p class="route"><strong><?= $this->e($this->name($job, 'from_name')) ?></strong> → <strong><?= $this->e($this->name($job, 'to_name')) ?></strong></p>
-          <p class="muted"><?= $this->e($this->name($job, 'cargo_name')) ?> · <?= $this->num($job['distance_km']) ?> km · <?= $this->money($job['reward_cents']) ?></p>
+          <p class="muted"><?= $this->e($this->name($job, 'cargo_name')) ?> · <?= $this->num($job['distance_km']) ?> km · <?= $this->money(Economy::pay((int) $job['reward_cents'], JobBoard::ownTruck($p))) ?></p>
           <p class="muted small"><?= $this->te('jobs.deadline') ?>: <?= $this->e($this->i18n->gameTime((int) $job['deadline_game_time_min'])) ?></p>
           <a class="btn btn--small" href="<?= $this->url('panel.jobs') ?>"><?= $this->te('panel.see_job') ?></a>
         <?php else: ?>

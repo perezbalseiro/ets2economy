@@ -1,5 +1,6 @@
 <?php
 /** @var \Ets2Economy\Web\View $this */
+use Ets2Economy\Domain\Economy;
 use Ets2Economy\Domain\Loans;
 
 $this->meta = ['title' => $this->t('panel.bank') . ' · ETS2 Economy'];
@@ -105,7 +106,7 @@ $closed = array_filter($loans, static fn ($l) => $l['status'] === 'paid');
         <?php foreach (['down', 'term', 'rate', 'approve', 'charge', 'late', 'lien', 'early'] as $k): ?>
         <li><strong><?= $this->te("bank.terms.{$k}_t") ?></strong> <?= $this->te("bank.terms.{$k}", ['new' => $pct(Loans::DOWN_NEW, 0), 'used' => $pct(Loans::DOWN_USED, 0), 'min' => min(Loans::TERMS), 'max' => max(Loans::TERMS), 'max_used' => Loans::USED_MAX_MONTHS,
             'from' => $this->num(min(Loans::RATES) / 100, 2), 'to' => $this->num(max(Loans::RATES) / 100, 2), 'fee' => $pct(Loans::OPENING_FEE, 0), 'ratio' => $pct(Loans::MAX_DEBT_RATIO, 0), 'n' => Loans::MIN_DELIVERIES,
-            'km' => $this->num(Loans::MAX_KM), 'days' => Loans::MONTH_MIN / 1440, 'missed' => $this->money(Loans::MISSED_FEE_CENTS), 'extra' => Loans::LATE_EXTRA_BP / 100, 'seize' => Loans::SEIZE_AFTER, 'claim' => Loans::CLAIM_MONTHS, 'early' => $pct(Loans::EARLY_FEE, 0)]) ?></li>
+            'km' => $this->num(Loans::MAX_KM), 'days' => Economy::MONTH_MIN / 1440, 'missed' => $this->money(Loans::MISSED_FEE_CENTS), 'extra' => Loans::LATE_EXTRA_BP / 100, 'seize' => Loans::SEIZE_AFTER, 'claim' => Loans::CLAIM_MONTHS, 'early' => $pct(Loans::EARLY_FEE, 0)]) ?></li>
         <?php endforeach ?>
       </ul>
     </section>

@@ -22,8 +22,8 @@ FALLBACK = {
     'lowboy': ('scs_lowlowd4', 'scs.lowloader.single_4_sh.short'),
 }
 C_MAX_KG = 11000
-# céntimos por km: valor central de cada carnet; cada carga se mueve alrededor según lo que paga en el juego
-RATE = {'C': 95, 'CE': 135, 'ADR_BASIC': 200, 'ADR_TANK': 240, 'HEAVY': 320}
+# céntimos por km del flete completo: valor central de cada carnet; cada carga se mueve alrededor según lo que paga en el juego
+RATE = {'C': 152, 'CE': 216, 'ADR_BASIC': 320, 'ADR_TANK': 384, 'HEAVY': 512}
 
 
 def units(path):

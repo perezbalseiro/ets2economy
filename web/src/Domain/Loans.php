@@ -12,8 +12,6 @@ namespace Ets2Economy\Domain;
  */
 final class Loans
 {
-    /** Un mes de juego: 7 días. */
-    public const MONTH_MIN = 10080;
     /** Plazos en meses; los vehículos usados llegan a USED_MAX_MONTHS. */
     public const TERMS = [12, 24, 36, 48, 60, 72, 84];
     public const USED_MAX_MONTHS = 60;
@@ -139,12 +137,12 @@ final class Loans
                AND ((p.amount_cents > 0 AND (t.reference_type = 'job' OR t.reference_type LIKE 'rental%'))
                  OR (p.amount_cents < 0 AND t.reference_type NOT REGEXP " . self::NOT_RUNNING . '))'
         );
-        $q->execute([$cash, $now - self::INCOME_MONTHS * self::MONTH_MIN]);
-        $months = $now / self::MONTH_MIN;
+        $q->execute([$cash, $now - self::INCOME_MONTHS * Economy::MONTH_MIN]);
+        $months = $now / Economy::MONTH_MIN;
         $income = (int) round((int) $q->fetchColumn() / max(1, min(self::INCOME_MONTHS, $months)));
         $novice = $months < self::INCOME_MONTHS;
 
-        $since = max(0, $now - self::MEMORY_MONTHS * self::MONTH_MIN);
+        $since = max(0, $now - self::MEMORY_MONTHS * Economy::MONTH_MIN);
         $q = $this->db->prepare(
             "SELECT COALESCE(SUM(i.paid_game_min IS NOT NULL AND i.missed = 0), 0) AS on_time,
                     COALESCE(SUM(i.missed = 1 AND i.due_game_min >= ?), 0) AS missed,
@@ -348,7 +346,7 @@ final class Loans
         if ($loan['status'] !== 'active') {
             return ['interest' => 0, 'fee' => 0];
         }
-        $elapsed = (max(0, $now - (int) $loan['started_game_min']) % self::MONTH_MIN) / self::MONTH_MIN;
+        $elapsed = (max(0, $now - (int) $loan['started_game_min']) % Economy::MONTH_MIN) / Economy::MONTH_MIN;
         return ['interest' => self::interest($capital, (int) $loan['rate_bp'], $elapsed), 'fee' => (int) round($capital * self::EARLY_FEE)];
     }
 
@@ -359,7 +357,7 @@ final class Loans
             return 0;
         }
         return self::MISSED_FEE_CENTS + self::interest((int) $row['principal_cents'] + (int) $row['interest_cents'],
-            (int) $loan['rate_bp'] + self::LATE_EXTRA_BP, max(0, $now - (int) $row['due_game_min']) / self::MONTH_MIN);
+            (int) $loan['rate_bp'] + self::LATE_EXTRA_BP, max(0, $now - (int) $row['due_game_min']) / Economy::MONTH_MIN);
     }
 
     // ------------------------------------------------------------------ cobros
@@ -519,7 +517,7 @@ final class Loans
             $this->db->prepare('DELETE FROM loan_installments WHERE loan_id = ? AND paid_game_min IS NULL')->execute([$loanId]);
             $quota = $keepQuota ? (int) $rows[0]['principal_cents'] + (int) $rows[0]['interest_cents'] : null;
             $this->addInstallments($loanId, self::schedule($left - $amount, (int) $loan['rate_bp'], count($rows), $quota), (int) $rows[0]['n'],
-                (int) $rows[0]['due_game_min'] - self::MONTH_MIN);
+                (int) $rows[0]['due_game_min'] - Economy::MONTH_MIN);
         });
     }
 
@@ -530,7 +528,7 @@ final class Loans
     {
         $ins = $this->db->prepare('INSERT INTO loan_installments (loan_id, n, due_game_min, principal_cents, interest_cents) VALUES (?, ?, ?, ?, ?)');
         foreach ($rows as $k => $r) {
-            $ins->execute([$loan, $first + $k, $from + ($k + 1) * self::MONTH_MIN, $r['principal'], $r['interest']]);
+            $ins->execute([$loan, $first + $k, $from + ($k + 1) * Economy::MONTH_MIN, $r['principal'], $r['interest']]);
         }
     }
 
