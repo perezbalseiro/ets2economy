@@ -116,7 +116,7 @@ return [
     'guide.money_fuel_t' => 'Combustible.',
     'guide.money_fuel' => 'El gasóleo cuesta 1,35 v€ por litro. Al entregar se descuenta el que ha gastado tu camión en el viaje. Con el camión de la empresa lo paga ella.',
     'guide.money_damage_t' => 'Daños.',
-    'guide.money_damage' => 'El desgaste de cada vehículo se guarda entre sesiones; repararlo cuesta dinero y tiempo de taller.',
+    'guide.money_damage' => 'El desgaste y los golpes de cada vehículo se guardan entre sesiones; se arreglan en el Taller de la web, con tu dinero.',
     'guide.money_bank_t' => 'Banca.',
     'guide.money_bank' => 'Préstamos para comprar vehículos, de 12 a 84 meses de juego, con interés según tu historial y los ingresos que demuestres. Con tres cuotas sin pagar, el banco embarga el vehículo.',
     'guide.money_insurance_t' => 'Seguros.',

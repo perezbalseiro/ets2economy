@@ -134,7 +134,7 @@ final class Loans
         $q = $this->db->prepare(
             "SELECT COALESCE(SUM(p.amount_cents), 0) FROM ledger_postings p JOIN ledger_transactions t ON t.id = p.transaction_id
              WHERE p.account_id = ? AND t.game_time_min > ?
-               AND ((p.amount_cents > 0 AND (t.reference_type IN ('job', 'vehicle_rent', 'garage_rent')))
+               AND ((p.amount_cents > 0 AND (t.reference_type IN ('job', 'vehicle_rent', 'garage_rent', 'insurance_payout', 'insurance_refund')))
                  OR (p.amount_cents < 0 AND t.reference_type NOT REGEXP " . self::NOT_RUNNING . '))'
         );
         $q->execute([$cash, $now - self::INCOME_MONTHS * Economy::MONTH_MIN]);
@@ -376,7 +376,7 @@ final class Loans
              WHERE p.id = ? AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.assigned_player_id = p.id AND j.status = 'in_progress') LIMIT 1"
         );
         $q->execute([$playerId]);
-        if (!$q->fetchColumn()) {
+        if (!$q->fetchColumn() || (new VehicleState($this->db))->driving($playerId)) {
             return $done;
         }
         return $this->tx(function () use ($playerId, $done) {

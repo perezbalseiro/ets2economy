@@ -20,7 +20,7 @@ final class Fines
     public function settle(int $playerId, ?int $tripId, int $gameTime): int
     {
         $q = $this->db->prepare(
-            "SELECT id, game_time_min, payload FROM telemetry_events
+            "SELECT id, trip_id, game_time_min, payload FROM telemetry_events
              WHERE player_id = ? AND event_type = 'fine' AND charged_cents IS NULL ORDER BY game_time_min, id FOR UPDATE"
         );
         $q->execute([$playerId]);
@@ -34,6 +34,7 @@ final class Fines
             $cents = $repeated ? 0 : Economy::fine($offence);
             if (!$repeated) {
                 $last[$offence] = $time;
+                (new VehicleState($this->db))->fine($playerId, $r['trip_id'] === null ? null : (int) $r['trip_id'], $time, $offence, $cents);
             }
             $mark->execute([$cents, $r['id']]);
             $total += $cents;

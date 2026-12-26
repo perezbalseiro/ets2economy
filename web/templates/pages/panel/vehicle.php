@@ -27,6 +27,7 @@ foreach ($options as $slot => $list) {
           <div><dt><?= $this->te('vehicle.wear') ?></dt><dd><?= $this->num(VehicleMarket::wear($veh) * 100) ?> %</dd></div>
           <div><dt><?= $this->te('vehicle.where') ?></dt><dd><?= $this->e($veh['city'] ? $this->name($veh, 'city') : '—') ?></dd></div>
         </dl>
+        <p class="small"><a href="<?= $this->url('panel.workshop') ?>#v<?= (int) $veh['id'] ?>"><?= $this->te('fleet.go_workshop') ?> →</a></p>
       </article>
       <article class="card">
         <dl class="kv">
@@ -74,6 +75,11 @@ foreach ($options as $slot => $list) {
       <?php endforeach ?>
     </section>
     <?php endif ?>
+
+    <section class="card">
+      <h2><?= $this->te('workshop.log') ?></h2>
+      <?= $this->include('partials/vehicle_log', ['log' => $log]) ?>
+    </section>
 
     <?php if ($history): ?>
     <section class="card">

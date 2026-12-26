@@ -9,6 +9,7 @@ use Ets2Economy\Domain\Dlcs;
 use Ets2Economy\Domain\GameError;
 use Ets2Economy\Domain\GameLink;
 use Ets2Economy\Domain\Geo;
+use Ets2Economy\Domain\Insurance;
 use Ets2Economy\Domain\JobBoard;
 use Ets2Economy\Domain\Ledger;
 use Ets2Economy\Domain\Licenses;
@@ -21,6 +22,8 @@ use Ets2Economy\Domain\Travel;
 use Ets2Economy\Domain\Trips;
 use Ets2Economy\Domain\VehicleCatalog;
 use Ets2Economy\Domain\VehicleMarket;
+use Ets2Economy\Domain\VehicleState;
+use Ets2Economy\Domain\Workshop;
 use Ets2Economy\Security\Auth;
 use Ets2Economy\Security\Headers;
 use Ets2Economy\Security\QrCode;
@@ -119,6 +122,11 @@ final class App
                     $this->collectLoans();
                 }
             }
+        }
+
+        if ($this->player && str_starts_with($this->route, 'panel') && $method === 'GET') {
+            // Renovaciones y plazos vencidos antes de enseñar el saldo
+            $this->insurance()->tick((int) $this->player['id']);
         }
 
         try {
@@ -434,6 +442,8 @@ final class App
             'dlcs' => $players->dlcs((int) $p['id']),
             'feed' => (new Activity($this->db()))->recentDeliveries(5, (int) $p['id']),
             'loans' => array_filter($this->loans()->all((int) $p['id']), static fn ($l) => $l['status'] !== 'paid'),
+            'uninsured' => $this->insurance()->uninsuredTrucks((int) $p['id']),
+            'openClaims' => count(array_filter($this->insurance()->claims((int) $p['id']), static fn (array $c) => $c['status'] === 'open')),
         ]);
     }
 
@@ -565,6 +575,7 @@ final class App
         return $v->render('panel/fleet', [
             'loans' => array_column(array_filter($this->loans()->all((int) $this->player['id']), static fn ($l) => $l['status'] === 'active'), null, 'vehicle_id'),
             'fleet' => $this->market()->fleet((int) $this->player['id']),
+            'driving' => array_column(array_filter((new VehicleState($this->db()))->forGame((int) $this->player['id'])), 'id'),
             'cash' => $this->ledger()->balance($this->ledger()->account('player', (int) $this->player['id'], 'cash')),
         ]);
     }
@@ -599,7 +610,43 @@ final class App
             'offer' => VehicleMarket::dealerOffer((int) $veh['new_value_cents'], (int) $veh['odometer_km'], VehicleMarket::wear($veh)),
             'history' => $history->fetchAll(),
             'loan' => ($loan = $this->loans()->onVehicle((int) $veh['id'])) ? $this->loans()->find((int) $this->player['id'], (int) $loan['id']) : null,
+            'log' => (new VehicleState($this->db()))->history((int) $veh['id']),
             'cash' => $this->ledger()->balance($this->ledger()->account('player', (int) $this->player['id'], 'cash')),
+        ]);
+    }
+
+    private function pagePanelWorkshop(View $v): string
+    {
+        $id = (int) $this->player['id'];
+        $state = new VehicleState($this->db());
+        $workshop = new Workshop($this->db(), $this->ledger());
+        $driving = array_column(array_filter($state->forGame($id)), 'id');
+        // Los suyos y los que tiene alquilados, primero los que conduce
+        $q = $this->db()->prepare(
+            "SELECT ve.*, m.name AS model_name, m.name_en AS model_name_en FROM vehicles ve LEFT JOIN vehicle_models m ON m.code = ve.model_code
+             WHERE (ve.owner_type = 'player' AND ve.owner_id = ?) OR ve.renter_player_id = ? ORDER BY ve.kind, ve.id"
+        );
+        $q->execute([$id, $id]);
+        $vehicles = array_map(static fn (array $r) => $r + ['quote' => $workshop->quote($r), 'log' => $state->history((int) $r['id'], 10), 'driving' => in_array($r['id'], $driving, true)], $q->fetchAll());
+        usort($vehicles, static fn (array $a, array $b) => $b['driving'] <=> $a['driving']);
+        return $v->render('panel/workshop', ['vehicles' => $vehicles, 'cash' => $this->ledger()->balance($this->ledger()->account('player', $id, 'cash'))]);
+    }
+
+    private function insurance(): Insurance
+    {
+        return new Insurance($this->db(), $this->ledger());
+    }
+
+    private function pagePanelInsurance(View $v): string
+    {
+        $id = (int) $this->player['id'];
+        $insurance = $this->insurance();
+        $driver = $insurance->driver($id);
+        $insured = $insurance->policies($id);
+        return $v->render('panel/insurance', $insurance->offers($id) + [
+            'driver' => $driver, 'insured' => $insured, 'claims' => $insurance->claims($id), 'uninsured' => $insurance->uninsuredTrucks($id),
+            'next' => Insurance::review($driver, $insured !== []), 'nextIfFiled' => Insurance::review(['claims' => $driver['claims'] + 1] + $driver, true),
+            'cash' => $this->ledger()->balance($this->ledger()->account('player', $id, 'cash')),
         ]);
     }
 
@@ -781,6 +828,14 @@ final class App
                             $market->withdraw($p, (int) ($in['listing'] ?? 0));
                             Session::flash('ok', 'flash.vehicle_withdrawn');
                             break;
+                        case 'drive':
+                            (new VehicleState($this->db()))->drive((int) $p['id'], $vid);
+                            Session::flash('ok', 'flash.vehicle_drive');
+                            break;
+                        case 'park':
+                            (new VehicleState($this->db()))->park((int) $p['id'], ($in['kind'] ?? '') === 'trailer' ? 'trailer' : 'truck');
+                            Session::flash('ok', 'flash.vehicle_park');
+                            break;
                         case 'install':
                             $market->installPart($p, $vid, (int) ($in['part'] ?? 0));
                             Session::flash('ok', 'flash.part_installed');
@@ -806,9 +861,45 @@ final class App
                         Session::flash('ok', 'flash.loan_amortized');
                     }
                     break;
+                case 'panel.insurance':
+                    $insurance = $this->insurance();
+                    switch ($in['action'] ?? '') {
+                        case 'buy':
+                            $insurance->buy((int) $p['id'], (string) ($in['product'] ?? ''), isset($in['vehicle']) ? (int) $in['vehicle'] : null);
+                            Session::flash('ok', 'flash.ins_bought');
+                            break;
+                        case 'renew':
+                            $insurance->setAutoRenew((int) $p['id'], (int) ($in['policy'] ?? 0), !empty($in['on']));
+                            Session::flash('ok', 'flash.saved');
+                            break;
+                        case 'file':
+                            $paid = $insurance->decide((int) $p['id'], (int) ($in['claim'] ?? 0), true);
+                            Session::flash('ok', 'flash.ins_paid', ['amount' => $this->i18n->money($paid)]);
+                            break;
+                        case 'waive':
+                            $insurance->decide((int) $p['id'], (int) ($in['claim'] ?? 0), false);
+                            Session::flash('info', 'flash.ins_waived');
+                            break;
+                        default:
+                            throw new NotFound();
+                    }
+                    break;
                 case 'panel.licenses':
                     (new Licenses($this->db(), $this->ledger()))->buy($p, (string) ($in['code'] ?? ''));
                     Session::flash('ok', 'flash.license_bought');
+                    break;
+                case 'panel.workshop':
+                    $workshop = new Workshop($this->db(), $this->ledger());
+                    $vid = (int) ($in['vehicle'] ?? 0);
+                    $part = (string) ($in['part'] ?? '');
+                    $action = (string) ($in['action'] ?? '');
+                    $paid = match ($action) {
+                        'repair' => $workshop->repair($p, $vid, $part === '' ? null : $part),
+                        'renew' => $workshop->renew($p, $vid, $part),
+                        'service' => $workshop->service($p, $vid),
+                        default => throw new NotFound(),
+                    };
+                    Session::flash('ok', 'flash.workshop_' . $action, ['amount' => $this->i18n->money($paid)]);
                     break;
                 case 'panel.client':
                     if (($in['action'] ?? '') === 'revoke') {
