@@ -86,7 +86,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     runs-on: windows-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -103,10 +103,13 @@ jobs:
           New-ItemProperty $k DumpType -Value 1 -PropertyType DWord | Out-Null
           $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
           "cdb: $(Test-Path $cdb)"
-          foreach ($n in 1..15) {
-            $p = Start-Process .\Test.exe -PassThru -NoNewWindow -RedirectStandardOutput out.txt -RedirectStandardError err.txt
-            $h = $p.Handle; $p.WaitForExit()
-            "vuelta ${n}: código $($p.ExitCode) (0x$($p.ExitCode.ToString('X'))) · $((Get-Content out.txt) -join ' | ') · $((Get-Content err.txt) -join ' | ')"
+          # Como lo lanza el paso de verdad: dentro de la misma consola y con la máquina recién encendida
+          .\Test.exe
+          "vuelta 0: código $LASTEXITCODE, ok=$?"
+          foreach ($n in 1..6) {
+            Set-Content paso.ps1 "`$ErrorActionPreference = 'stop'`n.\Test.exe`nif ((Test-Path -LiteralPath variable:\LASTEXITCODE)) { Write-Host `"dentro `$LASTEXITCODE`"; exit `$LASTEXITCODE }"
+            pwsh -command ". '.\paso.ps1'"
+            "vuelta ${n}: código $LASTEXITCODE"
           }
           Get-WinEvent -FilterHashtable @{LogName='Application'; Level=1,2,3} -MaxEvents 20 -ErrorAction SilentlyContinue | Where-Object Message -match 'Test' | ForEach-Object { "--- $($_.ProviderName) $($_.Id)"; $_.Message }
           $d = Get-ChildItem D:\volcados -ErrorAction SilentlyContinue | Select-Object -First 1
