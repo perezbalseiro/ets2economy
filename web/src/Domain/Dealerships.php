@@ -30,6 +30,11 @@ final class Dealerships
         return $this->rows('d.slug = ?', [$slug])[0] ?? null;
     }
 
+    public function official(): array
+    {
+        return $this->rows("d.kind = 'official'", []);
+    }
+
     /** Concesionarios de una marca. */
     public function ofBrand(string $brandSlug): array
     {
@@ -46,12 +51,6 @@ final class Dealerships
     public function inCity(string $city): array
     {
         return $this->rows('d.city_code = ?', [$city]);
-    }
-
-    /** @return array<string, string> marca => su nombre en las direcciones */
-    public function brands(): array
-    {
-        return $this->db->query("SELECT DISTINCT brand, brand_slug FROM dealerships WHERE kind = 'official'")->fetchAll(\PDO::FETCH_KEY_PAIR);
     }
 
     /** Concesionario de la marca más cercano a una ciudad; lleva 'km'. */
@@ -92,6 +91,18 @@ final class Dealerships
             throw new GameError('err.shop_far');
         }
         return $this->towBetween($from, $player['current_city']);
+    }
+
+    /** Punto de la ciudad donde está un jugador (fila de Players::byUser), para sorted(). */
+    public static function where(array $player): array
+    {
+        return ['code' => $player['current_city'], 'lat' => $player['city_lat'], 'lon' => $player['city_lon']];
+    }
+
+    /** Lo que cobraría la grúa a un jugador por algo que está en una ciudad con lat y lon; 0 si está en ella. */
+    public static function towTo(array $player, string $city, array $point): int
+    {
+        return $city === $player['current_city'] ? 0 : self::towCents(Geo::between(self::where($player), $point));
     }
 
     /** Precio de la grúa entre dos ciudades. */

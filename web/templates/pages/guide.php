@@ -84,7 +84,7 @@ $toc = ['pillars', 'stages', 'licenses', 'world', 'jobs', 'money', 'time', 'mult
             <?php foreach (\Ets2Economy\Domain\Travel::MODES as $mode => $r): ?>
               <tr>
                 <td><?= $this->te("travel.mode_{$mode}") ?><?= $r['min_km'] ? ' <span class="muted small">(' . $this->te('travel.min_km', ['km' => $r['min_km']]) . ')</span>' : '' ?></td>
-                <td><?= $this->money($r['fixed']) ?> + <?= $this->money($r['per_km']) ?>/km</td>
+                <td><?= $this->money($r['fixed']) ?> + <?= $this->money((int) round($r['per_km'])) ?>/km</td>
                 <td class="num"><?= (int) $r['kmh'] ?> km/h</td>
               </tr>
             <?php endforeach ?>

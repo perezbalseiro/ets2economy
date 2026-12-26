@@ -65,8 +65,9 @@
                     radio.disabled = false;
                     return;
                 }
-                const cost = r.fixed + r.per_km * km;
-                const time = r.overhead + Math.ceil(km / r.kmh * 60);
+                const cost = Math.round(r.fixed + r.per_km * km);
+                const moving = Math.ceil(km / r.kmh * 60);
+                const time = r.overhead + moving + (mode === 'truck' ? Math.floor(Math.max(0, moving - 1) / cfg.rest[0]) * cfg.rest[1] : 0);
                 const ok = km >= r.min_km;
                 radio.disabled = !ok;
                 if (!ok && radio.checked) form.querySelector('input[name=mode][value=train]').checked = true;

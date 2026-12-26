@@ -64,9 +64,9 @@ $players = new Players($db);
 $new = $players->register($email, $password, 'Prueba', 'valencia', 100_000_000);
 $one = static fn (string $sql): string => (string) $db->query($sql)->fetchColumn();
 $market = new VehicleMarket($db, new Ledger($db));
-$market->restockDealer();
+$market->restock('valencia');
 $market->buyNew($players->byUser($new['user_id']), (int) $one("SELECT c.id FROM vehicle_configs c JOIN vehicle_models m ON m.code = c.model_code
-    WHERE m.kind = 'truck' AND m.sold_new = 1 AND m.dlc IS NULL ORDER BY c.price_cents LIMIT 1"));
+    WHERE m.kind = 'truck' AND m.sold_new = 1 AND m.dlc IS NULL ORDER BY c.price_cents LIMIT 1"), 'tow');
 $truck = $one("SELECT id FROM vehicles WHERE owner_type = 'player'");
 $plate = $one("SELECT plate FROM vehicles WHERE id = {$truck}");
 
@@ -115,6 +115,7 @@ check(http('GET', '/api/v1/me')[0] === 401, 'API: sin token no se entra');
 // ------------------------------------------------------------------ Páginas, como el navegador
 
 $slugs = ['city' => 'madrid', 'vehicle' => $one("SELECT slug FROM vehicle_models WHERE kind = 'truck' ORDER BY sort LIMIT 1"), 'listing' => $one("SELECT id FROM vehicle_listings WHERE status = 'active' LIMIT 1"),
+    'market.brand' => 'volvo', 'market.dealer' => 'volvo-madrid', 'market.shop' => 'ocasion-valencia',
     'panel.vehicle' => $truck, 'panel.store.vehicle' => $truck, 'panel.trip' => $one('SELECT id FROM trips LIMIT 1')];
 $open = static function (bool $inside) use ($slugs): void {
     foreach (Routes::ALL as $route => $r) {
@@ -138,6 +139,60 @@ $open(true);
 foreach (['companies', 'market', 'vehicles', 'cities'] as $route) {
     check(str_contains(http('GET', Routes::path($route, 'es'))[1], 'class="side"'), "página {$route}: con la sesión abierta lleva el menú lateral");
 }
+
+// ------------------------------------------------------------------ Tiendas: recoger en persona, grúa y viaje en vacío
+
+$who = static fn (): array => $players->byUser($new['user_id']);
+$post = static function (string $path, array $fields): int {
+    preg_match('/_csrf" value="(\w+)/', http('GET', '/es/panel/viajar')[1], $m);
+    return http('POST', $path, http_build_query(['_csrf' => $m[1] ?? ''] + $fields), ['Content-Type: application/x-www-form-urlencoded'])[0];
+};
+$db->exec("UPDATE players SET current_city = 'valencia', active_truck_id = {$truck}");
+$db->exec("UPDATE vehicles SET garage_city = 'valencia' WHERE id = {$truck}");
+$market->restock('madrid');
+check((int) $one("SELECT COUNT(*) FROM vehicle_listings WHERE status = 'active' AND city_code = 'madrid' AND seller_type = 'system'") === VehicleMarket::SHOP_STOCK, 'tienda: se repone hasta su tope');
+$used = $one("SELECT l.id FROM vehicle_listings l JOIN vehicles v ON v.id = l.vehicle_id LEFT JOIN vehicle_models m ON m.code = v.model_code
+              WHERE l.status = 'active' AND l.city_code = 'madrid' ORDER BY v.kind = 'truck' LIMIT 1");
+$usedVehicle = $one("SELECT vehicle_id FROM vehicle_listings WHERE id = {$used}");
+$db->exec("INSERT IGNORE INTO player_dlcs (player_id, dlc) SELECT {$new['player_id']}, code FROM dlcs");
+$db->exec("INSERT IGNORE INTO player_dlcs (player_id, dlc) SELECT {$new['player_id']}, dlc FROM vehicle_models WHERE dlc IS NOT NULL");
+$db->exec("INSERT INTO garages (city_code, owner_player_id, places, price_cents) VALUES ('valencia', {$new['player_id']}, 5, 0)");
+$post('/es/mercado/segunda-mano/ocasion-madrid', ['action' => 'buy_listing', 'listing' => $used]);
+check($one("SELECT owner_type FROM vehicles WHERE id = {$usedVehicle}") === 'dealer', 'tienda: desde otra ciudad y sin grúa no se compra');
+$cash = (int) $who()['cash_cents'];
+$price = (int) $one("SELECT price_cents FROM vehicle_listings WHERE id = {$used}");
+$post('/es/mercado/segunda-mano/ocasion-madrid', ['action' => 'buy_listing', 'listing' => $used, 'delivery' => 'tow']);
+$towed = $cash - (int) $who()['cash_cents'] - $price;
+check($one("SELECT garage_city FROM vehicles WHERE id = {$usedVehicle} AND owner_type = 'player'") === 'valencia' && $towed > 100000 && $towed < 250000, "tienda: la grúa lo trae y se cobra aparte ({$towed})");
+$post('/es/panel/viajar', ['to' => 'madrid', 'mode' => 'train', 'back' => '/es/mercado/segunda-mano/ocasion-madrid']);
+check($who()['current_city'] === 'madrid' && $who()['active_truck_id'] === null, 'viajar en tren: el camión se queda');
+$post('/es/panel/flota', ['action' => 'drive', 'vehicle' => $truck]);
+check($who()['active_truck_id'] === null, 'flota: no se conduce un camión que está en otra ciudad');
+check(str_contains(http('GET', '/es/mercado/segunda-mano/ocasion-madrid')[1], 'Estás en Madrid'), 'tienda: reconoce que estás en ella');
+$post('/es/panel/flota', ['action' => 'tow', 'vehicle' => $truck]);
+$post('/es/panel/flota', ['action' => 'drive', 'vehicle' => $truck]);
+check((int) $who()['active_truck_id'] === (int) $truck, 'flota: en grúa vuelve a estar a mano');
+$post('/es/panel/viajar', ['to' => 'valencia', 'mode' => 'truck']);
+check($who()['current_city'] === 'madrid' && ($me()['empty_trip']['to'] ?? null) === 'Valencia', 'viaje en vacío: el programa sabe adónde va');
+$valencia = $db->query("SELECT lat, lon FROM cities WHERE code = 'valencia'")->fetch();
+$goal = Ets2Economy\Domain\MapProjection::point((float) $valencia['lat'], (float) $valencia['lon']);
+$best = [INF, 0, 0];
+for ($x = -100000; $x < 0; $x += 500) {
+    for ($z = 0; $z < 80000; $z += 500) {
+        $p = Ets2Economy\Domain\MapProjection::fromGame((float) $x, (float) $z);
+        $best = min($best, [hypot($p[0] - $goal[0], $p[1] - $goal[1]), $x, $z]);
+    }
+}
+$empty = static fn (int $time, int $x, int $z): array => $event('sample', $time, ['x' => $x, 'z' => $z, 'odometer_km' => 5000, 'truck_plate' => $plate, 'truck_wear' => [0, 0, 0, 0, 0], 'paused' => false]);
+$send($empty(710, $best[1], $best[2] - 20000));
+check($who()['current_city'] === 'madrid', 'viaje en vacío: a mitad de camino no ha llegado');
+$cash = (int) $who()['cash_cents'];
+$send($empty(720, $best[1], $best[2]));
+$send($empty(721, $best[1], $best[2]));
+$fuel = $cash - (int) $who()['cash_cents'];
+check($who()['current_city'] === 'valencia' && $me()['empty_trip'] === null && $fuel > 14000 && $fuel < 20000
+    && $one("SELECT garage_city FROM vehicles WHERE id = {$truck}") === 'valencia', "viaje en vacío: al llegar se paga el gasóleo una vez ({$fuel})");
+check(str_contains(http('GET', '/es/panel/economia')[1], 'Gasóleo en vacío'), 'economía: apunte del viaje en vacío');
 
 // ------------------------------------------------------------------ Un trabajo de la bolsa: solo se cobra conduciéndolo
 

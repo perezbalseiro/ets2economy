@@ -106,7 +106,7 @@ final class VehicleMarket
             "SELECT l.*, ve.kind, ve.model, ve.model_code, ve.plate, ve.odometer_km, ve.new_value_cents,
                     ve.wear_engine, ve.wear_transmission, ve.wear_cabin, ve.wear_body, ve.wear_chassis, ve.wear_wheels,
                     m.name AS model_name, m.name_en AS model_name_en, m.slug AS model_slug, m.dlc,
-                    c.name AS city, c.name_en AS city_en, c.slug AS city_slug,
+                    c.name AS city, c.name_en AS city_en, c.slug AS city_slug, c.lat, c.lon,
                     COALESCE(u.display_name, co.name) AS seller_name
              FROM vehicle_listings l JOIN vehicles ve ON ve.id = l.vehicle_id JOIN cities c ON c.code = l.city_code
              LEFT JOIN vehicle_models m ON m.code = ve.model_code
@@ -123,7 +123,7 @@ final class VehicleMarket
     {
         $q = $this->db->prepare(
             "SELECT ve.*, m.name AS model_name, m.name_en AS model_name_en, m.slug AS model_slug,
-                    c.name AS city, c.name_en AS city_en, l.id AS listing_id, l.price_cents AS listing_price, l.rent_cents AS listing_rent,
+                    c.name AS city, c.name_en AS city_en, c.lat, c.lon, l.id AS listing_id, l.price_cents AS listing_price, l.rent_cents AS listing_rent,
                     r.id AS rental_id, r.rent_cents, r.paid_until_game_min, r.notice, ru.display_name AS renter_name,
                     COALESCE(ou.display_name, oc.name) AS owner_name
              FROM vehicles ve LEFT JOIN vehicle_models m ON m.code = ve.model_code LEFT JOIN cities c ON c.code = ve.garage_city

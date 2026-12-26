@@ -65,6 +65,15 @@ $this->meta = [
     <p class="muted small"><?= $this->te('city.distance_note') ?></p>
   </section>
 
+  <?php if ($shops): ?>
+  <section class="section">
+    <h2 class="section__title"><?= $this->te('shop.in_city', ['city' => $name]) ?></h2>
+    <ul class="chips">
+      <?php foreach ($shops as $s): ?><li><a class="btn btn--small btn--ghost" href="<?= $this->url($s['kind'] === 'used' ? 'market.shop' : 'market.dealer', ['slug' => $s['slug']]) ?>"><?= $this->icon($s['kind'] === 'used' ? 'used' : 'new') ?><?= $this->e($this->shopName($s)) ?></a></li><?php endforeach ?>
+    </ul>
+  </section>
+  <?php endif ?>
+
   <?php if ($garageListings): ?>
   <section class="section">
     <h2 class="section__title"><?= $this->te('garage.market_t') ?></h2>

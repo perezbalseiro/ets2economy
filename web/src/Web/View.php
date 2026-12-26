@@ -100,6 +100,8 @@ final class View
         'truck' => '<path d="M2 6h11v10H2zM13 9h4l4 4v3h-8z"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
         'trailer' => '<path d="M2 5h17v10H2zM19 15h3M6 5v10M10.5 5v10M15 5v10"/><circle cx="7" cy="18" r="2"/><circle cx="12" cy="18" r="2"/>',
         'bus' => '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M3 11h18M9 5v6M15 5v6"/><circle cx="7.5" cy="18" r="2"/><circle cx="16.5" cy="18" r="2"/>',
+        'train' => '<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M8 21l2-4M16 21l-2-4M9 7h6"/><circle cx="8.8" cy="14" r=".6"/><circle cx="15.2" cy="14" r=".6"/>',
+        'plane' => '<path d="M21 3c-1-1-2.500-.5-3.500.5L14 7 5 4.500 3.500 6l7 4.500L7 14l-3-.5L2.500 15l4 2.500 2.500 4 1.500-1.500L10 17l3.500-3.500 4.500 7 1.500-1.500L17 10l3.500-3.500C21.500 5.500 22 4 21 3z"/>',
         'crane' => '<path d="M4 21V6l14-3v3L4 9M18 6v5"/><path d="M18 11a2 2 0 1 1-2 2M2 21h10M8 21v-9H4"/>',
         'new' => '<path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2zM19 16v5M16.5 18.5h5"/>',
         'used' => '<path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/>',
@@ -163,6 +165,17 @@ final class View
             return '<span class="vphoto vphoto--none">' . $this->icon('panel.fleet') . '<span class="small">' . $this->te('catalog.photo_soon') . '</span></span>';
         }
         return '<span class="vphoto"><img src="' . $this->asset($file) . '" alt="' . $this->e($name) . '"' . ($lazy ? ' loading="lazy"' : '') . ' width="960" height="540"></span>';
+    }
+
+    /** «Scania Valencia» o el nombre propio de una tienda de segunda mano. */
+    public function shopName(array $shop): string
+    {
+        return $shop['name'] ?? $this->brand($shop['brand']) . ' ' . $this->name($shop, 'city');
+    }
+
+    public function brand(string $brand): string
+    {
+        return $brand === 'Genérico' ? $this->t('catalog.generic') : $brand;
     }
 
     public function avatar(array $user, string $class = 'avatar'): string
@@ -291,6 +304,7 @@ final class View
             in_array($r['reference_type'], ['fuel', 'toll'], true) => $this->t('ledger.' . $r['reference_type'], ['id' => $r['reference_id'], 'route' => $route]),
             $r['reference_type'] === 'intro_job' => $this->t('ledger.intro_job'),
             $r['reference_type'] === 'fine' => $this->t('ledger.fine'),
+            $r['reference_type'] === 'trip' && $r['trip_mode'] === 'truck' => $this->t('ledger.trip_truck', ['route' => $route]),
             $r['reference_type'] === 'trip' => $this->t('ledger.trip', ['mode' => mb_strtolower($this->t('travel.mode_' . $r['trip_mode'])), 'route' => $route]),
             $r['reference_type'] === 'license' && preg_match('/^Curso (\S+)$/', $r['description'], $m) === 1 => $this->t('ledger.license', ['code' => $m[1]]),
             $r['reference_type'] === 'license_exam' && preg_match('/^Tasa de examen (\S+)$/', $r['description'], $m) === 1 => $this->t('ledger.license_exam', ['code' => $m[1]]),

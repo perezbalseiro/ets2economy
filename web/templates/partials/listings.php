@@ -18,7 +18,8 @@
       <?php if ((int) $l['new_value_cents'] > 0): ?><div><dt><?= $this->te('vehicle.new_value') ?></dt><dd><?= $this->money($l['new_value_cents']) ?></dd></div><?php endif ?>
     </dl>
     <?php if (!empty($l['description'])): ?><p class="muted small"><?= $this->e($l['description']) ?></p><?php endif ?>
-    <?= $this->include('partials/asking', ['sale' => $l['price_cents'], 'rent' => $l['rent_cents'], 'id' => (int) $l['id'], 'to' => $this->url('market'), 'finance' => true, 'own' => $mine]) ?>
+    <?= $this->include('partials/asking', ['sale' => $l['price_cents'], 'rent' => $l['rent_cents'], 'id' => (int) $l['id'], 'to' => in_array($this->route, ['market.shop', 'market.players'], true) ? '' : $this->url('market'), 'finance' => true, 'own' => $mine,
+        'tow' => $this->player ? \Ets2Economy\Domain\Dealerships::towTo($this->player, $l['city_code'], $l) : 0]) ?>
     <p class="small"><a href="<?= $this->url('listing', ['slug' => $l['id']]) ?>"><?= $this->te('listing.see') ?> →</a></p>
   </article>
 <?php endforeach ?>

@@ -201,7 +201,7 @@ check((new I18n('es'))->gameTime(1440 * 2 + 65) === 'Día 3 · 01:05', 'i18n: re
 $km = Geo::roadKm(39.4699, -0.3763, 40.4168, -3.7038); // Valencia - Madrid, ~300 km en línea recta
 check($km > 340 && $km < 420, "geo: Valencia-Madrid por carretera ({$km} km)");
 $q = Travel::quote('train', 378);
-check($q['cost_cents'] === 500 + 13 * 378 && $q['duration_min'] === 30 + (int) ceil(378 / 110 * 60), 'viajes: presupuesto en tren');
+check($q['cost_cents'] === 500 + 130 * 378 && $q['duration_min'] === 30 + (int) ceil(378 / 110 * 60), 'viajes: presupuesto en tren');
 check(!Travel::quote('plane', 200)['available'] && Travel::quote('plane', 900)['available'], 'viajes: avión solo desde 400 km');
 check(JobBoard::allowedMinutes(300) > 300 / 65 * 60, 'trabajos: el plazo cubre la conducción');
 check(JobBoard::allowedMinutes(1300) >= 1300 / 65 * 60 + 660, 'trabajos: un porte largo incluye el descanso diario');

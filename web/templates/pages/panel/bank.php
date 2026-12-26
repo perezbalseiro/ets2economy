@@ -26,7 +26,7 @@ $closed = array_filter($loans, static fn ($l) => $l['status'] === 'paid');
         <div><dt><?= $this->te('bank.your_cash') ?></dt><dd><?= $this->money($history['cash']) ?></dd></div>
       </dl>
       <form class="row-card" method="get" action="#offer">
-        <input type="hidden" name="<?= $a['type'] ?>" value="<?= (int) $a['id'] ?>">
+        <input type="hidden" name="<?= $a['type'] ?>" value="<?= (int) $a['id'] ?>"><?php if ($tow): ?><input type="hidden" name="delivery" value="tow"><?php endif ?>
         <label class="small"><strong><?= $this->te('bank.down') ?></strong><input name="down" inputmode="decimal" value="<?= $this->e(number_format($s['down'] / 100, 2, ',', '')) ?>"></label>
         <label class="small"><strong><?= $this->te('bank.term') ?></strong>
           <select name="term"><?php foreach ($offer['studies'] as $m => $x): ?><option value="<?= $m ?>"<?= $m === $s['months'] ? ' selected' : '' ?>><?= $this->te('bank.months', ['n' => $m]) ?></option><?php endforeach ?></select></label>
@@ -61,9 +61,9 @@ $closed = array_filter($loans, static fn ($l) => $l['status'] === 'paid');
           <div><dt><?= $this->te('bank.today') ?></dt><dd><strong><?= $this->money($s['down'] + $s['fee']) ?></strong></dd></div>
         </dl>
         <?php if (!$s['reasons']): ?>
-        <p class="muted small"><?= $this->te('bank.sign_note') ?></p>
+        <p class="muted small"><?= $this->te('bank.sign_note') ?><?= $tow ? ' ' . $this->te('shop.tow_apart') : '' ?></p>
         <form method="post"><?= $this->csrf() ?>
-          <input type="hidden" name="<?= $a['type'] ?>" value="<?= (int) $a['id'] ?>">
+          <input type="hidden" name="<?= $a['type'] ?>" value="<?= (int) $a['id'] ?>"><?php if ($tow): ?><input type="hidden" name="delivery" value="tow"><?php endif ?>
           <input type="hidden" name="down" value="<?= $this->e(number_format($s['down'] / 100, 2, ',', '')) ?>"><input type="hidden" name="term" value="<?= (int) $s['months'] ?>">
           <button class="btn" type="submit"><?= $this->te('bank.sign') ?></button>
         </form>

@@ -2,7 +2,10 @@
 /** @var \Ets2Economy\Web\View $this */
 $this->meta = ['title' => $this->t('panel.travel') . ' · ETS2 Economy'];
 $modes = \Ets2Economy\Domain\Travel::MODES;
-$fmt = ['lang' => $this->i18n->lang, 'modes' => $modes, 'cash' => $cash];
+if (!$truck) {
+    unset($modes['truck']);
+}
+$fmt = ['rest' => [\Ets2Economy\Domain\Travel::DRIVE_MIN, \Ets2Economy\Domain\Travel::REST_MIN], 'lang' => $this->i18n->lang, 'modes' => $modes, 'cash' => $cash];
 ?>
 <div class="wrap panel">
   <div class="panel__main">
@@ -10,6 +13,14 @@ $fmt = ['lang' => $this->i18n->lang, 'modes' => $modes, 'cash' => $cash];
       <h1><?= $this->te('travel.h1') ?></h1>
       <p class="muted"><?= $this->te('travel.lead', ['city' => $this->name($from)]) ?></p>
     </header>
+
+    <?php if ($emptyTo): ?>
+    <form class="card row-card card--accent" method="post"><?= $this->csrf() ?><input type="hidden" name="action" value="cancel">
+      <div><strong><?= $this->icon('truck') ?> <?= $this->te('travel.empty_t', ['city' => $this->name($emptyTo)]) ?></strong>
+        <p class="muted small"><?= $this->te('travel.empty') ?></p></div>
+      <button class="btn btn--small btn--ghost" type="submit"><?= $this->te('travel.empty_cancel') ?></button>
+    </form>
+    <?php endif ?>
 
     <?php if ($homeKm > 0):
         $hq = \Ets2Economy\Domain\Travel::quote('train', $homeKm); ?>
@@ -40,13 +51,14 @@ $fmt = ['lang' => $this->i18n->lang, 'modes' => $modes, 'cash' => $cash];
           <input type="radio" name="mode" value="<?= $mode ?>"<?= $mode === 'train' ? ' checked' : '' ?>>
           <span class="mode__box">
             <strong><?= $this->te("travel.mode_{$mode}") ?></strong>
-            <span class="muted small" data-quote="<?= $mode ?>"><?= $this->money($r['fixed']) ?> + <?= $this->money($r['per_km']) ?>/km</span>
+            <span class="muted small" data-quote="<?= $mode ?>"><?= $this->money($r['fixed']) ?> + <?= $this->money((int) round($r['per_km'])) ?>/km</span>
           </span>
         </label>
         <?php endforeach ?>
       </fieldset>
+      <?php if ($truck): ?><p class="muted small"><?= $this->te('travel.truck_note', ['truck' => $truck['model'] . ' (' . $truck['plate'] . ')']) ?></p><?php endif ?>
       <p class="muted small"><?= $this->te('travel.cash', ['cash' => $this->money($cash)]) ?></p>
-      <button class="btn" type="submit"><?= $this->te('travel.buy') ?></button>
+      <button class="btn" type="submit"><?= $this->te('travel.go') ?></button>
     </form>
 
     <section class="card">
