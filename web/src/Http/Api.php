@@ -303,6 +303,7 @@ final class Api
             unset($apply['hq_city']);
             $state->applyServerState($apply);
             $this->putVehicles($player, $doc);
+            $state->lockScreens();
             $this->putJob($player, $doc, $before['current_job']);
         } catch (\RuntimeException $e) {
             throw new HttpError(422, $e->getMessage());
