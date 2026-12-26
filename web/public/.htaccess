@@ -29,16 +29,20 @@ SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
     Require all granted
 </Files>
 
-# Comprimidos, el mapa y las hojas de estilo pesan la cuarta parte
+# Comprimidas, las páginas, el mapa y las hojas de estilo pesan entre la cuarta y la séptima parte
 <IfModule mod_deflate.c>
-    AddOutputFilterByType DEFLATE image/svg+xml text/css application/javascript text/javascript application/json
+    AddOutputFilterByType DEFLATE text/html image/svg+xml text/css application/javascript text/javascript application/json
 </IfModule>
-# Los ficheros con versión (?v=N) no cambian nunca: el navegador no vuelve a pedirlos
-<IfModule mod_headers.c>
-    <If "%{QUERY_STRING} =~ /^v=\d+$/ && %{REQUEST_URI} =~ m#^/assets/#">
+# Los ficheros con versión (?v=N) no cambian nunca: el navegador no vuelve a pedirlos.
+# La ruta puede llegar como /public/assets/ (web/.htaccess) y OVH pone 15 minutos por su cuenta con mod_expires.
+<If "%{QUERY_STRING} =~ /^v=\d+$/ && %{REQUEST_URI} =~ m#/assets/#">
+    <IfModule mod_expires.c>
+        ExpiresActive Off
+    </IfModule>
+    <IfModule mod_headers.c>
         Header set Cache-Control "public, max-age=31536000, immutable"
-    </If>
-</IfModule>
+    </IfModule>
+</If>
 
 # Las páginas las firma PHP (Security\Headers); estas cubren también los ficheros estáticos
 <IfModule mod_headers.c>
