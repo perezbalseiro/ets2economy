@@ -55,7 +55,7 @@ namespace Ets2Economy
         /// <param name="updated">Esta copia acaba de sustituir a una versión anterior.</param>
         public MainForm(bool updated = false)
         {
-            Text = "ETS2 Economy " + Updater.Version;
+            Text = "ETS2 Economy ALPHA " + Updater.Version;
             using (var icon = new MemoryStream(GameInstall.Resource("icon.ico"))) Icon = new Icon(icon);
             Font = new Font("Segoe UI", 9.75f);
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -78,20 +78,24 @@ namespace Ets2Economy
             _playIcon.Click += async (_, _) => await Play();
             _tachoIcon = new IconButton(T.L("TACÓGRAFO", "TACHOGRAPH"), (g, r, c) => Dashboard.Symbol(g, Activity.Drive, r.X + r.Width / 2, r.Y + r.Height / 2, r.Width / 2 - 1, c), false);
             _tachoIcon.Click += (_, _) => _tracker.ToggleOverlay();
+            var exit = new IconButton(T.L("SALIR", "EXIT"), IconButton.Exit, false) { Width = 124 };
+            exit.Click += (_, _) => Exit();
             var tip = new ToolTip();
             tip.SetToolTip(_playIcon, T.L("Prepara la partida de la web y abre ETS2", "Prepares the website game and opens ETS2"));
             tip.SetToolTip(_tachoIcon, T.L("Pone y quita el tacógrafo sobre el juego (Ctrl+F9)", "Shows and hides the tachograph over the game (Ctrl+F9)"));
 
             _menu = BuildMenu();
             _accountForm = BuildAccount();
-            var bar = new TableLayoutPanel { Dock = DockStyle.Top, Height = 64, ColumnCount = 3, RowCount = 1, BackColor = Panel, Padding = new Padding(10, 8, 14, 8) };
+            var bar = new TableLayoutPanel { Dock = DockStyle.Top, Height = 64, ColumnCount = 4, RowCount = 1, BackColor = Panel, Padding = new Padding(10, 8, 14, 8) };
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             bar.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             bar.Controls.Add(_playIcon, 0, 0);
             bar.Controls.Add(_tachoIcon, 1, 0);
-            bar.Controls.Add(_who, 2, 0);
+            bar.Controls.Add(exit, 2, 0);
+            bar.Controls.Add(_who, 3, 0);
             _bar = bar;
             _stepTitle.Font = new Font("Segoe UI Semibold", 13f);
             _notices = new FlowLayoutPanel { Dock = DockStyle.Top, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(14, 8, 14, 4) };
@@ -168,7 +172,7 @@ namespace Ets2Economy
                 Option(T.L("Jugar con tacógrafo", "Play with the tachograph"), _settings.TachoAuto, _tracker.SetAuto),
                 Option(T.L("Instrucciones sobre el juego", "Instructions over the game"), _settings.ShowGuide, on => { _settings.ShowGuide = on; _tracker.SaveSettings(); }),
                 new ToolStripSeparator(),
-                Item(T.L("Salir", "Exit"), Close),
+                Item(T.L("Salir", "Exit"), Exit),
             });
             var help = new ToolStripMenuItem(T.L("Ayuda", "Help")) { ForeColor = Ink };
             help.DropDownItems.AddRange(new ToolStripItem[]
@@ -202,6 +206,15 @@ namespace Ets2Economy
             public override Color CheckSelectedBackground => Accent;
             public override Color CheckPressedBackground => Accent;
             public override Color ButtonSelectedBorder => Accent;
+        }
+
+        /// <summary>Con la partida de la web abierta avisa: sin el programa no se cobra ni se pone el juego al día.</summary>
+        private void Exit()
+        {
+            if (_tracker.Frame != null && !_tracker.OtherProfile && MessageBox.Show(this,
+                T.L("ETS2 está abierto. Si sales, tus entregas no se cobrarán hasta que vuelvas a abrir el programa. ¿Salir?", "ETS2 is open. If you exit, your deliveries will not be paid until you open the program again. Exit?"),
+                T.L("Salir", "Exit"), MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            Close();
         }
 
         private Form BuildAccount()
@@ -268,7 +281,7 @@ namespace Ets2Economy
             if (_tracker.Frame != null && !_tracker.OtherProfile && _tracker.Frame.Ended > 0) _first = false;
             _step = _profile == null ? null : _guide.Now(_tracker.Frame, _tracker.OtherProfile, _tracker.Finished, _tracker.Cancelled, _tracker.Status, _settings.TachoAuto,
                 new GuideInfo { Profile = _profile.Name, Job = _job, OwnTruck = _ownTruck, First = _first, Launching = _opening, Sync = _sync?.State ?? SyncState.Done });
-            _guideForm.Tell(_settings.ShowGuide ? _step : null, _gameScreen, DateTime.UtcNow);
+            _guideForm.Tell(_settings.ShowGuide ? _step : null, _gameScreen, _tracker.Frame == null || _tracker.Frame.Paused || _tracker.Frame.GameTime == 0, DateTime.UtcNow);
             _tachoIcon.On = _tracker.OverlayVisible;
             Notices();
         }
@@ -692,6 +705,16 @@ namespace Ets2Economy
         {
             using var b = new SolidBrush(color);
             g.FillPolygon(b, new[] { new PointF(r.X + r.Width * 0.15f, r.Y), new PointF(r.Right, r.Y + r.Height / 2), new PointF(r.X + r.Width * 0.15f, r.Bottom) });
+        }
+
+        /// <summary>Puerta con una flecha hacia fuera.</summary>
+        public static void Exit(Graphics g, RectangleF r, Color color)
+        {
+            using var p = new Pen(color, r.Width / 9);
+            float x = r.X, y = r.Y, w = r.Width, h = r.Height;
+            g.DrawLines(p, new[] { new PointF(x + w * 0.55f, y + h * 0.08f), new PointF(x + w * 0.08f, y + h * 0.08f), new PointF(x + w * 0.08f, y + h * 0.92f), new PointF(x + w * 0.55f, y + h * 0.92f) });
+            g.DrawLine(p, x + w * 0.35f, y + h / 2, x + w * 0.92f, y + h / 2);
+            g.DrawLines(p, new[] { new PointF(x + w * 0.7f, y + h * 0.27f), new PointF(x + w * 0.94f, y + h / 2), new PointF(x + w * 0.7f, y + h * 0.73f) });
         }
 
         protected override void OnPaint(PaintEventArgs e)

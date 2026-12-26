@@ -8,7 +8,8 @@ using System.Windows.Forms;
 namespace Ets2Economy
 {
     /// <summary>
-    /// Instrucción en el centro del juego. Es una ventana normal, translúcida, que deja pasar los clics y no toma el foco: se puede
+    /// Instrucción sobre el juego: en el centro al conducir y arriba en los menús, donde ETS2 abre sus ventanas en el centro. Es una
+    /// ventana normal, algo translúcida, que deja pasar los clics y no toma el foco: se puede
     /// seguir conduciendo o pulsando los menús que tiene debajo.
     /// </summary>
     public sealed class GuideForm : Form
@@ -18,6 +19,7 @@ namespace Ets2Economy
         private DateTime _until;
         private GuideStep? _drawn;
         private Rectangle _screen;
+        private bool _menu;
 
         public GuideForm()
         {
@@ -43,7 +45,8 @@ namespace Ets2Economy
         /// <summary>Se llama con cada lectura del juego.</summary>
         /// <param name="step">null: no hay nada que decir.</param>
         /// <param name="screen">Pantalla del juego; null si no se ve.</param>
-        public void Tell(GuideStep? step, Rectangle? screen, DateTime now)
+        /// <param name="menu">El juego está en un menú o en pausa.</param>
+        public void Tell(GuideStep? step, Rectangle? screen, bool menu, DateTime now)
         {
             if (step == null) _key = "";
             else if (step.Key != _key && screen != null)
@@ -56,32 +59,38 @@ namespace Ets2Economy
                 if (Visible) Hide();
                 return;
             }
-            bool changed = _drawn == null || _drawn.Title != step.Title || _drawn.Text != step.Text || _screen != screen.Value;
+            bool changed = _drawn == null || _drawn.Title != step.Title || _drawn.Text != step.Text || _screen != screen.Value || _menu != menu;
             if (Visible && !changed) return;
             _drawn = step;
             _screen = screen.Value;
+            _menu = menu;
             float scale = Math.Min(Dpi() * Math.Max(1, _screen.Height / 1080f / Dpi()), _screen.Width * 0.9f / Width96);
-            using var image = Render(step, scale);
-            var at = new Point(_screen.X + (_screen.Width - image.Width) / 2, _screen.Y + (_screen.Height - image.Height) / 2);
+            using var image = Render(step, scale, menu);
+            var at = Place(_screen, image.Size, menu);
             if (!Visible) Show();
             Put(image, at);
         }
 
         private static float Dpi() { using var g = Graphics.FromHwnd(IntPtr.Zero); return g.DpiX / 96f; }
 
-        /// <summary>Dibuja la instrucción sobre fondo transparente.</summary>
-        public static Bitmap Render(GuideStep s, float scale)
+        public static Point Place(Rectangle screen, Size image, bool menu) =>
+            new Point(screen.X + (screen.Width - image.Width) / 2, screen.Y + (menu ? screen.Height / 25 : (screen.Height - image.Height) / 2));
+
+        /// <summary>Dibuja la instrucción. En los menús hay textos debajo: el fondo es casi opaco para que no se mezclen.</summary>
+        public static Bitmap Render(GuideStep s, float scale, bool menu)
         {
             const float pad = 30, title = 36, text = 23, gap = 10;
             float inner = Width96 - 2 * pad;
             using var center = new StringFormat { Alignment = StringAlignment.Center };
+            // Los pasos numerados se leen mejor alineados
+            using var body = new StringFormat { Alignment = s.Text.StartsWith("1.") ? StringAlignment.Near : StringAlignment.Center };
             using var bold = new Font("Segoe UI Semibold", title, GraphicsUnit.Pixel);
             using var plain = new Font("Segoe UI", text, GraphicsUnit.Pixel);
             float h1, h2;
             using (var probe = new Bitmap(1, 1)) using (var g = Graphics.FromImage(probe))
             {
                 h1 = g.MeasureString(s.Title, bold, (int)inner, center).Height;
-                h2 = g.MeasureString(s.Text, plain, (int)inner, center).Height;
+                h2 = g.MeasureString(s.Text, plain, (int)inner, body).Height;
             }
             float height = pad * 1.6f + h1 + gap + h2;
             var image = new Bitmap((int)Math.Ceiling(Width96 * scale), (int)Math.Ceiling(height * scale), PixelFormat.Format32bppPArgb);
@@ -90,10 +99,16 @@ namespace Ets2Economy
                 g.ScaleTransform(scale, scale);
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias; // ClearType no sirve sobre transparente
-                using (var back = new SolidBrush(s.Urgent ? Color.FromArgb(175, 120, 18, 16) : Color.FromArgb(150, 8, 16, 20)))
-                using (var shape = Dashboard.Round(new RectangleF(0, 0, Width96 - 1, height - 1), 16)) g.FillPath(back, shape);
+                using (var back = new SolidBrush(Color.FromArgb(menu ? 245 : 215, s.Urgent ? Color.FromArgb(120, 18, 16) : Color.FromArgb(8, 16, 20))))
+                using (var shape = Dashboard.Round(new RectangleF(0, 0, Width96 - 1, height - 1), 16))
+                {
+                    g.FillPath(back, shape);
+                    using var edge = new Pen(s.Urgent ? Color.White : Dashboard.Accent, 2);
+                    using var line = Dashboard.Round(new RectangleF(1, 1, Width96 - 3, height - 3), 15);
+                    g.DrawPath(edge, line);
+                }
                 Write(g, s.Title, bold, s.Urgent ? Color.White : Dashboard.Accent, new RectangleF(pad, pad * 0.8f, inner, h1 + 4), center);
-                Write(g, s.Text, plain, Color.White, new RectangleF(pad, pad * 0.8f + h1 + gap, inner, h2 + 4), center);
+                Write(g, s.Text, plain, Color.White, new RectangleF(pad, pad * 0.8f + h1 + gap, inner, h2 + 4), body);
             }
             return image;
         }
