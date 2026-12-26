@@ -661,7 +661,7 @@ public static class Tests
         using (var b = new System.Drawing.Bitmap(settings.DropDown.Width, settings.DropDown.Height))
         {
             settings.DropDown.DrawToBitmap(b, settings.DropDown.ClientRectangle);
-            Check(b.GetPixel(b.Width - 6, b.Height / 2 - 20).GetBrightness() < 0.3 && settings.DropDownItems.Count == 7, "menú oscuro con letra clara");
+            Check(b.GetPixel(b.Width - 6, settings.DropDownItems[0].Bounds.Top + settings.DropDownItems[0].Height / 2).GetBrightness() < 0.3 && settings.DropDownItems.Count == 6, "menú oscuro con letra clara");
         }
         Check(main.Controls.OfType<TrackerView>().Single() is { Visible: true, Height: > 200 }, "el tracker está siempre en la ventana");
         Capture(shots, "win-menu");
