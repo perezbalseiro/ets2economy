@@ -620,3 +620,30 @@ a.tile .price { margin-top: auto; }
 .catalog__pick input { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: .55rem .8rem; font: inherit; font-size: .95rem; }
 .action[disabled] { opacity: .45; cursor: not-allowed; }
 .get { margin-bottom: 1.2rem; }
+/* Financieras y bancos: cada casa con su color (la CSP no admite estilos en línea) */
+.firm--cierzo { --firm: #4cc3ff; }
+.firm--polder { --firm: #ff8450; }
+.firm--pyra { --firm: #9ad15b; }
+.firm--navigli { --firm: #ff6b8b; }
+.firm--hansekontor { --firm: #93a8ff; }
+.grid--firms { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+.grid--five { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.firm-cols { grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); }
+.firm { border-top: 3px solid var(--firm); color: var(--text); text-decoration: none; align-content: start; }
+.firm.card:hover { border-color: var(--firm); }
+.firm--off { opacity: .8; }
+.firm__id { display: flex; align-items: center; gap: .8rem; color: var(--text) !important; text-decoration: none; }
+.firm__id > span:last-child { display: grid; }
+.firm__name { font-size: 1.1rem; }
+.firm__logo { display: grid; place-items: center; flex: none; width: 3rem; height: 3rem; border-radius: 10px; color: var(--firm); background: color-mix(in srgb, var(--firm) 14%, transparent); }
+.firm__logo svg { width: 72%; height: 72%; }
+.firm__motto { color: var(--firm); font-weight: 700; }
+.firm__more { color: var(--accent); font-weight: 700; font-size: .85rem; margin-top: .3rem; }
+.firm .kv, .firm__id + .kv { margin-block: .3rem; }
+.firm-hero { margin-block: 2.2rem 1.6rem; padding: 1.6rem; display: grid; gap: 1.4rem; border: 1px solid var(--line); border-left: 4px solid var(--firm); border-radius: var(--radius); background: linear-gradient(110deg, color-mix(in srgb, var(--firm) 18%, var(--surface)), var(--surface) 60%); }
+.firm-hero__main { display: flex; flex-wrap: wrap; align-items: center; gap: 1.4rem; }
+.firm-hero .firm__logo { width: 6.5rem; height: 6.5rem; border-radius: 18px; }
+.firm-hero h1 { font-size: clamp(1.8rem, 4vw, 2.7rem); }
+.firm-hero .firm__motto { font-size: 1.15rem; }
+.rental { display: grid; gap: .5rem; }
+.firm-story { display: grid; gap: 1rem; align-content: start; max-width: 62ch; }

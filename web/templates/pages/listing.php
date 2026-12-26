@@ -29,8 +29,8 @@ $own = $this->player && $l['seller_type'] === 'player' && (int) $l['seller_id'] 
     </article>
     <article class="card">
       <?php if (!empty($l['description'])): ?><p><?= $this->e($l['description']) ?></p><?php endif ?>
-      <?= $this->include('partials/asking', ['sale' => $l['price_cents'], 'rent' => $l['rent_cents'], 'id' => (int) $l['id'], 'to' => '', 'finance' => true, 'own' => $own, 'tow' => $tow]) ?>
-      <?php if ($l['rent_cents'] !== null): ?><p class="muted small"><?= $this->te('rental.rules') ?></p><?php endif ?>
+      <?= $this->include('partials/asking', ['sale' => $l['price_cents'], 'rent' => $l['rent_cents'], 'id' => (int) $l['id'], 'to' => '', 'finance' => true, 'system' => $l['seller_type'] === 'system', 'own' => $own, 'tow' => $tow]) ?>
+      <?php if ($l['rent_cents'] !== null && $l['seller_type'] !== 'system'): ?><p class="muted small"><?= $this->te('rental.rules') ?></p><?php endif ?>
     </article>
   </div>
 

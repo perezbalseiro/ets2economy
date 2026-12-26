@@ -45,7 +45,7 @@ final class Loans
     public const RATES = [80 => 550, 65 => 695, 50 => 850, 35 => 995];
 
     /** Movimientos que no son gastos corrientes: inversiones, financiación y ajustes. */
-    private const NOT_RUNNING = "'^(vehicle_(new|used|private|buyback|part)|garage_(buy|private|upgrade|buyback)|loan_|license|grant|restart)'";
+    private const NOT_RUNNING = "'^(vehicle_(new|used|private|buyback|part|deposit)|garage_(buy|private|upgrade|buyback)|loan_|license|grant|restart)'";
 
     public function __construct(private readonly \PDO $db, private readonly Ledger $ledger)
     {

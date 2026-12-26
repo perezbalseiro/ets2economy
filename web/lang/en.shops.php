@@ -5,6 +5,7 @@ return [
     'shop.tab.market.used' => 'Second-hand',
     'shop.tab.market.players' => 'Between players',
     'shop.tab.market.garages' => 'Garages',
+    'shop.tab.lenders' => 'Leasing companies',
     'shop.kind' => 'Vehicle type',
     'shop.lead' => 'New vehicles at each brand\'s dealers, used ones at second-hand shops, and whatever other players are selling.',
     'shop.official_lead' => 'Pick a brand to see its dealers.',

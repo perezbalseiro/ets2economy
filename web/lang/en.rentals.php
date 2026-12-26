@@ -8,6 +8,8 @@ return [
     'rental.rent' => 'Rent',
     'rental.month' => '{rent} a month',
     'rental.or_month' => 'or rent it for {rent} a month',
+    'rental.or_from' => 'or rent it from {rent} a month',
+    'fleet.leases' => 'Leasing contracts',
     'rental.price' => 'Monthly rent (v€)',
     'rental.price_help' => 'Fill in one of the two prices, or both. A month is 7 game days.',
     'rental.rules' => 'A month is 7 game days, paid in advance. Any damage you cause is taken out of what the job pays you. You can return it at any time, but the month you paid for is not refunded.',

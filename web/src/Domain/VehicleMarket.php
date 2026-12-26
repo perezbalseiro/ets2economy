@@ -9,7 +9,7 @@ namespace Ets2Economy\Domain;
  * - Usados del sistema: cada tienda de segunda mano repone los suyos y recibe los que se recompran a los jugadores cerca de ella.
  * - Recompra: el concesionario oficial paga siempre menos que el valor a nuevo, y menos cuantos más kilómetros y desgaste.
  * - Entre jugadores: anuncios con el precio que quiera el vendedor, en venta, en alquiler o las dos cosas.
- * - Alquiler: el concesionario alquila lo mismo que vende. Los contratos los lleva Rentals.
+ * - Alquiler: lo que vende el concesionario se alquila a través de una financiera (Lenders). Los contratos los lleva Rentals.
  * - Entrega: hay que recogerlo donde está ($delivery = 'pickup') o pagar una grúa ('tow'). Las tiendas las lleva Dealerships.
  * Todo el dinero pasa por el libro contable (Ledger).
  */
@@ -71,11 +71,11 @@ final class VehicleMarket
 
     // ------------------------------------------------------------------ consultas
 
-    /** El concesionario no guarda el alquiler en el anuncio: sale del precio. */
+    /** Los anuncios del concesionario no guardan alquiler: es el de la financiera más barata. */
     private static function withRent(array $l): array
     {
         if ($l['seller_type'] === 'system') {
-            $l['rent_cents'] = Rentals::vehicleRent((int) $l['price_cents']);
+            $l['rent_cents'] = Lenders::from((int) $l['price_cents'], true, (int) $l['odometer_km']);
         }
         return $l;
     }
@@ -124,7 +124,8 @@ final class VehicleMarket
         $q = $this->db->prepare(
             "SELECT ve.*, m.name AS model_name, m.name_en AS model_name_en, m.slug AS model_slug,
                     c.name AS city, c.name_en AS city_en, c.lat, c.lon, l.id AS listing_id, l.price_cents AS listing_price, l.rent_cents AS listing_rent,
-                    r.id AS rental_id, r.rent_cents, r.paid_until_game_min, r.notice, ru.display_name AS renter_name,
+                    r.id AS rental_id, r.rent_cents, r.paid_until_game_min, r.notice, r.lender, r.terms, r.deposit_cents, r.debt_cents, r.missed,
+                    r.started_game_min, r.billed_km, ru.display_name AS renter_name,
                     COALESCE(ou.display_name, oc.name) AS owner_name
              FROM vehicles ve LEFT JOIN vehicle_models m ON m.code = ve.model_code LEFT JOIN cities c ON c.code = ve.garage_city
              LEFT JOIN vehicle_listings l ON l.vehicle_id = ve.id AND l.status = 'active'
@@ -180,16 +181,16 @@ final class VehicleMarket
     /** Compra un vehículo nuevo en el concesionario de su marca: en la ciudad donde está el jugador o, en grúa, desde el más cercano. */
     public function buyNew(array $player, int $configId, string $delivery = 'pickup'): int
     {
-        return $this->takeNew($player, $configId, false, $delivery);
+        return $this->takeNew($player, $configId, null, $delivery);
     }
 
-    /** Lo alquila nuevo. Es del concesionario, que al acabar el alquiler lo vende como usado. */
-    public function rentNew(array $player, int $configId, string $delivery = 'pickup'): int
+    /** Lo alquila nuevo a una financiera. Al acabar el alquiler, el concesionario lo vende como usado. */
+    public function rentNew(array $player, int $configId, string $lender, string $delivery = 'pickup'): int
     {
-        return $this->takeNew($player, $configId, true, $delivery);
+        return $this->takeNew($player, $configId, $lender, $delivery);
     }
 
-    private function takeNew(array $player, int $configId, bool $rent, string $delivery): int
+    private function takeNew(array $player, int $configId, ?string $lender, string $delivery): int
     {
         $cfg = $this->catalog->config($configId) ?? throw new GameError('err.vehicle_unknown');
         $model = $this->catalog->model($cfg['model_code']) ?? throw new GameError('err.vehicle_unknown');
@@ -201,8 +202,10 @@ final class VehicleMarket
         $price = (int) $cfg['price_cents'];
         $shop = $this->shops->nearestOfficial($model['brand'], $player['current_city']) ?? throw new GameError('err.vehicle_not_new');
         $tow = $this->shops->delivery($player, $shop['city_code'], $delivery);
-        return $this->tx(function () use ($player, $cfg, $model, $price, $rent, $tow) {
+        return $this->tx(function () use ($player, $cfg, $model, $price, $lender, $tow) {
             $this->checkRoom($player, $model['kind']);
+            $rent = $lender === null ? null
+                : (new Lenders($this->db, $this->ledger))->approve($player, $lender, ['price' => $price, 'used' => false, 'km' => 0]);
             $cash = $this->ledger->account('player', (int) $player['id'], 'cash');
             if (!$rent && $this->ledger->balanceForUpdate($cash) < $price) {
                 throw new GameError('err.no_money');
@@ -210,7 +213,7 @@ final class VehicleMarket
             $id = $this->create($model, $cfg['part_rows'], $rent ? 'dealer' : 'player', $rent ? null : (int) $player['id'], $player['current_city'],
                 'new', 0, 0.0, (int) $player['game_time_min']);
             if ($rent) {
-                (new Rentals($this->db, $this->ledger))->start($player, 'vehicle', $id, Rentals::vehicleRent($price));
+                (new Rentals($this->db, $this->ledger))->start($player, 'vehicle', $id, $rent['rent'], $rent);
                 $this->chargeTow($player, $id, $tow);
                 return $id;
             }
@@ -251,16 +254,21 @@ final class VehicleMarket
         });
     }
 
-    /** Alquila un usado del concesionario o el vehículo de otro jugador. */
-    public function rentListing(array $player, int $listingId, string $delivery = 'pickup'): int
+    /** Alquila el vehículo de otro jugador o, con una financiera, un usado del concesionario. */
+    public function rentListing(array $player, int $listingId, ?string $lender = null, string $delivery = 'pickup'): int
     {
-        return $this->tx(function () use ($player, $listingId, $delivery) {
-            $l = self::withRent($this->lockListing($player, $listingId));
-            $rent = (int) ($l['rent_cents'] ?? throw new GameError('err.listing_gone'));
+        return $this->tx(function () use ($player, $listingId, $lender, $delivery) {
+            $l = $this->lockListing($player, $listingId);
+            $offer = null;
+            if ($l['seller_type'] === 'system') {
+                $offer = (new Lenders($this->db, $this->ledger))->approve($player, $lender ?? throw new GameError('err.lender_unknown'),
+                    ['price' => (int) $l['price_cents'], 'used' => true, 'km' => (int) $l['odometer_km']]);
+            }
+            $rent = (int) ($offer['rent'] ?? $l['rent_cents'] ?? throw new GameError('err.listing_gone'));
             $tow = $this->shops->delivery($player, $l['city_code'], $delivery);
             $this->closeListing($listingId, 'rented', (int) $player['id']);
             $this->arrive($player, (int) $l['vehicle_id'], $tow);
-            (new Rentals($this->db, $this->ledger))->start($player, 'vehicle', (int) $l['vehicle_id'], $rent);
+            (new Rentals($this->db, $this->ledger))->start($player, 'vehicle', (int) $l['vehicle_id'], $rent, $offer);
             return (int) $l['vehicle_id'];
         });
     }

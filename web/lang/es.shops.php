@@ -5,6 +5,7 @@ return [
     'shop.tab.market.used' => 'Segunda mano',
     'shop.tab.market.players' => 'Entre jugadores',
     'shop.tab.market.garages' => 'Garajes',
+    'shop.tab.lenders' => 'Financieras',
     'shop.kind' => 'Tipo de vehículo',
     'shop.lead' => 'Vehículos nuevos en el concesionario de cada marca, usados en las tiendas de segunda mano y lo que venden otros jugadores.',
     'shop.official_lead' => 'Elige una marca para ver sus concesionarios.',

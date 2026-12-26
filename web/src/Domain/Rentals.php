@@ -9,10 +9,13 @@ namespace Ets2Economy\Domain;
  * - Quien alquila lo devuelve cuando quiera, sin recuperar el mes pagado. El dueño puede no renovar: acaba con ese mes.
  * - Si no hay dinero para el mes siguiente, o quien alquila deja de jugar, vuelve a su dueño.
  * No lleva fianza: los golpes se descuentan del pago de cada trabajo.
+ *
+ * Los vehículos del sistema los alquila una financiera (rentals.lender, ver Lenders) y su contrato añade fianza, permanencia, kilómetros
+ * incluidos y recargos por impago, tal como se firmaron (rentals.terms).
  */
 final class Rentals
 {
-    /** Alquiler mensual de un vehículo del sistema, sobre lo que vale ahora, y mínimo. */
+    /** Alquiler mensual que se sugiere a quien anuncia su vehículo, sobre lo que vale ahora, y mínimo. */
     public const VEHICLE_RATE = 0.015;
     public const VEHICLE_MIN_CENTS = 40000;
     /** Alquiler mensual de un garaje del sistema, sobre su precio. */
@@ -20,11 +23,14 @@ final class Rentals
     /** Días reales sin que quien alquila llegue al siguiente pago: se entiende que ha dejado de jugar. */
     public const IDLE_DAYS = 30;
 
+    /** Lo que ha pasado en settle() con las financieras: meses que no se han podido pagar y vehículos retirados. */
+    public array $events = ['missed' => 0, 'withdrawn' => 0];
+
     public function __construct(private readonly \PDO $db, private readonly Ledger $ledger)
     {
     }
 
-    /** Alquiler mensual que pide el sistema, en euros enteros. */
+    /** Alquiler mensual orientativo de un vehículo, en euros enteros. */
     public static function vehicleRent(int $valueCents): int
     {
         return max(self::VEHICLE_MIN_CENTS, (int) round($valueCents * self::VEHICLE_RATE / 100) * 100);
@@ -38,20 +44,28 @@ final class Rentals
     /**
      * Empieza el alquiler y cobra el primer mes. Quien llama comprueba antes que se puede alquilar y tiene la fila bloqueada, dentro de
      * una transacción.
+     *
+     * @param ?array $offer condiciones de la financiera (Lenders::offer); null entre jugadores y en los garajes
      */
-    public function start(array $player, string $asset, int $id, int $rentCents): int
+    public function start(array $player, string $asset, int $id, int $rentCents, ?array $offer = null): int
     {
         $renter = (int) $player['id'];
         $cash = $this->ledger->account('player', $renter, 'cash');
-        if ($this->ledger->balanceForUpdate($cash) < $rentCents) {
+        if ($this->ledger->balanceForUpdate($cash) < ($offer['today'] ?? $rentCents)) {
             throw new GameError('err.no_money');
         }
         $now = (int) $player['game_time_min'];
-        $this->db->prepare('INSERT INTO rentals (asset, asset_id, renter_player_id, rent_cents, started_game_min, paid_until_game_min, start_km)
-                            VALUES (?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$asset, $id, $renter, $rentCents, $now, $now + Economy::MONTH_MIN, $this->odometer($asset, $id)]);
+        $km = $this->odometer($asset, $id);
+        $deposit = (int) ($offer['deposit'] ?? 0);
+        $lender = $offer['lender'] ?? null;
+        $this->db->prepare('INSERT INTO rentals (asset, asset_id, renter_player_id, lender, terms, rent_cents, deposit_cents, started_game_min,
+                                                 paid_until_game_min, start_km, billed_km) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$asset, $id, $renter, $lender, $offer ? json_encode($offer['terms']) : null, $rentCents, $deposit, $now, $now + Economy::MONTH_MIN, $km, $km]);
         $rental = (int) $this->db->lastInsertId();
-        $this->charge($asset, $id, $renter, $rentCents, $now);
+        $this->charge($asset, $id, $renter, $rentCents, $now, $lender);
+        if ($deposit > 0) {
+            $this->ledger->post($this->label($asset, $id), [$cash => -$deposit, $this->deposits() => $deposit], 'vehicle_deposit', $id, $now);
+        }
         $this->setRenter($asset, $id, $renter);
         return $rental;
     }
@@ -75,6 +89,10 @@ final class Rentals
             }
             if ($r['asset'] === 'vehicle' && $this->working((int) $player['id'])) {
                 throw new GameError('err.rental_job');
+            }
+            if ($r['lender'] !== null) {
+                $this->endLease($r, 'returned', (int) $player['game_time_min']);
+                return;
             }
             $this->end($r, 'returned');
         });
@@ -121,7 +139,7 @@ final class Rentals
     {
         $q = $this->db->prepare(
             "SELECT r.id FROM rentals r JOIN players p ON p.id = r.renter_player_id
-             WHERE r.status = 'active' AND ((r.renter_player_id = ? AND r.paid_until_game_min <= p.game_time_min)
+             WHERE r.status = 'active' AND ((r.renter_player_id = ? AND (r.paid_until_game_min <= p.game_time_min OR r.debt_cents > 0))
                                             OR r.last_paid_at < NOW() - INTERVAL " . self::IDLE_DAYS . ' DAY) ORDER BY r.paid_until_game_min'
         );
         $q->execute([$playerId]);
@@ -133,19 +151,30 @@ final class Rentals
                 // Va de viaje con él en ETS2: termina cuando pare
             }
         }
-        return $due !== [];
+        $q = $this->db->prepare("SELECT id FROM rentals WHERE renter_player_id = ? AND status <> 'active' AND debt_cents > 0");
+        $q->execute([$playerId]);
+        $debts = $q->fetchAll(\PDO::FETCH_COLUMN);
+        foreach ($debts as $id) {
+            $this->tx(fn () => $this->collectDebt((int) $id));
+        }
+        return $due !== [] || $debts !== [];
     }
 
-    /** Termina ya todo lo que alquila un jugador que reinicia la cuenta. */
+    /** Termina ya todo lo que alquila un jugador que reinicia la cuenta. Pierde las fianzas, y sus deudas e impagos se olvidan. */
     public function endAllOf(int $playerId): void
     {
         $q = $this->db->prepare("SELECT id FROM rentals WHERE renter_player_id = ? AND status = 'active'");
         $q->execute([$playerId]);
         foreach ($q->fetchAll(\PDO::FETCH_COLUMN) as $id) {
             if ($r = $this->lock((int) $id)) {
+                if ((int) $r['deposit_cents'] > 0) {
+                    $this->ledger->post($this->label($r['asset'], (int) $r['asset_id']), [$this->deposits() => -(int) $r['deposit_cents'],
+                        $this->lenderAccount($r['lender']) => (int) $r['deposit_cents']], 'vehicle_deposit', (int) $r['asset_id']);
+                }
                 $this->end($r, 'returned');
             }
         }
+        $this->db->prepare('UPDATE rentals SET debt_cents = 0, ended_game_min = NULL WHERE renter_player_id = ?')->execute([$playerId]);
     }
 
     private function settleOne(int $id): void
@@ -159,6 +188,10 @@ final class Rentals
         $q->execute([$renter]);
         $now = (int) $q->fetchColumn();
         $until = (int) $r['paid_until_game_min'];
+        if ($r['lender'] !== null) {
+            $this->settleLease($r, $now);
+            return;
+        }
         if ($until > $now) {
             $this->end($r, 'idle');
             return;
@@ -186,6 +219,147 @@ final class Rentals
         }
     }
 
+    // ------------------------------------------------------------------ financieras
+
+    /**
+     * Lo que cuesta devolver hoy un vehículo a su financiera: deuda, meses de permanencia que falten y kilómetros de más, menos la fianza.
+     * 'total' negativo es lo que devuelve la financiera.
+     *
+     * @return array{debt:int, months:int, penalty:int, over_km:int, km_cost:int, deposit:int, total:int}
+     */
+    public static function exitCost(array $r, int $odometer): array
+    {
+        $t = self::terms($r);
+        $months = max(0, (int) ceil(((int) $r['started_game_min'] + $t['term'] * Economy::MONTH_MIN - (int) $r['paid_until_game_min']) / Economy::MONTH_MIN));
+        $over = max(0, $odometer - (int) $r['billed_km'] - $t['km']);
+        $out = ['debt' => (int) $r['debt_cents'], 'months' => $months, 'penalty' => intdiv($months * (int) $r['rent_cents'] * $t['exit'], 100),
+            'over_km' => $over, 'km_cost' => $over * $t['km_cents'], 'deposit' => (int) $r['deposit_cents']];
+        return $out + ['total' => $out['debt'] + $out['penalty'] + $out['km_cost'] - $out['deposit']];
+    }
+
+    /** Condiciones firmadas de un contrato con financiera. @return array{term:int, exit:int, late:int, seize:int, km:int, km_cents:int} */
+    public static function terms(array $r): array
+    {
+        return array_map('intval', (array) json_decode((string) $r['terms'], true));
+    }
+
+    /**
+     * Factura los meses vencidos de un contrato con financiera. El que no se puede pagar se queda como deuda con recargo; con demasiados,
+     * la financiera se lleva el vehículo. Con un trabajo a medias espera a la entrega.
+     */
+    private function settleLease(array $r, int $now): void
+    {
+        $renter = (int) $r['renter_player_id'];
+        if ($this->working($renter)) {
+            return;
+        }
+        $until = (int) $r['paid_until_game_min'];
+        if ($until > $now && $r['idle']) {
+            $this->endLease($r, 'idle', $now);
+            return;
+        }
+        $id = (int) $r['asset_id'];
+        $t = self::terms($r);
+        $balance = $this->ledger->balanceForUpdate($this->ledger->account('player', $renter, 'cash'));
+        $debt = (int) $r['debt_cents'];
+        $missed = (int) $r['missed'];
+        if ($debt > 0 && $balance >= $debt) {
+            $this->charge('vehicle', $id, $renter, $debt, $now, $r['lender'], 'vehicle_rent_late');
+            $balance -= $debt;
+            $debt = $missed = 0;
+        }
+        $km = (int) $this->odometer('vehicle', $id);
+        $billed = (int) $r['billed_km'];
+        while ($until <= $now && $missed < $t['seize']) {
+            // Si vencen varios meses a la vez, cada uno trae sus kilómetros incluidos y lo que sobre se factura en el último
+            $last = $until + Economy::MONTH_MIN > $now;
+            $over = $last ? max(0, $km - $billed - $t['km']) : 0;
+            $billed = $last ? $km : min($km, $billed + $t['km']);
+            $bill = (int) $r['rent_cents'] + $over * $t['km_cents'];
+            if ($debt === 0 && $balance >= $bill) {
+                $this->charge('vehicle', $id, $renter, $bill, $until, $r['lender']);
+                $balance -= $bill;
+            } else {
+                $debt = (int) round(($debt + $bill) * (1 + $t['late'] / 100));
+                $missed++;
+                $this->events['missed']++;
+            }
+            $until += Economy::MONTH_MIN;
+        }
+        $this->db->prepare('UPDATE rentals SET paid_until_game_min = ?, debt_cents = ?, missed = ?, billed_km = ?,
+                                   last_paid_at = IF(? > paid_until_game_min, NOW(), last_paid_at) WHERE id = ?')
+            ->execute([$until, $debt, $missed, $billed, $until, $r['id']]);
+        if ($missed >= $t['seize']) {
+            $this->endLease(['paid_until_game_min' => $until, 'debt_cents' => $debt, 'billed_km' => $billed] + $r, 'unpaid', $now);
+            $this->events['withdrawn']++;
+        }
+    }
+
+    /**
+     * Acaba un contrato con financiera y se ajusta la fianza. Quien lo devuelve tiene que poder pagar lo que falte; si se lo retiran, lo que
+     * no cubra la fianza queda como deuda. A quien deja de jugar no se le cobra la permanencia.
+     */
+    private function endLease(array $r, string $status, int $now): void
+    {
+        $vehicle = (int) $r['asset_id'];
+        $cost = self::exitCost($r, (int) $this->odometer('vehicle', $vehicle));
+        $owed = $cost['debt'] + $cost['km_cost'] + ($status === 'idle' ? 0 : $cost['penalty']);
+        $covered = min($owed, $cost['deposit']);
+        $left = $owed - $covered;
+        $cash = $this->ledger->account('player', (int) $r['renter_player_id'], 'cash');
+        if ($left > 0 && $this->ledger->balanceForUpdate($cash) >= $left) {
+            $this->charge('vehicle', $vehicle, (int) $r['renter_player_id'], $left, $now, $r['lender'], 'vehicle_rent_exit');
+            $left = 0;
+        } elseif ($left > 0 && $status === 'returned') {
+            throw new GameError('err.rental_exit_money');
+        }
+        if ($cost['deposit'] > 0) {
+            $this->ledger->post($this->label('vehicle', $vehicle), [$this->deposits() => -$cost['deposit'], $cash => $cost['deposit'] - $covered,
+                $this->lenderAccount($r['lender']) => $covered], 'vehicle_deposit', $vehicle, $now);
+        }
+        $this->end($r, $status);
+        $this->db->prepare('UPDATE rentals SET debt_cents = ?, ended_game_min = ? WHERE id = ?')->execute([$left, $now, $r['id']]);
+    }
+
+    /** Lo que quedó a deber de un contrato acabado se paga en cuanto hay dinero para todo. */
+    private function collectDebt(int $id): void
+    {
+        $q = $this->db->prepare('SELECT r.*, p.game_time_min FROM rentals r JOIN players p ON p.id = r.renter_player_id WHERE r.id = ? AND r.debt_cents > 0 FOR UPDATE');
+        $q->execute([$id]);
+        $r = $q->fetch();
+        if (!$r || $this->working((int) $r['renter_player_id'])) {
+            return;
+        }
+        $debt = (int) $r['debt_cents'];
+        if ($this->ledger->balanceForUpdate($this->ledger->account('player', (int) $r['renter_player_id'], 'cash')) >= $debt) {
+            $this->charge('vehicle', (int) $r['asset_id'], (int) $r['renter_player_id'], $debt, (int) $r['game_time_min'], $r['lender'], 'vehicle_rent_late');
+            $this->db->prepare('UPDATE rentals SET debt_cents = 0 WHERE id = ?')->execute([$id]);
+        }
+    }
+
+    /** Contratos con financieras de un jugador: en vigor y los acabados con deuda. */
+    public function leases(int $playerId): array
+    {
+        $q = $this->db->prepare("SELECT r.*, ve.model, ve.plate, ve.kind, ve.odometer_km, m.name AS model_name, m.name_en AS model_name_en, m.slug AS model_slug
+                                 FROM rentals r JOIN vehicles ve ON ve.id = r.asset_id LEFT JOIN vehicle_models m ON m.code = ve.model_code
+                                 WHERE r.renter_player_id = ? AND r.asset = 'vehicle' AND r.lender IS NOT NULL AND (r.status = 'active' OR r.debt_cents > 0)
+                                 ORDER BY r.status <> 'active', r.id");
+        $q->execute([$playerId]);
+        return $q->fetchAll();
+    }
+
+    private function lenderAccount(string $lender): int
+    {
+        return $this->ledger->account('system', null, 'lender_' . $lender);
+    }
+
+    private function deposits(): int
+    {
+        return $this->ledger->account('system', null, 'lease_deposits');
+    }
+
+    // ------------------------------------------------------------------ internos
+
     private function end(array $r, string $status): void
     {
         $id = (int) $r['asset_id'];
@@ -202,16 +376,27 @@ final class Rentals
         }
     }
 
-    private function charge(string $asset, int $id, int $renter, int $cents, int $gameTime): void
+    /** Paga al dueño o, si hay financiera, a ella. */
+    private function charge(string $asset, int $id, int $renter, int $cents, int $gameTime, ?string $lender = null, ?string $reference = null): void
     {
-        [$type, $ownerId] = $this->owner($asset, $id);
-        $to = in_array($type, ['player', 'company'], true) ? $this->ledger->account($type, $ownerId, 'cash')
-            : $this->ledger->account('system', null, $asset === 'vehicle' ? 'vehicle_dealer' : 'real_estate');
+        if ($lender !== null) {
+            $to = $this->lenderAccount($lender);
+        } else {
+            [$type, $ownerId] = $this->owner($asset, $id);
+            $to = in_array($type, ['player', 'company'], true) ? $this->ledger->account($type, $ownerId, 'cash')
+                : $this->ledger->account('system', null, $asset === 'vehicle' ? 'vehicle_dealer' : 'real_estate');
+        }
+        $this->ledger->post($this->label($asset, $id), [$this->ledger->account('player', $renter, 'cash') => -$cents, $to => $cents],
+            $reference ?? $asset . '_rent', $id, $gameTime);
+    }
+
+    /** Concepto contable: modelo y matrícula, o la ciudad del garaje. */
+    private function label(string $asset, int $id): string
+    {
         $q = $this->db->prepare($asset === 'vehicle' ? "SELECT CONCAT(model, ' (', plate, ')') FROM vehicles WHERE id = ?"
             : 'SELECT c.name FROM garages g JOIN cities c ON c.code = g.city_code WHERE g.id = ?');
         $q->execute([$id]);
-        $this->ledger->post((string) $q->fetchColumn(), [$this->ledger->account('player', $renter, 'cash') => -$cents, $to => $cents],
-            $asset . '_rent', $id, $gameTime);
+        return (string) $q->fetchColumn();
     }
 
     /** @return array{0:string, 1:?int} tipo ('player', 'company', 'dealer' o 'system') e id */
@@ -254,7 +439,7 @@ final class Rentals
 
     private function lock(int $id): ?array
     {
-        $q = $this->db->prepare("SELECT * FROM rentals WHERE id = ? AND status = 'active' FOR UPDATE");
+        $q = $this->db->prepare("SELECT *, last_paid_at < NOW() - INTERVAL " . self::IDLE_DAYS . " DAY AS idle FROM rentals WHERE id = ? AND status = 'active' FOR UPDATE");
         $q->execute([$id]);
         return $q->fetch() ?: null;
     }
