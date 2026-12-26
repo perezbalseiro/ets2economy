@@ -19,11 +19,16 @@ namespace Ets2Economy
         public string Profile = "";
         /// <summary>Trabajo aceptado en la web y sin empezar.</summary>
         public string Job = "";
+        /// <summary>Conduce un camión suyo: «Trabajo rápido» presta siempre el de la empresa, así que el trabajo está en otro mercado.</summary>
+        public bool OwnTruck;
         /// <summary>El perfil no se ha jugado: ETS2 obliga a una primera entrega.</summary>
         public bool First;
         /// <summary>Se ha pulsado «Jugar» y ETS2 está abierto o abriéndose.</summary>
         public bool Launching;
         public SyncState Sync = SyncState.Done;
+
+        /// <summary>Menú de ETS2 donde espera el trabajo aceptado en la web.</summary>
+        public static string Market(bool ownTruck) => T.L("Mercado de trabajo › ", "Job Market › ") + (ownTruck ? T.L("Mercado de fletes", "Freight Market") : T.L("Trabajo rápido", "Quick Job"));
     }
 
     /// <summary>Decide la instrucción de cada momento. Los nombres de los menús son los de ETS2.</summary>
@@ -116,7 +121,7 @@ namespace Ets2Economy
             if (i.Job != "") return new GuideStep
             {
                 Key = "take|" + i.Job, Seconds = 20, Title = T.L("Empieza tu trabajo", "Start your job"),
-                Text = T.L($"Ve a «Mercado de trabajo › Trabajo rápido» y acepta el que sale:\n{i.Job}.", $"Go to “Job Market › Quick Job” and accept the one listed:\n{i.Job}."),
+                Text = T.L($"Ve a «{GuideInfo.Market(i.OwnTruck)}» y acepta el que sale:\n{i.Job}.", $"Go to “{GuideInfo.Market(i.OwnTruck)}” and accept the one listed:\n{i.Job}."),
             };
             if (i.First) return new GuideStep
             {
@@ -126,7 +131,7 @@ namespace Ets2Economy
             return new GuideStep
             {
                 Key = "board", Seconds = 20, Title = T.L("Elige un trabajo en la web", "Choose a job on the website"),
-                Text = T.L("Acéptalo en la Bolsa de trabajo. Déjalo todo abierto: aparecerá en «Mercado de trabajo › Trabajo rápido».", "Accept one on the Job board. Keep everything open: it will appear under “Job Market › Quick Job”."),
+                Text = T.L($"Acéptalo en la Bolsa de trabajo. Déjalo todo abierto: aparecerá en «{GuideInfo.Market(i.OwnTruck)}».", $"Accept one on the Job board. Keep everything open: it will appear under “{GuideInfo.Market(i.OwnTruck)}”."),
             };
         }
     }

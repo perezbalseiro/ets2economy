@@ -401,6 +401,11 @@ public static class Tests
         Check(Key(f) == "first", "entrega obligatoria de ETS2");
         info.Job = "Manzanas, Valencia - Madrid";
         Check(Key(f) == "take", "trabajo aceptado en la web");
+        string Take() => guide.Now(f, false, null, false, fresh, true, info)!.Text;
+        Check(Take().Contains(T.L("Trabajo rápido", "Quick Job")), "con el camión de la empresa");
+        info.OwnTruck = true;
+        Check(Take().Contains(T.L("Mercado de fletes", "Freight Market")) && !Take().Contains(T.L("Trabajo rápido", "Quick Job")), "con el camión propio");
+        info.OwnTruck = false;
         info.Sync = SyncState.Working;
         Check(Key(f, done: new LiveDelivery()) == "sync", "mientras se pone al día");
         info.Sync = SyncState.LoadByHand;

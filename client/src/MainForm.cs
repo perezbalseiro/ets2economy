@@ -46,6 +46,7 @@ namespace Ets2Economy
         private string _owner = "";
         private int _career;
         private string _job = ""; // trabajo aceptado en la web y sin empezar
+        private bool _ownTruck; // conduce un camión suyo
         private bool _first; // el perfil todavía no se ha jugado
         private string _homeCity = "", _name = "", _userRoot = GameProfiles.UserRoot;
         private int _playerId;
@@ -266,7 +267,7 @@ namespace Ets2Economy
             // La primera entrega ya está hecha
             if (_tracker.Frame != null && !_tracker.OtherProfile && _tracker.Frame.Ended > 0) _first = false;
             _step = _profile == null ? null : _guide.Now(_tracker.Frame, _tracker.OtherProfile, _tracker.Finished, _tracker.Cancelled, _tracker.Status, _settings.TachoAuto,
-                new GuideInfo { Profile = _profile.Name, Job = _job, First = _first, Launching = _opening, Sync = _sync?.State ?? SyncState.Done });
+                new GuideInfo { Profile = _profile.Name, Job = _job, OwnTruck = _ownTruck, First = _first, Launching = _opening, Sync = _sync?.State ?? SyncState.Done });
             _guideForm.Tell(_settings.ShowGuide ? _step : null, _gameScreen, DateTime.UtcNow);
             _tachoIcon.On = _tracker.OverlayVisible;
             Notices();
@@ -396,6 +397,7 @@ namespace Ets2Economy
             _state = (Dictionary<string, object>)me["state"];
             _homeCity = Convert.ToString(me["residence_name"]);
             _name = Convert.ToString(me["display_name"]);
+            _ownTruck = me.TryGetValue("own_truck", out var own) && own is true;
             _job = me.TryGetValue("job", out var j) && j is Dictionary<string, object> job && !(job["started"] is true)
                 ? T.L($"{job["cargo"]}, {job["from"]} - {job["to"]}", $"{job["cargo_en"]}, {job["from_en"]} - {job["to_en"]}") : "";
             Set(_account, T.L($"Conectado como {_name}. Saldo {_state["money"]:N0} v€, residencia en {_homeCity}.",
@@ -614,7 +616,7 @@ namespace Ets2Economy
         }
 
         /// <summary>Trabajo aceptado en la web que espera en el juego.</summary>
-        private string JobNote() => _job == "" ? "" : T.L($" y tu trabajo ({_job}) en «Mercado de trabajo › Trabajo rápido»", $" and your job ({_job}) under “Job Market › Quick Job”");
+        private string JobNote() => _job == "" ? "" : T.L($" y tu trabajo ({_job}) en «{GuideInfo.Market(_ownTruck)}»", $" and your job ({_job}) under “{GuideInfo.Market(_ownTruck)}”");
 
         private static string Live(TelemetryReader reader)
         {
