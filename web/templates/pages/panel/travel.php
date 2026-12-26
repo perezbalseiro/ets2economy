@@ -5,9 +5,7 @@ $modes = \Ets2Economy\Domain\Travel::MODES;
 $fmt = ['lang' => $this->i18n->lang, 'modes' => $modes, 'cash' => $cash];
 ?>
 <div class="wrap panel">
-  <?= $this->include('partials/panel_nav') ?>
   <div class="panel__main">
-    <?= $this->include('partials/player_bar') ?>
     <header class="row-head">
       <h1><?= $this->te('travel.h1') ?></h1>
       <p class="muted"><?= $this->te('travel.lead', ['city' => $this->name($from)]) ?></p>

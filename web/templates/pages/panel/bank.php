@@ -9,9 +9,7 @@ $open = array_filter($loans, static fn ($l) => $l['status'] !== 'paid');
 $closed = array_filter($loans, static fn ($l) => $l['status'] === 'paid');
 ?>
 <div class="wrap panel">
-  <?= $this->include('partials/panel_nav') ?>
   <div class="panel__main">
-    <?= $this->include('partials/player_bar') ?>
     <header class="row-head">
       <h1><?= $this->te('panel.bank') ?></h1>
       <p class="muted"><?= $this->te('bank.lead') ?></p>

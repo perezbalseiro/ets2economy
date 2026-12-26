@@ -3,7 +3,6 @@
 $this->meta = ['title' => $this->t('panel.client') . ' · ' . $this->t('panel.settings') . ' · ETS2 Economy'];
 ?>
 <div class="wrap panel">
-  <?= $this->include('partials/panel_nav') ?>
   <div class="panel__main settings">
     <?= $this->include('partials/settings_tabs') ?>
     <p class="muted"><?= $this->te('client.lead') ?></p>

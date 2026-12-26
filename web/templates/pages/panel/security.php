@@ -10,7 +10,6 @@ $code = fn () => '<label>' . $this->te('security.code')
     . '<span class="muted small">' . $this->te('security.code_help') . '</span></label>';
 ?>
 <div class="wrap panel">
-  <?= $this->include('partials/panel_nav') ?>
   <div class="panel__main settings">
     <?= $this->include('partials/settings_tabs') ?>
     <p class="muted"><?= $this->te('security.lead') ?></p>
