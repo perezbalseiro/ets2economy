@@ -5,6 +5,7 @@ declare(strict_types=1);
 require __DIR__ . '/../src/autoload.php';
 
 use Ets2Economy\Domain\MapProjection;
+use Ets2Economy\Domain\RoadMap;
 use Ets2Economy\Game\OwnedGarages;
 use Ets2Economy\Game\OwnedVehicles;
 use Ets2Economy\Game\SaveState;
@@ -454,18 +455,46 @@ foreach ([['murcia', -55486.352, 64721.134], ['london', -39546.9, -11564.2], ['r
 }
 [$lat, $lon] = MapProjection::geo(...MapProjection::point(40.0, -3.0));
 check(abs($lat - 40) < 0.02 && abs($lon + 3) < 0.02, 'mapa: geo() es la inversa de point()');
+// Rutas por las carreteras del juego: entre ciudades de todos los DLC, y con una distancia parecida a la real
+$city = static fn (string $c): array => MapProjection::point((float) $at[$c][5], (float) $at[$c][6]);
 $roads = require __DIR__ . '/../src/Domain/data/roads.php';
-check(array_diff(array_merge(...$roads), array_column($tsv, 0)) === [], 'mapa: la red solo une ciudades que existen');
-$reached = ['valencia' => true];
-do {
-    $before = count($reached);
-    foreach ($roads as [$a, $b]) {
-        if (isset($reached[$a]) || isset($reached[$b])) {
-            $reached[$a] = $reached[$b] = true;
+$links = [];
+foreach ($roads['edges'] as [$a, $b]) {
+    $links[$a][] = $b;
+    $links[$b][] = $a;
+}
+$seen = [0 => true];
+for ($todo = [0]; $todo;) {
+    foreach ($links[array_pop($todo)] as $n) {
+        if (!isset($seen[$n])) {
+            $seen[$n] = true;
+            $todo[] = $n;
         }
     }
-} while (count($reached) > $before);
-check(count($reached) === count($tsv), 'mapa: hay ruta entre cualquier par de ciudades');
+}
+check(count($seen) * 2 === count($roads['nodes']), 'rutas: toda la red está unida');
+$cells = [];
+for ($i = 0, $n = count($roads['nodes']); $i < $n; $i += 2) {
+    $cells[(int) ($roads['nodes'][$i] / 100) . ',' . (int) ($roads['nodes'][$i + 1] / 100)] = true;
+}
+$far = array_filter(array_keys($at), static function (string $c) use ($cells, $city): bool {
+    [$x, $y] = array_map(static fn (float $v): int => (int) ($v / 10), $city($c));
+    foreach ([-1, 0, 1] as $i) {
+        foreach ([-1, 0, 1] as $j) {
+            if (isset($cells[($x + $i) . ',' . ($y + $j)])) {
+                return false;
+            }
+        }
+    }
+    return true;
+});
+check($far === [], 'rutas: la red pasa por todas las ciudades; faltan ' . implode(', ', $far));
+foreach ([['valencia', 'berlin', 1800, 2300], ['madrid', 'paris', 1100, 1400], ['london', 'warszawa', 1450, 1850]] as [$a, $b, $min, $max]) {
+    $r = RoadMap::route($city($a), $city($b));
+    check($r['km'] > $min && $r['km'] < $max, "rutas: {$a}-{$b} son {$r['km']} km");
+    check(hypot($r['points'][0][0] - $city($a)[0], $r['points'][0][1] - $city($a)[1]) < 8, "rutas: {$a}-{$b} sale de {$a}");
+}
+check(RoadMap::nearest([[0, 0], [10, 0], [10, 10]], 10, 5) === [0.0, 1, 0.75], 'rutas: punto más cercano de una línea');
 
 // Historial de viajes: cada aviso del registro en una frase, también con datos incompletos o de tipos inesperados
 $tv = new \Ets2Economy\Web\View(new I18n('es'), '', 'panel.trip', [], null);

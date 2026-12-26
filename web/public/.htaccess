@@ -29,6 +29,17 @@ SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
     Require all granted
 </Files>
 
+# Comprimidos, el mapa y las hojas de estilo pesan la cuarta parte
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE image/svg+xml text/css application/javascript text/javascript application/json
+</IfModule>
+# Los ficheros con versión (?v=N) no cambian nunca: el navegador no vuelve a pedirlos
+<IfModule mod_headers.c>
+    <If "%{QUERY_STRING} =~ /^v=\d+$/ && %{REQUEST_URI} =~ m#^/assets/#">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+</IfModule>
+
 # Las páginas las firma PHP (Security\Headers); estas cubren también los ficheros estáticos
 <IfModule mod_headers.c>
     Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"

@@ -79,7 +79,8 @@ if (count($line) > 1) {
     <section class="card">
       <h2><?= $this->te('trips.map') ?></h2>
       <div class="trip-map__box"><svg class="trip-map" viewBox="<?= round($vx, 2) ?> <?= round($vy, 2) ?> <?= round($w, 2) ?> <?= round($h, 2) ?>" role="img" aria-label="<?= $this->e($this->t('trips.map') . ': ' . $this->tripCity($t, 'from') . ' → ' . $this->tripCity($t, 'to')) ?>">
-        <image href="/assets/europe.svg?v=2" x="<?= -MapProjection::PAD ?>" y="0" width="<?= MapProjection::W + 2 * MapProjection::PAD ?>" height="<?= MapProjection::H ?>"/>
+        <image href="/assets/europe.svg?v=3" x="<?= -MapProjection::PAD ?>" y="0" width="<?= MapProjection::W + 2 * MapProjection::PAD ?>" height="<?= MapProjection::H ?>"/>
+        <image href="<?= $w < 350 ? MapProjection::ROADS_DETAIL : MapProjection::ROADS ?>" x="<?= -MapProjection::PAD ?>" y="0" width="<?= MapProjection::W + 2 * MapProjection::PAD ?>" height="<?= MapProjection::H ?>"/>
         <?php foreach ($near as $c): if (in_array([$c['x'], $c['y']], array_values($ends), true)) { continue; } ?>
         <circle class="trip-map__city" cx="<?= $c['x'] ?>" cy="<?= $c['y'] ?>" r="<?= round(2.5 * $k, 3) ?>"/>
         <?php if (count($near) <= 25): ?><text class="trip-map__name" x="<?= round($c['x'] + 6 * $k, 2) ?>" y="<?= round($c['y'] + 4 * $k, 2) ?>" font-size="<?= round(11 * $k, 3) ?>" stroke-width="<?= round(3 * $k, 3) ?>"><?= $this->e($this->name($c)) ?></text><?php endif ?>
