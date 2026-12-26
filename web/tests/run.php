@@ -175,6 +175,18 @@ check(!Travel::quote('plane', 200)['available'] && Travel::quote('plane', 900)['
 check(JobBoard::allowedMinutes(300) > 300 / 65 * 60, 'trabajos: el plazo cubre la conducción');
 check(JobBoard::allowedMinutes(1300) >= 1300 / 65 * 60 + 660, 'trabajos: un porte largo incluye el descanso diario');
 
+// 8b. Economía: que conducir para otros dé para vivir y tener camión propio compense
+use Ets2Economy\Domain\Economy;
+$month = 4200;
+$freight = $month * 215;
+$driver = Economy::pay($freight, false);
+check($driver === (int) round($freight * 0.45) && Economy::pay($freight, true) === $freight, 'economía: el asalariado cobra su parte y el dueño todo');
+$owner = $freight - Economy::fuel($month) - 10 * $month - 10 * $month - 25000; // peajes, mantenimiento y seguro a terceros con carga
+check($owner - 66000 > $driver, 'economía: con camión propio y la cuota de uno usado se gana más que de asalariado');
+check($owner - 145000 > 0.95 * $driver, 'economía: con la cuota de uno nuevo no se pierde frente al asalariado');
+check(Economy::fuel(100, 30) === 30 * 135 && Economy::fuel(100, 1) === 15 * 135 && Economy::fuel(100) === 32 * 135, 'economía: gasóleo medido, mínimo y estimado');
+check(Economy::fine('red_signal') === 10000 && Economy::fine('otra') === 5000, 'economía: multas por infracción');
+
 // 9. Mercado de vehículos: valoración y precios
 use Ets2Economy\Domain\VehicleMarket;
 use Ets2Economy\Web\App;
@@ -369,13 +381,30 @@ check(count($reached) === count($tsv), 'mapa: hay ruta entre cualquier par de ci
 
 // Historial de viajes: cada aviso del registro en una frase, también con datos incompletos o de tipos inesperados
 $tv = new \Ets2Economy\Web\View(new I18n('es'), '', 'panel.trip', [], null);
-check($tv->tripEvent('fine', ['fine.offence' => 'crash', 'fine.amount' => 80]) === 'Accidente · 80 €', 'viajes: multa conocida');
-check($tv->tripEvent('fine', ['fine.offence' => ['x']]) === 'Otra infracción · 0 €', 'viajes: multa desconocida');
+check($tv->tripEvent('fine', ['fine.offence' => 'crash', 'fine.amount' => 80]) === 'Accidente · 100 v€', 'viajes: multa conocida');
+check($tv->tripEvent('fine', ['fine.offence' => ['x']]) === 'Otra infracción · 50 v€', 'viajes: multa desconocida');
 check($tv->tripEvent('cargo_damage', ['from' => 0, 'to' => 0.035]) === 'Del 0,0 % al 3,5 %', 'viajes: daños de la carga');
 check($tv->tripEvent('tacho_infringement', ['code' => 'x', 'text_es' => 'Sin pausa']) === 'Sin pausa', 'viajes: infracción del tacógrafo');
 check($tv->tripEvent('truck_damage', ['parts' => ['cabin' => 0.0125, 'chassis' => 0.008]]) === 'Cabina +1,3 %, Chasis +0,8 %', 'viajes: golpe en el camión');
 check($tv->tripDuration(['started_game_min' => 0, 'finished_game_min' => 665]) === null, 'viajes: sin hora de salida no se inventa la duración');
 check($tv->tripCity(['from_name' => null, 'from_city' => 'san_x'], 'from') === 'San x', 'viajes: ciudad que la web no conoce');
+
+// Taller y desgaste
+use Ets2Economy\Domain\VehicleState;
+use Ets2Economy\Domain\Workshop;
+check(VehicleState::plate('1234 BCD|spain') === '1234BCD' && VehicleState::plate(' 1234-bcd ') === '1234BCD' && VehicleState::plate(null) === '', 'taller: matrícula de la partida y de la web');
+$wear = VehicleState::kmWear('truck', 1000, false);
+check(array_keys($wear) === VehicleState::PARTS['truck'] && abs($wear['wheels'] - 0.01) < 1e-9, 'taller: desgaste por kilómetros');
+$late = VehicleState::kmWear('truck', 1000, true);
+check($late['engine'] === $wear['engine'] * VehicleState::OVERDUE_FACTOR && $late['wheels'] === $wear['wheels'], 'taller: sin revisión se gastan más motor y caja');
+check(VehicleState::serviceIn(['last_service_km' => 1000, 'odometer_km' => 32000]) === -1000, 'taller: revisión pasada');
+check(array_keys(VehicleState::wear(['kind' => 'trailer', 'wear_body' => '0.2'])) === ['body', 'chassis', 'wheels'], 'taller: piezas de un remolque');
+check(Workshop::repairCost(['chassis' => 2000000, 'wheels' => 500000], ['chassis' => 0.1, 'wheels' => 0.1]) === 100000, 'taller: piezas reparadas y neumáticos en proporción');
+check($tv->vehicleLog(['kind' => 'damage', 'data' => ['parts' => ['cabin' => 0.045]]]) === 'Cabina +4,5 %' && $tv->vehicleLog(['kind' => 'repair', 'data' => ['parts' => ['engine' => 0.1]]]) === 'Motor −10,0 %'
+    && $tv->vehicleLog(['kind' => 'fine', 'data' => []]) === 'Otra infracción', 'taller: historial del vehículo');
+foreach (['damage', 'fine', 'repair', 'renew', 'service', 'charge', 'upgrade'] as $k) {
+    check($tv->t('vlog.' . $k) !== 'vlog.' . $k, "taller: nombre del apunte {$k}");
+}
 
 echo ($tests - $failures) . "/{$tests} tests OK\n";
 exit($failures ? 1 : 0);

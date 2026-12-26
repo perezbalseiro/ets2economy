@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Ets2Economy\Domain;
 
 /**
- * Reinicio de la cuenta: el jugador vuelve al estado de recién registrado (fondos iniciales, carnet C y CAP, sin propiedades)
+ * Reinicio de la cuenta: el jugador vuelve al estado de recién registrado (fondos iniciales, permiso C + CAP, sin propiedades)
  * y conserva lo que no es de la partida: acceso, foto, DLC detectados y tokens del programa de Windows.
  */
 final class Restart

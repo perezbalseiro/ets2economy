@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace Ets2Economy\Web;
 
+use Ets2Economy\Domain\Economy;
+
 /**
  * Renderiza plantillas PHP dentro del layout. Las plantillas usan $this->e(), $this->t(), $this->url()...
  * Cada página fija su SEO con $meta: title, description, robots, jsonld, alternates (por idioma), canonical.
@@ -124,13 +126,13 @@ final class View
     }
 
     /** Un aviso del registro de un viaje, en una frase. */
-    public function tripEvent(string $type, array $d): string
+    public function tripEvent(string $type, array $d, ?int $charged = null): string
     {
         $text = static fn (string $k): string => is_scalar($d[$k] ?? null) ? mb_substr((string) $d[$k], 0, 200) : '';
         $num = static fn (string $k): float => is_numeric($d[$k] ?? null) ? (float) $d[$k] : 0.0;
         $offence = 'trips.fine.' . $text('fine.offence');
         return match ($type) {
-            'fine' => $this->t($this->i18n->has($offence) ? $offence : 'trips.fine.generic') . ' · ' . $this->num($num('fine.amount')) . ' €',
+            'fine' => $this->t($this->i18n->has($offence) ? $offence : 'trips.fine.generic') . ' · ' . $this->money($charged ?? Economy::fine($text('fine.offence'))),
             'tollgate' => $this->num($num('pay.amount')) . ' €',
             'ferry', 'train' => $text('source.name') . ' → ' . $text('target.name') . ' · ' . $this->num($num('pay.amount')) . ' €',
             'refuel' => $num('litres') > 0 ? $this->num($num('litres')) . ' l' : '',
@@ -215,6 +217,8 @@ final class View
         $route = ($r['from_name'] ?? null) ? $this->name($r, 'from_name') . ' → ' . $this->name($r, 'to_name') : '';
         return match (true) {
             $r['reference_type'] === 'job' => $this->t('ledger.job', ['id' => $r['reference_id'], 'route' => $route]),
+            in_array($r['reference_type'], ['fuel', 'toll'], true) => $this->t('ledger.' . $r['reference_type'], ['id' => $r['reference_id'], 'route' => $route]),
+            $r['reference_type'] === 'fine' => $this->t('ledger.fine'),
             $r['reference_type'] === 'trip' => $this->t('ledger.trip', ['mode' => mb_strtolower($this->t('travel.mode_' . $r['trip_mode'])), 'route' => $route]),
             $r['reference_type'] === 'license' && preg_match('/^Curso (\S+)$/', $r['description'], $m) === 1 => $this->t('ledger.license', ['code' => $m[1]]),
             $r['reference_type'] === 'license_exam' && preg_match('/^Tasa de examen (\S+)$/', $r['description'], $m) === 1 => $this->t('ledger.license_exam', ['code' => $m[1]]),

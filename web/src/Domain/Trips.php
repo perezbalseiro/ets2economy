@@ -66,10 +66,35 @@ final class Trips
         return (float) $q->fetchColumn();
     }
 
-    /** La entrega ha liquidado un trabajo de la bolsa. */
-    public function markPaid(int $tripId, int $jobId, int $cents): void
+    /** Lo que ha gastado el camión en el viaje. Los peajes incluyen los barcos y trenes. @return array{km:float, litres:float, toll_cents:int} */
+    public function running(int $tripId): array
     {
-        $this->db->prepare('UPDATE trips SET job_id = ?, paid_cents = ? WHERE id = ?')->execute([$jobId, $cents, $tripId]);
+        $q = $this->db->prepare('SELECT distance_km, fuel_used_l FROM trips WHERE id = ?');
+        $q->execute([$tripId]);
+        $t = $q->fetch();
+        $q = $this->db->prepare("SELECT payload FROM telemetry_events WHERE trip_id = ? AND event_type IN ('tollgate', 'ferry', 'train')");
+        $q->execute([$tripId]);
+        $toll = 0;
+        foreach ($q->fetchAll(\PDO::FETCH_COLUMN) as $payload) {
+            $toll += (int) round(100 * min(2000.0, max(0.0, self::number(((array) json_decode($payload, true))['pay.amount'] ?? null))));
+        }
+        return ['km' => (float) $t['distance_km'], 'litres' => (float) $t['fuel_used_l'], 'toll_cents' => $toll];
+    }
+
+    /** ¿Se hizo con un camión propio o alquilado en la web? null si no llegó ninguna muestra y no se sabe. */
+    public function ownTruck(int $tripId): ?bool
+    {
+        $q = $this->db->prepare('SELECT truck_vehicle_id, last_sample IS NULL AS blind FROM trips WHERE id = ?');
+        $q->execute([$tripId]);
+        $t = $q->fetch();
+        return $t['truck_vehicle_id'] !== null ? true : ($t['blind'] ? null : false);
+    }
+
+    /** La entrega ha liquidado un trabajo de la bolsa. @param array{pay_cents:int, fuel_cents:int, toll_cents:int} $paid */
+    public function markPaid(int $tripId, int $jobId, array $paid): void
+    {
+        $this->db->prepare('UPDATE trips SET job_id = ?, paid_cents = ?, fuel_cents = ?, toll_cents = ? WHERE id = ?')
+            ->execute([$jobId, $paid['pay_cents'], $paid['fuel_cents'], $paid['toll_cents'], $tripId]);
     }
 
     /** Actualiza el viaje en curso con una muestra del programa (llega una cada 5 s). */
@@ -181,15 +206,16 @@ final class Trips
         return $q->fetch() ?: null;
     }
 
-    /** Lo que pasó en el viaje, en orden. @return list<array{type:string, game_time:int, data:array}> */
+    /** Lo que pasó en el viaje, en orden. @return list<array{type:string, game_time:int, data:array, charged:?int}> */
     public function log(int $tripId): array
     {
         $q = $this->db->prepare(
-            "SELECT event_type, game_time_min, payload FROM telemetry_events
+            "SELECT event_type, game_time_min, payload, charged_cents FROM telemetry_events
              WHERE trip_id = ? AND event_type NOT IN ('job_started', 'job_delivered', 'job_cancelled', 'tacho_summary') ORDER BY game_time_min, id"
         );
         $q->execute([$tripId]);
-        return array_map(static fn (array $r) => ['type' => $r['event_type'], 'game_time' => (int) $r['game_time_min'], 'data' => (array) json_decode($r['payload'], true)], $q->fetchAll());
+        return array_map(static fn (array $r) => ['type' => $r['event_type'], 'game_time' => (int) $r['game_time_min'], 'data' => (array) json_decode($r['payload'], true),
+            'charged' => $r['charged_cents'] === null ? null : (int) $r['charged_cents']], $q->fetchAll());
     }
 
     /** Recorrido en coordenadas del mapa de la web. @return list<array{0:float, 1:float, 2:int}> [x, y, minuto del juego] */
@@ -216,7 +242,7 @@ final class Trips
         $career = $q->fetch();
         $q = $this->db->prepare(
             "SELECT COALESCE(SUM(e.event_type = 'fine'), 0) AS fines, COALESCE(SUM(e.event_type = 'tacho_infringement'), 0) AS infringements,
-                    COALESCE(SUM(IF(e.event_type = 'fine', JSON_EXTRACT(e.payload, '$.\"fine.amount\"') + 0, 0)), 0) AS fines_amount
+                    COALESCE(SUM(e.charged_cents), 0) AS fines_cents
              FROM telemetry_events e JOIN trips t ON t.id = e.trip_id WHERE t.player_id = ?"
         );
         $q->execute([$playerId]);

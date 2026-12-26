@@ -10,7 +10,7 @@ namespace Ets2Economy\Domain;
 final class Damages
 {
     /** Lo más que se puede descontar, sobre el pago del trabajo. */
-    public const CAP = 0.30;
+    public const CAP = Economy::DAMAGE_CAP;
 
     public function __construct(private readonly \PDO $db, private readonly Ledger $ledger)
     {

@@ -10,7 +10,7 @@ namespace Ets2Economy\Domain;
 final class Workshop
 {
     /** Reparar una pieza destrozada del todo cuesta esta parte de su precio. */
-    public const REPAIR_FACTOR = 0.25;
+    public const REPAIR_FACTOR = Economy::REPAIR_FACTOR;
     /** Mano de obra al cambiar una pieza. Los neumáticos la llevan en el precio. */
     public const LABOUR = 0.10;
     /** Precio de la revisión, sobre el de motor y caja (o el chasis de un remolque). */

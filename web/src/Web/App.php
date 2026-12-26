@@ -430,6 +430,7 @@ final class App
         $job = $board->active((int) $p['id']);
         return $v->render('panel/jobs', [
             'offers' => $offers,
+            'own' => JobBoard::ownTruck($p),
             'job' => $job,
             'city' => $this->city($p['current_city']),
             'simulate' => !empty($this->cfg['alpha_simulation']),
