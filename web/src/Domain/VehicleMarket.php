@@ -361,44 +361,6 @@ final class VehicleMarket
         }
     }
 
-    /** Monta una pieza o mejora del catálogo del modelo (o una rueda común). La pieza que había se desecha. */
-    public function installPart(array $player, int $vehicleId, int $partId): void
-    {
-        $this->tx(function () use ($player, $vehicleId, $partId) {
-            $v = $this->own($player, $vehicleId, true);
-            $part = $this->catalog->part($partId) ?? throw new GameError('err.part_unknown');
-            if (!in_array($part['model_code'], [$v['model_code'], $this->catalog->genericFor((string) $v['model_code'])], true)) {
-                throw new GameError('err.part_unfit');
-            }
-            $this->checkDlc($player, $part['dlc']);
-            $current = $this->installed($vehicleId)[$part['slot']] ?? null;
-            if ($current && (int) $current['id'] === $partId) {
-                throw new GameError('err.part_same');
-            }
-            if ($part['suitable_for']) {
-                $mounted = array_column($this->installed($vehicleId), 'unit');
-                if (!array_intersect(explode(',', $part['suitable_for']), $mounted)) {
-                    throw new GameError('err.part_unfit');
-                }
-            }
-            $price = (int) $part['price_cents'];
-            $cash = $this->ledger->account('player', (int) $player['id'], 'cash');
-            if ($this->ledger->balanceForUpdate($cash) < $price) {
-                throw new GameError('err.no_money');
-            }
-            if ($price > 0) {
-                $this->ledger->post($this->label($vehicleId) . ' · ' . $part['name'], [$cash => -$price,
-                    $this->ledger->account('system', null, 'workshop') => $price], 'vehicle_part', $vehicleId, (int) $player['game_time_min']);
-            }
-            $this->db->prepare('REPLACE INTO vehicle_installed_parts (vehicle_id, slot, part_id) VALUES (?, ?, ?)')
-                ->execute([$vehicleId, $part['slot'], $partId]);
-            if (in_array($part['slot'], ['engine', 'transmission', 'cabin', 'body', 'chassis'], true)) {
-                $this->state->renew($vehicleId, $part['slot']);
-            }
-            $this->refreshValue($vehicleId);
-        });
-    }
-
     // ------------------------------------------------------------------ concesionario
 
     /**
@@ -465,14 +427,15 @@ final class VehicleMarket
         return $id;
     }
 
-    private function refreshValue(int $vehicleId): void
+    /** El valor a nuevo es la suma de las piezas montadas. */
+    public function refreshValue(int $vehicleId): void
     {
         $this->db->prepare('UPDATE vehicles SET new_value_cents = (SELECT COALESCE(SUM(p.price_cents), 0) FROM vehicle_installed_parts ip
                             JOIN vehicle_parts p ON p.id = ip.part_id WHERE ip.vehicle_id = ?) WHERE id = ?')->execute([$vehicleId, $vehicleId]);
     }
 
     /** Vehículo del jugador, bloqueado. $free: que no esté anunciado ni alquilado a otro. */
-    private function own(array $player, int $vehicleId, bool $free): array
+    public function own(array $player, int $vehicleId, bool $free): array
     {
         $q = $this->db->prepare("SELECT * FROM vehicles WHERE id = ? AND owner_type = 'player' AND owner_id = ? FOR UPDATE");
         $q->execute([$vehicleId, $player['id']]);
@@ -509,7 +472,7 @@ final class VehicleMarket
     }
 
     /** Concepto contable: modelo y matrícula. */
-    private function label(int $vehicleId): string
+    public function label(int $vehicleId): string
     {
         $q = $this->db->prepare('SELECT model, plate FROM vehicles WHERE id = ?');
         $q->execute([$vehicleId]);

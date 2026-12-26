@@ -450,6 +450,40 @@ check($tv->tripEvent('truck_damage', ['parts' => ['cabin' => 0.0125, 'chassis' =
 check($tv->tripDuration(['started_game_min' => 0, 'finished_game_min' => 665]) === null, 'viajes: sin hora de salida no se inventa la duración');
 check($tv->tripCity(['from_name' => null, 'from_city' => 'san_x'], 'from') === 'San x', 'viajes: ciudad que la web no conoce');
 
+// Tienda: compatibilidad de las piezas y cambios que arrastra una compra
+use Ets2Economy\Domain\PartFit;
+use Ets2Economy\Domain\Store;
+$piece = static fn (int $id, string $slot, string $unit, int $euros, ?string $for = null) => ['id' => $id, 'slot' => $slot, 'unit' => $unit, 'code' => "{$slot}/{$unit}",
+    'name' => $unit, 'name_en' => $unit, 'price_cents' => $euros * 100, 'suitable_for' => $for];
+$stock = [
+    'chassis' => [$piece(1, 'chassis', '4x2', 100), $piece(2, 'chassis', '6x2', 200), $piece(3, 'chassis', '8x4', 300)],
+    'accessory/sideskirt' => [$piece(4, 'accessory/sideskirt', 'paint', 20, '4x2'), $piece(5, 'accessory/sideskirt', 'paint_6x2', 30, '6x2'), $piece(6, 'accessory/sideskirt', 'robust_6x2', 5, '6x2')],
+    'accessory/f_bumper' => [$piece(7, 'accessory/f_bumper', 'paint', 40), $piece(8, 'accessory/f_bumper', 'low', 40)],
+    'accessory/b_grill' => [$piece(9, 'accessory/b_grill', 'led', 10, 'paint,low'), $piece(10, 'accessory/b_grill', 'badge', 10, 'v8')],
+    'r_hub' => [$piece(11, 'r_hub', 'hub', 10, '*')],
+    'r_tire' => [$piece(12, 'r_tire', 'wide', 10, '4x2')],
+];
+$fit = new PartFit($stock, PartFit::unitsOf(['accessory/c_badge/v8', 'wheel/r_disc/steel']));
+$on = ['chassis' => $stock['chassis'][0], 'accessory/sideskirt' => $stock['accessory/sideskirt'][0]];
+check(PartFit::unitsOf(['wheel/trailer_wheel/r_tire/x', 'badge/a']) === ['trailer_wheel/r_tire' => ['x'], 'badge' => ['a']], 'tienda: hueco de un código del juego');
+check($fit->supports($stock['accessory/b_grill'][0]) === ['accessory/f_bumper'] && !$fit->fits($stock['accessory/b_grill'][0], $on),
+    'tienda: un faldón que se llama igual que el parachoques no vale como parachoques');
+check($fit->fits($stock['r_hub'][0], []) && $fit->fits($stock['chassis'][0], []), 'tienda: sin lista o con * encaja siempre');
+check($fit->fits($stock['accessory/b_grill'][1], $on, ['accessory/c_badge' => ['v8']]) && !$fit->fits($stock['accessory/b_grill'][1], $on), 'tienda: cuentan las piezas de serie que no se venden');
+$c = Store::consequences($fit, $on, 'chassis', $stock['chassis'][1], $stock, []);
+check(array_column(array_column($c['replaced'], 'new'), 'id') === [5] && $c['removed'] === [], 'tienda: cambiar el chasis cambia el faldón por el más parecido, no por el más barato');
+$c = Store::consequences($fit, $on, 'chassis', $stock['chassis'][2], $stock, []);
+check($c['replaced'] === [] && array_column($c['removed'], 'id') === [4], 'tienda: si no hay faldón compatible, se quita');
+$c = Store::consequences($fit, ['accessory/sideskirt' => $stock['accessory/sideskirt'][1]] + $on, 'accessory/f_bumper', $stock['accessory/f_bumper'][0], $stock, []);
+check($c === ['replaced' => [], 'removed' => []], 'tienda: lo que ya no encajaba de fábrica no se toca');
+$threw = null;
+try { Store::consequences($fit, $on + ['r_tire' => $stock['r_tire'][0]], 'chassis', $stock['chassis'][1], $stock, []); } catch (GameError $e) { $threw = $e->getMessage(); }
+check($threw === 'err.part_no_replacement', 'tienda: no deja el camión sin ruedas');
+check(Store::renews('engine') === 'engine' && Store::renews('trailer_wheel/r_tire') === 'wheels' && Store::renews('accessory/tank') === null, 'tienda: qué queda a estrenar');
+check(Store::category('accessory/toyhang') === 'decor' && Store::category('trailer_wheel/f_hub') === 'wheels' && Store::category('accessory/sideskirt') === 'exterior', 'tienda: secciones');
+
+check($tv->vehicleLog(['kind' => 'upgrade', 'data' => ['slot' => 'engine', 'name' => 'DC13']]) === 'Motor: DC13', 'tienda: la compra en el historial del vehículo');
+
 // Taller y desgaste
 use Ets2Economy\Domain\VehicleState;
 use Ets2Economy\Domain\Workshop;
