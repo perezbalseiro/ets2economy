@@ -32,13 +32,17 @@ foreach ($options as $slot => $list) {
       <article class="card">
         <dl class="kv">
           <div><dt><?= $this->te('vehicle.new_value') ?></dt><dd><?= $this->money($veh['new_value_cents']) ?></dd></div>
+          <?php if ($own): ?>
           <div><dt><?= $this->te('fleet.paid') ?></dt><dd><?= $veh['purchase_price_cents'] !== null ? $this->money($veh['purchase_price_cents']) : '—' ?></dd></div>
           <div><dt><?= $this->te('fleet.dealer_offer') ?></dt><dd><?= $this->money($offer) ?></dd></div>
           <?php if ($loan): ?><div><dt><?= $this->te('bank.on_vehicle') ?></dt><dd><a href="<?= $this->url('panel.loan', ['slug' => $loan['id']]) ?>"><?= $this->money($loan['left_cents']) ?></a></dd></div><?php endif ?>
+          <?php endif ?>
         </dl>
       </article>
       <article class="card">
-        <?php if ($listed): ?><p class="muted small"><?= $this->te('fleet.listed_lock') ?></p>
+        <?php if ($rental): ?><p><?= $this->te($own ? 'rental.to' : 'rental.terms', ['renter' => $rental['renter_name'], 'rent' => $this->money($rental['rent_cents'])]) ?></p>
+          <p><a href="<?= $this->url('panel.fleet') ?>"><?= $this->te('panel.fleet') ?> →</a></p>
+        <?php elseif ($listed): ?><p class="muted small"><?= $this->te('fleet.listed_lock') ?></p>
           <p><a href="<?= $this->url('panel.fleet') ?>"><?= $this->te('panel.fleet') ?> →</a></p>
         <?php else: ?><?= $this->include('partials/vehicle_sell', ['v' => $veh, 'offer' => $offer, 'loan' => $loan]) ?><?php endif ?>
       </article>
@@ -53,7 +57,7 @@ foreach ($options as $slot => $list) {
       </table></div>
     </section>
 
-    <?php if (!$listed): ?>
+    <?php if (!$listed && !$rental): ?>
     <section class="section">
       <h2 class="section__title"><?= $this->te('fleet.upgrades') ?></h2>
       <p class="muted"><?= $this->te('fleet.upgrades_lead') ?></p>

@@ -201,6 +201,20 @@ foreach ([0, 50000, 200000, 500000, 900000, 1500000] as $km) {
     $prev = $o;
 }
 check($monotone, 'mercado: la oferta baja con los kilómetros');
+use Ets2Economy\Domain\Garages;
+use Ets2Economy\Domain\Rentals;
+check(Rentals::vehicleRent(12000000) === 180000 && Rentals::vehicleRent(100000) === Rentals::VEHICLE_MIN_CENTS, 'alquiler: 1,5 % al mes con mínimo');
+check(Rentals::garageRent(14000000) === 70000, 'alquiler: garaje al 0,5 % al mes');
+check(Garages::value(10000000, 5) === 15500000 && Garages::buyback(10000000, 3) === 8500000, 'garajes: valor ampliado y recompra');
+check(VehicleMarket::askingPrices(500000, 0) === [500000, null] && VehicleMarket::askingPrices(0, 9000) === [null, 9000], 'anuncios: venta, alquiler o los dos');
+foreach ([[0, 0], [50, 0], [500000, 50]] as $pair) {
+    try {
+        VehicleMarket::askingPrices(...$pair);
+        check(false, 'anuncios: precio no válido ' . implode('/', $pair));
+    } catch (\Ets2Economy\Domain\GameError) {
+        check(true, 'anuncios: precio no válido');
+    }
+}
 check(VehicleMarket::dealerOffer($nv, 400000) > 0.40 * $nv && VehicleMarket::dealerOffer($nv, 400000) < 0.50 * $nv, 'mercado: 400.000 km ≈ 44 %');
 check(VehicleMarket::dealerOffer($nv, 9000000) === (int) floor($nv * VehicleMarket::RESIDUAL_MIN), 'mercado: suelo de valor residual');
 check(VehicleMarket::dealerOffer($nv, 300000, 0.4) < VehicleMarket::dealerOffer($nv, 300000), 'mercado: el desgaste baja la oferta');

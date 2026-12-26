@@ -103,7 +103,7 @@ return [
     'bank.row.missed' => 'Unpaid',
     'bank.see' => 'See the loan',
     'bank.on_vehicle' => 'Owed to the bank',
-    'bank.lien_note' => 'It is financed: you cannot sell it to another player until the loan is settled.',
+    'bank.lien_note' => 'It is financed: you can rent it out to another player, but not sell it to one until the loan is settled.',
     'bank.sale_note' => 'The cost of settling the loan is taken from it.',
     'transfer.bank' => 'Repossessed by the bank',
     'ledger.loan_grant' => 'Bank loan: {v}',

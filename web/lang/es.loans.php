@@ -103,7 +103,7 @@ return [
     'bank.row.missed' => 'Sin pagar',
     'bank.see' => 'Ver el préstamo',
     'bank.on_vehicle' => 'Debes al banco',
-    'bank.lien_note' => 'Está financiado: no puedes venderlo a otro jugador hasta cancelar el préstamo.',
+    'bank.lien_note' => 'Está financiado: puedes alquilarlo a otro jugador, pero no vendérselo hasta cancelar el préstamo.',
     'bank.sale_note' => 'De ahí se descuenta lo que cuesta cancelar el préstamo.',
     'transfer.bank' => 'Embargo del banco',
     'ledger.loan_grant' => 'Préstamo del banco: {v}',
