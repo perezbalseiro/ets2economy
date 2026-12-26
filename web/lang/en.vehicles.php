@@ -71,7 +71,7 @@ return [
     'fleet.description' => 'Description (optional)',
     'fleet.listed' => 'Listed for {price}',
     'fleet.withdraw' => 'Withdraw listing',
-    'fleet.workshop' => 'Workshop and details',
+    'fleet.details' => 'Full details',
     'fleet.paid' => 'You paid',
     'fleet.installed' => 'Fitted parts',
     'fleet.upgrades' => 'Workshop: change parts and upgrades',

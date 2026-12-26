@@ -209,6 +209,24 @@ check(VehicleMarket::dealerPrice($nv, 0) <= 0.95 * $nv, 'mercado: un usado nunca
 check(App::cents('45.000') === 4500000 && App::cents('45000,50') === 4500050 && App::cents('1.250,5 €') === 125050 && App::cents('1.250,5 v€') === 125050 && App::cents('v€45') === 4500 && App::cents('abc') === 0,
     'mercado: importes escritos por el jugador');
 
+// Seguros: primas, revisión anual y reclamación por la carga
+use Ets2Economy\Domain\Insurance;
+check(Insurance::base('full', 'truck', 20000000) === 700000 && Insurance::base('full', 'truck', 5000000) === 350000, 'seguros: todo riesgo, 3,5 % del valor con un mínimo');
+check(Insurance::premium(180000, 125, 10) === 247500, 'seguros: prima con coeficiente y recargo');
+$clean = ['bonus' => 100, 'clean_years' => 0, 'floor_years' => 0, 'claims' => 0, 'offences' => 0];
+check(Insurance::review($clean, true)['bonus'] === 95 && Insurance::review($clean, false)['bonus'] === 100, 'seguros: un año limpio solo cuenta estando asegurado');
+check(Insurance::review(['claims' => 2] + $clean, true)['bonus'] === 156, 'seguros: dos partes, 1,25 por 1,25');
+check(Insurance::review(['claims' => 50] + $clean, true)['bonus'] === Insurance::BONUS_MAX, 'seguros: tope del coeficiente');
+check(Insurance::review(['bonus' => 50, 'floor_years' => 3, 'claims' => 1] + $clean, true)['bonus'] === 50, 'seguros: primer parte perdonado tras 3 años en el mínimo');
+check(Insurance::review(['bonus' => 195, 'clean_years' => 1] + $clean, true)['bonus'] === 100, 'seguros: dos años limpios borran la subida');
+check(Insurance::review(['offences' => 75] + $clean, true)['surcharge'] === Insurance::SURCHARGE_MAX, 'seguros: tope del recargo por multas');
+for ($d = $clean, $y = 0; $y < 20; $y++) {
+    $d = Insurance::review($d, true);
+}
+check($d['bonus'] === Insurance::BONUS_MIN, 'seguros: el coeficiente no baja del mínimo');
+check(Insurance::goodsClaim(0.029, 20000, 100000) === 0 && Insurance::goodsClaim(0.05, 20000, 100000) === 100000 && Insurance::goodsClaim(0.5, 20000, 100000) === 200000,
+    'seguros: la carga se reclama desde el 3 % y como mucho dos fletes');
+
 // 10. Seguridad: TOTP (vectores de la RFC 6238), cifrado de secretos, QR, contraseñas y cabeceras
 use Ets2Economy\Security\Auth;
 use Ets2Economy\Security\Headers;
@@ -388,6 +406,23 @@ check($tv->tripEvent('tacho_infringement', ['code' => 'x', 'text_es' => 'Sin pau
 check($tv->tripEvent('truck_damage', ['parts' => ['cabin' => 0.0125, 'chassis' => 0.008]]) === 'Cabina +1,3 %, Chasis +0,8 %', 'viajes: golpe en el camión');
 check($tv->tripDuration(['started_game_min' => 0, 'finished_game_min' => 665]) === null, 'viajes: sin hora de salida no se inventa la duración');
 check($tv->tripCity(['from_name' => null, 'from_city' => 'san_x'], 'from') === 'San x', 'viajes: ciudad que la web no conoce');
+
+// Taller y desgaste
+use Ets2Economy\Domain\VehicleState;
+use Ets2Economy\Domain\Workshop;
+check(VehicleState::plate('1234 BCD|spain') === '1234BCD' && VehicleState::plate(' 1234-bcd ') === '1234BCD' && VehicleState::plate(null) === '', 'taller: matrícula de la partida y de la web');
+$wear = VehicleState::kmWear('truck', 1000, false);
+check(array_keys($wear) === VehicleState::PARTS['truck'] && abs($wear['wheels'] - 0.01) < 1e-9, 'taller: desgaste por kilómetros');
+$late = VehicleState::kmWear('truck', 1000, true);
+check($late['engine'] === $wear['engine'] * VehicleState::OVERDUE_FACTOR && $late['wheels'] === $wear['wheels'], 'taller: sin revisión se gastan más motor y caja');
+check(VehicleState::serviceIn(['last_service_km' => 1000, 'odometer_km' => 32000]) === -1000, 'taller: revisión pasada');
+check(array_keys(VehicleState::wear(['kind' => 'trailer', 'wear_body' => '0.2'])) === ['body', 'chassis', 'wheels'], 'taller: piezas de un remolque');
+check(Workshop::repairCost(['chassis' => 2000000, 'wheels' => 500000], ['chassis' => 0.1, 'wheels' => 0.1]) === 100000, 'taller: piezas reparadas y neumáticos en proporción');
+check($tv->vehicleLog(['kind' => 'damage', 'data' => ['parts' => ['cabin' => 0.045]]]) === 'Cabina +4,5 %' && $tv->vehicleLog(['kind' => 'repair', 'data' => ['parts' => ['engine' => 0.1]]]) === 'Motor −10,0 %'
+    && $tv->vehicleLog(['kind' => 'fine', 'data' => []]) === 'Otra infracción', 'taller: historial del vehículo');
+foreach (['damage', 'fine', 'repair', 'renew', 'service', 'charge', 'upgrade'] as $k) {
+    check($tv->t('vlog.' . $k) !== 'vlog.' . $k, "taller: nombre del apunte {$k}");
+}
 
 echo ($tests - $failures) . "/{$tests} tests OK\n";
 exit($failures ? 1 : 0);
