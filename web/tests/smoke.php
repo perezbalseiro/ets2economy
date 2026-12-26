@@ -7,6 +7,7 @@ declare(strict_types=1);
 require __DIR__ . '/../src/autoload.php';
 
 use Ets2Economy\Db;
+use Ets2Economy\Domain\Companies;
 use Ets2Economy\Domain\GameError;
 use Ets2Economy\Domain\JobBoard;
 use Ets2Economy\Domain\Ledger;
@@ -170,15 +171,50 @@ $fails = static function (callable $do): ?string {
 };
 $balances = static fn (): array => array_column($wallets->all($new['player_id']), 'balance', 'scope');
 $cash = $balances()['personal'];
+check($player()['company_cash_cents'] === null, 'cabecera: sin empresa no hay segundo saldo');
 check(array_keys($balances()) === ['personal'] && $wallets->business($new['player_id'])['scope'] === 'personal', 'cuentas: sin empresa, solo la personal');
 check($fails(static fn () => $wallets->transfer($new['player_id'], 'personal', 'company', 100)) === 'err.no_company', 'cuentas: sin empresa no hay traspasos');
-$db->prepare("INSERT INTO companies (owner_player_id, name, slug, hq_city) VALUES (?, 'Transportes Prueba', 'transportes-prueba', 'valencia')")->execute([$new['player_id']]);
-check($balances() === ['personal' => $cash, 'company' => 0] && $wallets->business($new['player_id'])['scope'] === 'company', 'cuentas: la de la empresa empieza a cero y la personal no cambia');
+$companies = new Companies($db, new Ledger($db));
+$create = static fn (string $name, int $capital = 1_000_000, int $driver = 40): ?string => $fails(static fn () => $companies->create($player(), $name, 'valencia', $capital, $driver, 25));
+check($create('<b>') === 'err.company_name' && $create('Prueba', 100) === 'err.company_capital' && $create('Prueba', 1_000_000, 101) === 'err.company_share' && $create('Prueba', $cash) === 'err.company_money', 'empresa: datos no válidos');
+preg_match('/_csrf" value="(\w+)/', http('GET', '/es/panel/empresa')[1], $m);
+http('POST', '/es/panel/empresa', http_build_query(['_csrf' => $m[1] ?? '', 'action' => 'create', 'name' => 'Transportes Peña & Hijos', 'city' => 'valencia', 'capital' => '10.000', 'driver_share' => '40', 'profit_share' => '25']), ['Content-Type: application/x-www-form-urlencoded']);
+check(($wallets->company($new['player_id'])['slug'] ?? '') === 'transportes-pena-hijos' && $create('Otra') === 'err.company_exists', 'empresa: alta desde la web, una por jugador');
+$cash -= Companies::FEE_CENTS + 1_000_000;
+check($balances() === ['personal' => $cash, 'company' => 1_000_000] && $wallets->business($new['player_id'])['scope'] === 'company', 'empresa: el capital pasa a su cuenta');
 $wallets->transfer($new['player_id'], 'personal', 'company', 250_000);
-check($balances() === ['personal' => $cash - 250_000, 'company' => 250_000], 'cuentas: traspaso a la empresa');
-check($fails(static fn () => $wallets->transfer($new['player_id'], 'company', 'personal', 250_001)) === 'err.transfer_funds', 'cuentas: no se traspasa más de lo que hay');
+check($balances() === ['personal' => $cash - 250_000, 'company' => 1_250_000], 'cuentas: traspaso a la empresa');
+check($fails(static fn () => $wallets->transfer($new['player_id'], 'company', 'personal', 1_250_001)) === 'err.transfer_funds', 'cuentas: no se traspasa más de lo que hay');
 check($fails(static fn () => $wallets->transfer($new['player_id'], 'company', 'personal', -5)) === 'err.transfer_amount', 'cuentas: el importe es positivo');
 check($fails(static fn () => $wallets->transfer($new['player_id'], 'company', 'company', 5)) === 'err.transfer_same', 'cuentas: hacen falta dos distintas');
+
+// Un porte para la empresa: cobra ella, paga los gastos y reparte
+$cash -= 250_000;
+$offer = current(array_filter($board->offersIn($player()['current_city']), static fn (array $o): bool => in_array($o['required_license'], $licenses, true)));
+$board->accept($player(), (int) $offer['id']);
+$accepted = $board->active($new['player_id']);
+$job = ['cargo.id' => $accepted['cargo'], 'source.city.id' => $accepted['from_game'], 'destination.city.id' => $accepted['to_game']];
+$send($event('job_started', 2000, $job), $event('job_delivered', 2400, $job + ['distance.km' => (float) $accepted['distance_km'], 'delivery.time' => 400, 'cargo.damage' => 0]));
+$t = $db->query("SELECT * FROM trips WHERE job_id = {$accepted['id']}")->fetch();
+$profit = $t['paid_cents'] - $t['fuel_cents'] - $t['toll_cents'];
+check($profit > 0 && $t['fuel_cents'] > 0 && (int) $t['wage_cents'] === intdiv($profit * 40, 100), 'empresa: el conductor cobra su parte del beneficio');
+$now = ['personal' => $cash + $t['wage_cents'], 'company' => 1_250_000 + $profit - $t['wage_cents']];
+check($balances() === $now, 'empresa: el resto se queda en su cuenta');
+check([(int) $player()['cash_cents'], (int) $player()['company_cash_cents']] === array_values($now), 'empresa: saldos de la cabecera');
+check($companies->closeMonths($new['player_id']) === null, 'empresa: antes de acabar el mes no hay paga de beneficios');
+$db->prepare('UPDATE players SET game_time_min = game_time_min + 10080 WHERE id = ?')->execute([$new['player_id']]);
+$db->prepare('UPDATE insurance_policies SET auto_renew = 0 WHERE player_id = ?')->execute([$new['player_id']]);
+[$status, $body] = http('GET', '/es/panel/empresa');
+$paid = intdiv(($profit - $t['wage_cents']) * 25, 100);
+check($status === 200 && str_contains($body, 'Transportes Peña &amp; Hijos'), "empresa: página del panel ({$status})");
+check($balances() === ['personal' => $now['personal'] + $paid, 'company' => $now['company'] - $paid], 'empresa: al cerrar el mes el dueño cobra su parte');
+check($companies->closeMonths($new['player_id']) === null && count($companies->months((int) $wallets->company($new['player_id'])['id'])) === 1, 'empresa: el mes se cierra una vez');
+foreach (['/en/dashboard/company', '/es/empresas', '/es/empresas/transportes-pena-hijos', '/es/panel/trabajos', '/es/panel/economia', '/es/panel/taller', '/es/panel/seguros', "/es/panel/viajes/{$t['id']}", '/es/ciudades/valencia'] as $path) {
+    check(http('GET', $path)[0] === 200, "empresa: {$path}");
+}
+if (getenv('KEEP')) {
+    exit; // para mirar la web con estos datos
+}
 (new Restart($db, new Ledger($db)))->run($new['player_id'], 'madrid', 500_000);
 check($balances() === ['personal' => 500_000], 'cuentas: al reiniciar se cierra la empresa y queda el saldo inicial');
 check($one('SELECT COALESCE(SUM(amount_cents), 0) FROM ledger_postings') === '0', 'libro contable: cuadrado');

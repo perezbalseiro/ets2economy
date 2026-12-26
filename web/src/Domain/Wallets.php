@@ -53,6 +53,20 @@ final class Wallets
         return $this->get($playerId, $this->company($playerId) ? 'company' : 'personal');
     }
 
+    /**
+     * Cuenta con la que se paga un gasto del negocio, bloqueada hasta el fin de la transacción.
+     *
+     * @throws GameError si no le llega el dinero
+     */
+    public function payer(int $playerId, int $cents): int
+    {
+        $wallet = $this->business($playerId);
+        if ($this->ledger->balanceForUpdate($wallet['account']) < $cents) {
+            throw new GameError($wallet['scope'] === 'company' ? 'err.no_money_company' : 'err.no_money');
+        }
+        return $wallet['account'];
+    }
+
     /** Todas las del jugador con su saldo, la personal primero. @return list<array> */
     public function all(int $playerId): array
     {

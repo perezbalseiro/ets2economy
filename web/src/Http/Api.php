@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Ets2Economy\Http;
 
 use Ets2Economy\Domain\ClientRelease;
+use Ets2Economy\Domain\Companies;
 use Ets2Economy\Domain\Damages;
 use Ets2Economy\Domain\Dlcs;
 use Ets2Economy\Domain\Economy;
@@ -496,6 +497,7 @@ final class Api
             }
         }
         (new Rentals($this->db, $this->ledger))->settle((int) $player['id']);
+        (new Companies($this->db, $this->ledger))->closeMonths((int) $player['id']);
         $job = $this->activeJob($player);
         return ['accepted' => count($events), 'sync' => $this->syncKey($player, $job, $this->serverState($player, $job))];
     }

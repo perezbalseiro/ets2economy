@@ -98,11 +98,11 @@ final class Trips
         return $t['truck_vehicle_id'] !== null ? true : ($t['blind'] ? null : false);
     }
 
-    /** La entrega ha liquidado un trabajo de la bolsa. @param array{pay_cents:int, fuel_cents:int, toll_cents:int} $paid */
+    /** La entrega ha liquidado un trabajo de la bolsa. @param array{pay_cents:int, fuel_cents:int, toll_cents:int, wage_cents:?int} $paid */
     public function markPaid(int $tripId, int $jobId, array $paid): void
     {
-        $this->db->prepare('UPDATE trips SET job_id = ?, paid_cents = ?, fuel_cents = ?, toll_cents = ? WHERE id = ?')
-            ->execute([$jobId, $paid['pay_cents'], $paid['fuel_cents'], $paid['toll_cents'], $tripId]);
+        $this->db->prepare('UPDATE trips SET job_id = ?, paid_cents = ?, fuel_cents = ?, toll_cents = ?, wage_cents = ? WHERE id = ?')
+            ->execute([$jobId, $paid['pay_cents'], $paid['fuel_cents'], $paid['toll_cents'], $paid['wage_cents'], $tripId]);
     }
 
     /** Actualiza el viaje en curso con una muestra del programa (llega una cada 5 s). */

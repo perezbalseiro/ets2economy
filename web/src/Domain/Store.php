@@ -258,10 +258,7 @@ final class Store
             if ($expected !== null && $expected !== $q['total']) {
                 throw new GameError('err.part_price_changed');
             }
-            $cash = $this->ledger->account('player', (int) $player['id'], 'cash');
-            if ($this->ledger->balanceForUpdate($cash) < $q['total']) {
-                throw new GameError('err.no_money');
-            }
+            $cash = (new Wallets($this->db, $this->ledger))->payer((int) $player['id'], $q['total']);
             $extra = count($q['replaced']);
             $name = $q['part']['name'] . ($extra ? " (+{$extra})" : '');
             if ($q['total'] > 0) {

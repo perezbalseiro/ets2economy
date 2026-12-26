@@ -190,10 +190,7 @@ final class Insurance
             }
             $premium = $this->price($playerId, $product, $vehicle);
             $label = $vehicle ? mb_substr($vehicle['model'] . ' (' . $vehicle['plate'] . ')', 0, 120) : '';
-            $cash = $this->ledger->account('player', $playerId, 'cash');
-            if ($this->ledger->balanceForUpdate($cash) < $premium) {
-                throw new GameError('err.no_money');
-            }
+            (new Wallets($this->db, $this->ledger))->payer($playerId, $premium);
             $this->db->prepare('INSERT INTO insurance_policies (player_id, product, vehicle_id, vehicle_label, premium_cents, starts_min, ends_min) VALUES (?, ?, ?, ?, ?, ?, ?)')
                 ->execute([$playerId, $product, $vehicle['id'] ?? null, $label, $premium, $now, $now + Economy::YEAR_MIN]);
             $id = (int) $this->db->lastInsertId();
@@ -355,7 +352,7 @@ final class Insurance
     {
         $id = (int) $p['player_id'];
         $premium = $this->price($id, $p['product'], $p['vehicle_id'] === null ? null : $this->ownVehicle($id, (int) $p['vehicle_id']));
-        if (!$p['auto_renew'] || $this->ledger->balanceForUpdate($this->ledger->account('player', $id, 'cash')) < $premium) {
+        if (!$p['auto_renew'] || $this->ledger->balanceForUpdate((new Wallets($this->db, $this->ledger))->business($id)['account']) < $premium) {
             $this->db->prepare("UPDATE insurance_policies SET status = 'expired' WHERE id = ?")->execute([$p['id']]);
             return;
         }
@@ -432,10 +429,10 @@ final class Insurance
         return $q->fetch() ?: null;
     }
 
-    /** Movimiento en la cuenta del jugador contra la aseguradora. El concepto guarda el producto y el vehículo. */
+    /** Movimiento en la cuenta del jugador, o en la de su empresa, contra la aseguradora. El concepto guarda el producto y el vehículo. */
     private function money(int $playerId, int $cents, string $type, string $product, string $label, int $ref, int $now): void
     {
-        $this->ledger->post(rtrim("Seguro {$product} · {$label}", ' ·'), [$this->ledger->account('player', $playerId, 'cash') => $cents,
+        $this->ledger->post(rtrim("Seguro {$product} · {$label}", ' ·'), [(new Wallets($this->db, $this->ledger))->business($playerId)['account'] => $cents,
             $this->ledger->account('system', null, 'insurance') => -$cents], $type, $ref, $now);
     }
 

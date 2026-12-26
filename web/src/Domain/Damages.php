@@ -84,7 +84,7 @@ final class Damages
             ? $this->ledger->account($vehicle['owner_type'], (int) $vehicle['owner_id'], 'cash')
             : $this->ledger->account('system', null, 'workshop');
         $this->ledger->post($vehicle ? "{$vehicle['model']} ({$vehicle['plate']})" : ($kind === 'truck' ? 'camión de la empresa' : 'remolque de la empresa'),
-            [$this->ledger->account('player', $playerId, 'cash') => -$cents, $to => $cents], $vehicle ? 'vehicle_damage' : "vehicle_damage_{$kind}", $vehicle ? (int) $vehicle['id'] : $tripId, $gameTime);
+            [(new Wallets($this->db, $this->ledger))->business($playerId)['account'] => -$cents, $to => $cents], $vehicle ? 'vehicle_damage' : "vehicle_damage_{$kind}", $vehicle ? (int) $vehicle['id'] : $tripId, $gameTime);
         if ($vehicle) {
             (new VehicleState($this->db))->log((int) $vehicle['id'], 'charge', [], $cents, $playerId, $tripId, $gameTime);
         }

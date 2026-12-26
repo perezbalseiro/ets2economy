@@ -5,6 +5,7 @@ namespace Ets2Economy\Web;
 
 use Ets2Economy\Domain\Accounts;
 use Ets2Economy\Domain\Activity;
+use Ets2Economy\Domain\Companies;
 use Ets2Economy\Domain\Dlcs;
 use Ets2Economy\Domain\GameError;
 use Ets2Economy\Domain\GameLink;
@@ -26,6 +27,7 @@ use Ets2Economy\Domain\Trips;
 use Ets2Economy\Domain\VehicleCatalog;
 use Ets2Economy\Domain\VehicleMarket;
 use Ets2Economy\Domain\VehicleState;
+use Ets2Economy\Domain\Wallets;
 use Ets2Economy\Domain\Workshop;
 use Ets2Economy\Security\Auth;
 use Ets2Economy\Security\Headers;
@@ -125,6 +127,7 @@ final class App
                     if ($this->rentals()->settle((int) $this->player['id'])) {
                         $this->player = (new Players($this->db()))->byUser($uid); // ha cambiado su dinero
                     }
+                    $this->closeMonths();
                     $this->collectLoans();
                 }
             }
@@ -164,6 +167,32 @@ final class App
         } elseif ($r['missed']) {
             Session::flash('error', 'flash.loan_missed');
         }
+    }
+
+    /** Cierra los meses de su empresa y avisa de la paga de beneficios. */
+    private function closeMonths(): void
+    {
+        $paid = $this->companies()->closeMonths((int) $this->player['id']);
+        if ($paid) {
+            $this->player = (new Players($this->db()))->byUser((int) $this->player['user_id']);
+            Session::flash('ok', 'flash.company_dividend', ['amount' => $this->i18n->money($paid)]);
+        }
+    }
+
+    private function companies(): Companies
+    {
+        return new Companies($this->db(), $this->ledger());
+    }
+
+    private function wallets(): Wallets
+    {
+        return new Wallets($this->db(), $this->ledger());
+    }
+
+    /** Saldo de la cuenta con la que se pagan los gastos del negocio. */
+    private function businessCash(): int
+    {
+        return $this->ledger()->balance($this->wallets()->business((int) $this->player['id'])['account']);
     }
 
     private function loans(): Loans
@@ -494,6 +523,7 @@ final class App
         return $v->render('panel/jobs', [
             'offers' => $offers,
             'own' => JobBoard::ownTruck($p),
+            'company' => $this->wallets()->company((int) $p['id']),
             'job' => $job,
             'city' => $this->city($p['current_city']),
         ]);
@@ -698,7 +728,7 @@ final class App
         return $v->render('panel/store_vehicle', [
             'veh' => $veh, 'garage' => $garage, 'cats' => $cats, 'cat' => in_array($cat, $cats, true) ? $cat : ($cats[0] ?? ''), 'slots' => $slots,
             'slot' => $slot, 'quote' => $quote, 'quoteError' => $quoteError, 'locked' => $locked,
-            'cash' => $this->ledger()->balance($this->ledger()->account('player', $id, 'cash')),
+            'cash' => $this->businessCash(),
         ]);
     }
 
@@ -716,7 +746,7 @@ final class App
         $q->execute([$id, $id]);
         $vehicles = array_map(static fn (array $r) => $r + ['quote' => $workshop->quote($r), 'log' => $state->history((int) $r['id'], 10), 'driving' => in_array($r['id'], $driving, true)], $q->fetchAll());
         usort($vehicles, static fn (array $a, array $b) => $b['driving'] <=> $a['driving']);
-        return $v->render('panel/workshop', ['vehicles' => $vehicles, 'cash' => $this->ledger()->balance($this->ledger()->account('player', $id, 'cash'))]);
+        return $v->render('panel/workshop', ['vehicles' => $vehicles, 'cash' => $this->businessCash()]);
     }
 
     private function insurance(): Insurance
@@ -733,7 +763,7 @@ final class App
         return $v->render('panel/insurance', $insurance->offers($id) + [
             'driver' => $driver, 'insured' => $insured, 'claims' => $insurance->claims($id), 'uninsured' => $insurance->uninsuredTrucks($id),
             'next' => Insurance::review($driver, $insured !== []), 'nextIfFiled' => Insurance::review(['claims' => $driver['claims'] + 1] + $driver, true),
-            'cash' => $this->ledger()->balance($this->ledger()->account('player', $id, 'cash')),
+            'cash' => $this->businessCash(),
         ]);
     }
 
@@ -766,6 +796,22 @@ final class App
         }
         $series[] = $running;
         return $v->render('panel/ledger', ['cash' => $balance, 'rows' => $rows, 'in7' => $in, 'out7' => $out, 'series' => array_reverse($series)]);
+    }
+
+    private function pagePanelCompany(View $v): string
+    {
+        $id = (int) $this->player['id'];
+        $company = $this->wallets()->company($id);
+        if (!$company) {
+            return $v->render('panel/company_new', ['cities' => $this->citySelect(), 'cash' => (int) $this->player['cash_cents']]);
+        }
+        $companies = $this->companies();
+        $account = $this->wallets()->get($id, 'company')['account'];
+        $month = $companies->result((int) $company['id'], (int) $company['month_start_min'], (int) $this->player['game_time_min']);
+        return $v->render('panel/company', [
+            'company' => $company, 'hq' => $this->city($company['hq_city']), 'wallets' => array_column($this->wallets()->all($id), null, 'scope'), 'month' => $month,
+            'months' => $companies->months((int) $company['id']), 'statement' => $this->ledger()->statement($account, 15),
+        ]);
     }
 
     private function pagePanelClient(View $v): string
@@ -963,6 +1009,27 @@ final class App
                 case 'panel.garages':
                     if (!$this->postRental($p, $in)) {
                         $this->postGarage($p, $in);
+                    }
+                    break;
+                case 'panel.company':
+                    $pct = static fn (string $k): int => ctype_digit($in[$k] ?? null) && strlen($in[$k]) < 4 ? (int) $in[$k] : -1;
+                    switch ($in['action'] ?? '') {
+                        case 'create':
+                            $this->companies()->create($p, (string) ($in['name'] ?? ''), (string) ($in['city'] ?? ''), self::cents((string) ($in['capital'] ?? '')), $pct('driver_share'), $pct('profit_share'));
+                            Session::flash('ok', 'flash.company_created');
+                            break;
+                        case 'shares':
+                            $this->companies()->setShares((int) $p['id'], $pct('driver_share'), $pct('profit_share'));
+                            Session::flash('ok', 'flash.saved');
+                            break;
+                        case 'transfer':
+                            $in['direction'] = ($in['direction'] ?? '') === 'personal' ? 'personal' : 'company';
+                            $cents = self::cents((string) ($in['amount'] ?? ''));
+                            $this->wallets()->transfer((int) $p['id'], $in['direction'] === 'company' ? 'personal' : 'company', $in['direction'], $cents);
+                            Session::flash('ok', 'flash.company_transfer', ['amount' => $this->i18n->money($cents)]);
+                            break;
+                        default:
+                            throw new NotFound();
                     }
                     break;
                 case 'panel.insurance':

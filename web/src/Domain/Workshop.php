@@ -148,12 +148,8 @@ final class Workshop
             $q = $this->db->prepare("SELECT * FROM vehicles WHERE id = ? AND ((owner_type = 'player' AND owner_id = ?) OR renter_player_id = ?) FOR UPDATE");
             $q->execute([$vehicleId, $player['id'], $player['id']]);
             $vehicle = $q->fetch() ?: throw new GameError('err.vehicle_not_yours');
-            $cash = $this->ledger->account('player', (int) $player['id'], 'cash');
-            $balance = $this->ledger->balanceForUpdate($cash);
             [$cents, $data] = $do($this->quote($vehicle));
-            if ($balance < $cents) {
-                throw new GameError('err.no_money');
-            }
+            $cash = (new Wallets($this->db, $this->ledger))->payer((int) $player['id'], $cents);
             $this->ledger->post("{$vehicle['model']} ({$vehicle['plate']})", [$cash => -$cents, $this->ledger->account('system', null, 'workshop') => $cents],
                 'vehicle_' . $kind, $vehicleId, (int) $player['game_time_min']);
             $this->state->log($vehicleId, $kind, $data, $cents, (int) $player['id'], null, (int) $player['game_time_min']);
