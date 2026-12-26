@@ -54,8 +54,5 @@ ui_desktop_menu_bar_category : .media {
 	screen_links[]: "lscr.browser"
 	screen_link_actions[]: ""
 	screen_link_action_params[]: ""
-	screen_links[]: "screen.scrshot_cam"
-	screen_link_actions[]: "photo_mode"
-	screen_link_action_params[]: "0"
 	screen_links[]: "misc.radio"
 }

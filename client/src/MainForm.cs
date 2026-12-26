@@ -27,6 +27,7 @@ namespace Ets2Economy
         private readonly Label _account = Status(), _dlc = Status(), _save = Status(), _plugin = Status(), _live = Status(), _version = Status();
         private readonly Label _who = new Label { AutoSize = false, TextAlign = ContentAlignment.MiddleRight, Dock = DockStyle.Fill, AutoEllipsis = true }, _stepTitle = Status(), _stepText = Status();
         private readonly Tracker _tracker;
+        private string _aids = "";
         private readonly Guide _guide = new Guide();
         private readonly GuideForm _guideForm = new GuideForm();
         private readonly IconButton _playIcon, _tachoIcon;
@@ -492,6 +493,7 @@ namespace Ets2Economy
                 string source = GameProfiles.LatestSave(profile)!;
                 await Task.Run(() => SaveSync.Run(api, profile, source));
                 GameMod.Install(GameProfiles.Home, profile, _name, GameInstall.Resource("mod.scs"));
+                DrivingAids.Remove(GameProfiles.Home, profile);
                 GameInstall.InstallPlugin(_settings.GameDir);
                 _launched = DateTime.UtcNow;
                 GameInstall.Launch(GameProfiles.Home);
@@ -555,10 +557,20 @@ namespace Ets2Economy
                     "ETS2 is open with your normal games: nothing is sent to the website. To play with the website, close it and press “Play”."), Accent);
                 else if (reader.OtherProfile) Set(_live, T.L("Estás jugando sin el perfil de la web: ese viaje no se envía. Abre ETS2 con «Jugar».", "You are playing without the website profile: that trip is not sent. Open ETS2 with “Play”."), Muted);
                 else if (reader.LastSample == null) Set(_live, T.L("Esperando al juego.", "Waiting for the game."), Muted);
+                else if (Aids() is string aids && aids != "") Set(_live, T.L($"Hay ayudas del juego activadas: {aids}. Desactívalas, o cierra ETS2 y pulsa «Jugar» para que el programa las quite.",
+                    $"Some driving aids are on: {aids}. Turn them off, or close ETS2 and press “Play” so the program removes them."), Bad);
                 else Set(_live, Live(reader), Good);
             }
             catch (Exception e) { Set(_live, T.L("Se reintentará: ", "Will retry: ") + Explain(e), Bad); }
             _pumping = false;
+        }
+
+        /// <summary>Ayudas del juego activadas ahora. Al aparecer una nueva, avisa también el tacógrafo.</summary>
+        private string Aids()
+        {
+            string aids = _profile == null || !GameInstall.IsRunning() ? "" : string.Join(", ", DrivingAids.Active(GameProfiles.Home, _profile));
+            if (aids != "" && aids != _aids) _tracker.WarnAids();
+            return _aids = aids;
         }
 
         /// <summary>
