@@ -65,15 +65,31 @@ namespace Ets2Economy
             catch (IOException) { return true; }
         }
 
-        /// <summary>Carpeta del juego según las bibliotecas de Steam, o null.</summary>
+        /// <summary>Carpeta del juego, o null: primero en las bibliotecas de Steam y, si no, donde Windows apunta lo que instala Steam.</summary>
         public static string? Find()
         {
-            string? steam = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
-            if (string.IsNullOrEmpty(steam)) return null;
-            var libs = new List<string> { steam };
-            string vdf = Path.Combine(steam, "steamapps", "libraryfolders.vdf");
-            if (File.Exists(vdf)) libs.AddRange(ParseLibraries(File.ReadAllText(vdf)));
-            return libs.Select(l => Path.Combine(l.Replace('/', Path.DirectorySeparatorChar), "steamapps", "common", "Euro Truck Simulator 2")).FirstOrDefault(IsGame);
+            string? Key(string key, string name) => Registry.GetValue(key, name, null) as string;
+            const string Uninstall = @"Microsoft\Windows\CurrentVersion\Uninstall\Steam App 227300";
+            return Find(
+                new[] { Key(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath"), Key(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath") },
+                new[] { Key(@"HKEY_LOCAL_MACHINE\SOFTWARE\" + Uninstall, "InstallLocation"), Key(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\" + Uninstall, "InstallLocation") });
+        }
+
+        /// <param name="steams">Carpetas donde puede estar Steam.</param>
+        /// <param name="games">Carpetas donde puede estar el juego.</param>
+        public static string? Find(IEnumerable<string?> steams, IEnumerable<string?> games)
+        {
+            var dirs = new List<string>();
+            foreach (string? steam in steams)
+            {
+                if (string.IsNullOrEmpty(steam)) continue;
+                var libs = new List<string> { steam! };
+                string vdf = Path.Combine(steam, "steamapps", "libraryfolders.vdf");
+                if (File.Exists(vdf)) libs.AddRange(ParseLibraries(File.ReadAllText(vdf)));
+                dirs.AddRange(libs.Select(l => Path.Combine(l.Replace('/', Path.DirectorySeparatorChar), "steamapps", "common", "Euro Truck Simulator 2")));
+            }
+            dirs.AddRange(games.Where(g => !string.IsNullOrEmpty(g))!);
+            return dirs.FirstOrDefault(IsGame);
         }
 
         public static IEnumerable<string> ParseLibraries(string vdf) =>

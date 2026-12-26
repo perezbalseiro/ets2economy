@@ -105,7 +105,6 @@ public static class Tests
         Check(Path.GetFileName(GameProfiles.LatestSave(moved)) == "2" && start.Contains(" hq_city: valencia\n") && start.Contains(" money_account: 4000\n") && start.Contains(" adr: 3\n")
             && start.Contains(" new_game: false\n") && !start.Contains("{hq}") && !System.Text.RegularExpressions.Regex.IsMatch(start, "\\{[a-z_]+\\}"), "partida inicial: ciudad, dinero y carnets de la web");
         Check(GameInstall.LaunchArguments(@"C:\x") == "-applaunch 227300 -nointro -homedir \"C:\\x\"", "juego: argumentos de Steam");
-        Check(GameProfiles.NormalizeRoot(Path.Combine(root, "profiles") + Path.DirectorySeparatorChar) == root, "perfiles: acepta la carpeta profiles");
         Check(GameProfiles.LatestSave(profile) == null, "partida: perfil sin partidas");
 
         // Mod: el juego reescribe profile.sii cifrado; estos dos imitan los suyos, sin el mod y con él
@@ -797,6 +796,15 @@ public static class Tests
         Check(!GameInstall.HasPlugin(game) && !File.Exists(dll + ".off"), "plugin: quitado, también la copia apartada");
         var libs = GameInstall.ParseLibraries("\"libraryfolders\"\n{\n \"0\"\n {\n  \"path\"\t\t\"E:\\\\Steam\"\n }\n}").ToList();
         Check(libs.Count == 1 && libs[0] == @"E:\Steam", "steam: lee libraryfolders.vdf");
+        string steam = game + "-steam", library = game + "-disco";
+        string there = Path.Combine(library, "steamapps", "common", "Euro Truck Simulator 2");
+        Directory.CreateDirectory(Path.Combine(steam, "steamapps"));
+        Directory.CreateDirectory(Path.Combine(there, "bin", "win_x64"));
+        File.WriteAllText(Path.Combine(steam, "steamapps", "libraryfolders.vdf"), $"\"path\" \"{library.Replace(@"\", @"\\")}\"");
+        Check(GameInstall.Find(new[] { null, steam }, new string?[] { null, "" }) == null, "juego: biblioteca sin el juego");
+        Check(GameInstall.Find(new[] { steam }, new[] { game }) == game, "juego: encontrado donde lo apunta Windows");
+        File.WriteAllText(Path.Combine(there, "bin", "win_x64", "eurotrucks2.exe"), "");
+        Check(GameInstall.Find(new[] { null, steam }, new[] { game }) == there, "juego: encontrado en otra biblioteca de Steam");
     }
 
     private static void Update(string dir)

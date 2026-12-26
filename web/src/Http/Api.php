@@ -227,7 +227,7 @@ final class Api
     private function me(array $player): array
     {
         (new IntroJob($this->db, $this->ledger))->settle((int) $player['id']); // las hechas antes de que se pagara
-        $q = $this->db->prepare('SELECT u.display_name, u.game_profile_path, c.name AS residence FROM users u LEFT JOIN cities c ON c.code = ? WHERE u.id = ?');
+        $q = $this->db->prepare('SELECT u.display_name, c.name AS residence FROM users u LEFT JOIN cities c ON c.code = ? WHERE u.id = ?');
         $q->execute([$player['residence_city'], $player['user_id']]);
         $user = $q->fetch();
         $id = (int) $player['id'];
@@ -241,7 +241,7 @@ final class Api
             'own_truck' => (new GameVehicle($this->db))->forGame($id, 'truck') !== null,
             'sync' => $this->syncKey($player, $job, $state), 'display_name' => $user['display_name'], 'current_city' => $player['current_city'],
             'residence_name' => $user['residence'] ?? false,
-            'game_profile_path' => $user['game_profile_path'] ?: null, 'state' => $state];
+            'state' => $state];
     }
 
     /** Ficheros dlc_*.scs de la instalación del jugador: deciden sus zonas, vehículos y piezas. */

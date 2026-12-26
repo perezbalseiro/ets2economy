@@ -78,7 +78,7 @@ return [
     'manual.help1_t' => 'The program says it does not recognise the token',
     'manual.help1' => 'Create a new one on the website, under Settings › API - Tracker, and paste it in the program, under Settings › Account and token.',
     'manual.help2_t' => 'It cannot find ETS2',
-    'manual.help2' => 'In the program, go to Settings › ETS2 folder and pick the folder where Steam installed it.',
+    'manual.help2' => 'The program looks for it in your Steam libraries by itself. If it still cannot find it, its window shows the “Choose the ETS2 folder…” button: tell it where the game is installed.',
     'manual.help3_t' => 'It says ETS2 is open with your normal games',
     'manual.help3' => 'Close it and start with “Play”.',
     'manual.help4_t' => 'The “ETS2 Economy” profile does not show',

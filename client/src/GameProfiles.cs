@@ -33,14 +33,6 @@ namespace Ets2Economy
 
         private const string GameFolder = "Euro Truck Simulator 2";
 
-        /// <summary>Acepta la carpeta del juego o directamente la de perfiles, que es la que se pide en la web.</summary>
-        public static string NormalizeRoot(string path)
-        {
-            path = path.Trim().TrimEnd('\\', '/');
-            string last = Path.GetFileName(path).ToLowerInvariant();
-            return last == "profiles" || last == "steam_profiles" ? Path.GetDirectoryName(path) : path;
-        }
-
         /// <summary>Dueño que se apunta en la marca del perfil. Al reiniciar la cuenta en la web, "career" sube y el perfil pasa a ser otro.</summary>
         public static string OwnerId(int playerId, int career) => career == 0 ? playerId.ToString() : playerId + "." + career;
 

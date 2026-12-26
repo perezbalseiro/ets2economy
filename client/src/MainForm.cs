@@ -47,7 +47,7 @@ namespace Ets2Economy
         private string _job = ""; // trabajo aceptado en la web y sin empezar
         private bool _ownTruck; // conduce un camión suyo
         private bool _first; // el perfil todavía no se ha jugado
-        private string _homeCity = "", _name = "", _userRoot = GameProfiles.UserRoot;
+        private string _homeCity = "", _name = "";
         private int _playerId;
         private bool _pumping;
         private DateTime _launched = DateTime.MinValue;
@@ -163,7 +163,6 @@ namespace Ets2Economy
             settings.DropDownItems.AddRange(new ToolStripItem[]
             {
                 Item(T.L("Cuenta y token…", "Account and token…"), ShowAccount),
-                Item(T.L("Carpeta de ETS2…", "ETS2 folder…"), async () => await ChooseGame()),
                 new ToolStripSeparator(),
                 Option(T.L("Jugar con tacógrafo", "Play with the tachograph"), _settings.TachoAuto, _tracker.SetAuto),
                 Option(T.L("Instrucciones sobre el juego", "Instructions over the game"), _settings.ShowGuide, on => { _settings.ShowGuide = on; _tracker.SaveSettings(); }),
@@ -378,7 +377,6 @@ namespace Ets2Economy
                 api.Career = _career;
                 _owner = GameProfiles.OwnerId(_playerId, _career);
                 _settings.SetToken(token);
-                _userRoot = me["game_profile_path"] is string p && Directory.Exists(GameProfiles.NormalizeRoot(p)) ? GameProfiles.NormalizeRoot(p) : GameProfiles.UserRoot;
                 _settings.Save();
                 Apply(me);
             }
@@ -410,7 +408,7 @@ namespace Ets2Economy
             var api = _api;
             if (api == null) { Set(_dlc, "", Muted); return; }
             string game = _settings.GameDir;
-            if (game == "") { Set(_dlc, T.L("Para detectar tus DLC necesito la carpeta del juego: elígela en Configuración › Carpeta de ETS2.", "To detect your DLCs, the game folder is needed: choose it under Settings › ETS2 folder."), Muted); return; }
+            if (game == "") { Set(_dlc, T.L("Para detectar tus DLC necesito la carpeta del juego: elígela en la ventana principal.", "To detect your DLCs, the game folder is needed: choose it in the main window."), Muted); return; }
             try
             {
                 var n = await Task.Run(() => api.SendDlcs(GameInstall.DlcFiles(game)));
@@ -441,7 +439,7 @@ namespace Ets2Economy
                 try
                 {
                     if (GameProfiles.Retire(GameProfiles.Home, _playerId, _career)) TelemetryReader.Discard(TelemetryReader.DefaultDir);
-                    _profile = GameProfiles.Ensure(GameProfiles.Home, _userRoot, _owner, _name, out _);
+                    _profile = GameProfiles.Ensure(GameProfiles.Home, GameProfiles.UserRoot, _owner, _name, out _);
                     _telemetry = new TelemetryReader(TelemetryReader.DefaultDir, _profile.Name);
                     _tracker.UseProfile(_profile.Name, _owner);
                     var api = _api;
@@ -479,6 +477,7 @@ namespace Ets2Economy
         {
             if (_api == null || _profile == null) return;
             if (GameInstall.IsRunning()) { Set(_save, T.L("ETS2 ya está abierto. Ciérralo y vuelve a pulsar «Jugar».", "ETS2 is already open. Close it and press “Play” again."), Bad); return; }
+            RefreshPlugin(); // Steam puede haberlo movido a otra biblioteca con el programa abierto
             if (_settings.GameDir == "") { Set(_plugin, NoGame(), Bad); return; }
             _playIcon.Enabled = _connect.Enabled = false;
             // El programa puede llevar días abierto
