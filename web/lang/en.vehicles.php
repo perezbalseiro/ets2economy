@@ -70,7 +70,7 @@ return [
     'fleet.price' => 'Price (v€)',
     'fleet.description' => 'Description (optional)',
     'fleet.withdraw' => 'Withdraw listing',
-    'fleet.workshop' => 'Workshop and details',
+    'fleet.details' => 'Full details',
     'fleet.paid' => 'You paid',
     'fleet.installed' => 'Fitted parts',
     'fleet.upgrades' => 'Workshop: change parts and upgrades',

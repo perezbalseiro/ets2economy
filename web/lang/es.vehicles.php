@@ -70,7 +70,7 @@ return [
     'fleet.price' => 'Precio (v€)',
     'fleet.description' => 'Descripción (opcional)',
     'fleet.withdraw' => 'Retirar anuncio',
-    'fleet.workshop' => 'Taller y detalles',
+    'fleet.details' => 'Ficha completa',
     'fleet.paid' => 'Pagaste',
     'fleet.installed' => 'Piezas montadas',
     'fleet.upgrades' => 'Taller: cambiar piezas y mejoras',

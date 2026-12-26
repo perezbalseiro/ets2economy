@@ -9,6 +9,9 @@ namespace Ets2Economy\Domain;
  */
 final class Damages
 {
+    /** Lo más que se puede descontar, sobre el pago del trabajo. */
+    public const CAP = Economy::DAMAGE_CAP;
+
     public function __construct(private readonly \PDO $db, private readonly Ledger $ledger)
     {
     }
@@ -24,7 +27,7 @@ final class Damages
         $q = $this->db->prepare('SELECT * FROM trips WHERE id = ?');
         $q->execute([$tripId]);
         $trip = $q->fetch();
-        $left = (int) floor(max(0, $payCents) * Economy::DAMAGE_CAP);
+        $left = (int) floor(max(0, $payCents) * self::CAP);
         $workshop = new Workshop($this->db, $this->ledger);
         $state = new VehicleState($this->db);
         $total = 0;
