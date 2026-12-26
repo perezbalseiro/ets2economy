@@ -39,7 +39,7 @@ return [
     'manual.jobs3_t' => 'Entrégalo',
     'manual.jobs3' => 'La web te paga el importe del trabajo, menos lo que descuenten los daños y el retraso. Unos segundos después, el programa vuelve a cargar la partida con tu dinero de la web. Lo que ETS2 diga que has ganado no cuenta.',
     'manual.tracker_t' => 'La ventana del programa',
-    'manual.tracker' => 'El tracker está siempre a la vista. Encima tienes los botones «JUGAR» y «TACÓGRAFO», y lo que toca hacer en cada momento.',
+    'manual.tracker' => 'El tracker está siempre a la vista. Encima tienes los botones «JUGAR», «TACÓGRAFO» y «SALIR», y lo que toca hacer en cada momento.',
     'manual.tracker1_t' => 'Tracker.',
     'manual.tracker1' => 'Arrastra la ventana a la segunda pantalla si tienes una. Verás la velocidad y el límite, el trabajo, la distancia, la hora de llegada y el plazo. F11 deja solo el tracker, a pantalla completa.',
     'manual.tracker2_t' => 'Tacógrafo sobre el juego.',
