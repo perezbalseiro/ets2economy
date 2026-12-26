@@ -20,7 +20,7 @@ Documento de diseño completo: https://claude.ai/artifact/PjTkzNB4EuE3g2PZfe9UiE
 ## Requisitos
 
 - PHP 8.2+ con `openssl`, `zlib`, `pdo_mysql`, `mbstring`
-- MySQL 8 o MariaDB 10.6+
+- MySQL 8. MariaDB no sirve: no admite `LAG` con valor por defecto (migración 0022)
 
 ## Puesta en marcha (local)
 
@@ -44,6 +44,8 @@ php -S 127.0.0.1:8080 -t web/public web/public/index.php
 ```bash
 php web/tests/run.php
 ```
+
+`web/tests/smoke.php` aplica las migraciones en una base de datos vacía, da de alta a un jugador y abre todas las páginas y la API. Necesita un MySQL 8 con la base de datos recién creada; GitHub Actions la pasa en cada PR.
 
 ## Herramienta: guardado a texto
 

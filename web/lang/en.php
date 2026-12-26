@@ -348,7 +348,6 @@ return [
     'ledger.license_refund' => 'CPC fees refunded',
     'ledger.amount' => 'Amount',
 
-    'client.h1' => 'API - Tracker',
     'client.lead' => 'The tracker is the desktop program that connects your ETS2 save with the website. It identifies itself with an API key, never with your password.',
     'client.new_token' => 'New token',
     'client.copy_now' => 'Copy it now: it will not be shown again.',

@@ -39,7 +39,13 @@ final class GameLink
             $sync = ['when' => $r['received_at'], 'money' => (int) ($d['money'] ?? 0), 'experience' => (int) ($d['experience'] ?? 0)];
         }
 
-        $q = $this->db->prepare("SELECT event_type, game_time_min, payload FROM telemetry_events WHERE player_id = ? AND event_type NOT IN ('save_sync', 'cargo_damage', 'truck_damage', 'trailer_damage', 'rest', 'tacho_infringement', 'tacho_summary') ORDER BY id DESC LIMIT 10");
+        // Con el índice a la fuerza: por la clave primaria, MySQL recorre los eventos de todos los que han jugado después
+        $q = $this->db->prepare(
+            "SELECT e.event_type, e.game_time_min, e.payload FROM telemetry_events e JOIN (
+                 SELECT id FROM telemetry_events FORCE INDEX (ix_player_type) WHERE player_id = ? AND event_type NOT IN ('save_sync', 'cargo_damage',
+                     'truck_damage', 'trailer_damage', 'rest', 'tacho_infringement', 'tacho_summary') ORDER BY id DESC LIMIT 10
+             ) l ON l.id = e.id ORDER BY e.id DESC"
+        );
         $q->execute([$playerId]);
         $events = [];
         foreach ($q->fetchAll() as $r) {

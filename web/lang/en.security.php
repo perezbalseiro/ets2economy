@@ -16,7 +16,6 @@ return [
     'reset.again' => 'Request another link',
     'reset.note' => 'All your open sessions will be closed. If you use two-step verification, you\'ll still be asked for it when logging in.',
     'reset.submit' => 'Save password',
-    'settings.security_hint' => 'Two-step verification, email confirmation, open sessions and recent activity are in',
 
     'security.lead' => 'Protect your account: with two-step verification nobody can get in with just your password.',
     'security.code' => 'Verification code',

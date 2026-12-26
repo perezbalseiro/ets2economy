@@ -9,8 +9,6 @@ return [
     'workshop.part' => 'Part',
     'workshop.wear' => 'Wear',
     'workshop.permanent' => '{n}% beyond repair',
-    'workshop.repair' => 'Repair',
-    'workshop.renew' => 'Replace',
     'workshop.repair_for' => 'Repair · {price}',
     'workshop.renew_for' => 'Replace · {price}',
     'workshop.repair_all' => 'Repair everything · {price}',
@@ -26,7 +24,6 @@ return [
     'workshop.how_4' => 'Wear lowers the resale value. Repairs made inside ETS2 do not count: the website has the final say.',
     'workshop.log' => 'Damage and repair history',
     'workshop.log_empty' => 'Nothing recorded yet.',
-    'workshop.log_driver' => 'Driver',
     'workshop.short' => 'You are {amount} short of fixing everything.',
 
     'part.engine' => 'Engine',

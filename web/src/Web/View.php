@@ -66,6 +66,12 @@ final class View
         return Routes::path($route, $lang ?? $this->i18n->lang, $params);
     }
 
+    /** Fichero de public/assets con su versión: al cambiarlo cambia la dirección y el navegador no usa el que tenía guardado un año. */
+    public function asset(string $file): string
+    {
+        return "/assets/{$file}?v=" . filemtime(dirname(__DIR__, 2) . "/public/assets/{$file}");
+    }
+
     public function abs(string $path): string
     {
         return rtrim($this->baseUrl, '/') . $path;

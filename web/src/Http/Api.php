@@ -15,7 +15,6 @@ use Ets2Economy\Domain\Insurance;
 use Ets2Economy\Domain\IntroJob;
 use Ets2Economy\Domain\JobBoard;
 use Ets2Economy\Domain\Ledger;
-use Ets2Economy\Domain\Licenses;
 use Ets2Economy\Domain\LiveMap;
 use Ets2Economy\Domain\Loans;
 use Ets2Economy\Domain\Players;
@@ -138,7 +137,7 @@ final class Api
             throw new HttpError(401, 'Falta el token del cliente');
         }
         $q = $this->db->prepare(
-            'SELECT p.*, t.id AS token_id FROM client_tokens t JOIN players p ON p.user_id = t.user_id
+            'SELECT p.*, t.id AS token_id, COALESCE(t.last_used_at < NOW() - INTERVAL 1 MINUTE, 1) AS token_idle FROM client_tokens t JOIN players p ON p.user_id = t.user_id
              JOIN users u ON u.id = t.user_id
              WHERE t.token_hash = ? AND t.revoked_at IS NULL AND u.deleted_at IS NULL'
         );
@@ -147,7 +146,10 @@ final class Api
         if (!$player) {
             throw new HttpError(401, 'Token no válido');
         }
-        $this->db->prepare('UPDATE client_tokens SET last_used_at = NOW() WHERE id = ?')->execute([$player['token_id']]);
+        // El programa llama cada 5 s: con saber el minuto basta
+        if ($player['token_idle']) {
+            $this->db->prepare('UPDATE client_tokens SET last_used_at = NOW() WHERE id = ?')->execute([$player['token_id']]);
+        }
         return $player;
     }
 
@@ -165,8 +167,13 @@ final class Api
         return $player;
     }
 
-    /** Estado que la web impone al guardado. */
-    private function serverState(array $player): array
+    private function activeJob(array $player): ?array
+    {
+        return (new JobBoard($this->db, $this->ledger))->active((int) $player['id']);
+    }
+
+    /** Estado que la web impone al guardado. $job es el trabajo aceptado (ver activeJob). */
+    private function serverState(array $player, ?array $job): array
     {
         $cash = $this->ledger->balance($this->ledger->account('player', (int) $player['id'], 'cash'));
         $skills = array_fill_keys(SaveState::SKILLS, 0);
@@ -179,7 +186,6 @@ final class Api
         foreach ($q->fetchAll() as $r) {
             $skills[$r['game_skill']] = (int) $r['v'];
         }
-        $job = (new JobBoard($this->db, $this->ledger))->active((int) $player['id']);
         if ($job !== null) {
             // Quién puede llevar qué ya lo ha decidido la web al aceptar: que ETS2 no lo bloquee por distancia, valor, fragilidad o plazo
             foreach (['long_dist', 'heavy', 'fragile', 'urgent'] as $s) {
@@ -203,10 +209,9 @@ final class Api
      * Huella de lo que la web impone a la partida. El programa la compara con la de la última partida que preparó: si cambia
      * (cobro, compra, trabajo aceptado…), el juego se ha quedado atrás y hay que volver a cargarla.
      */
-    private function syncKey(array $player): string
+    private function syncKey(array $player, ?array $job, array $state): string
     {
-        $job = (new JobBoard($this->db, $this->ledger))->active((int) $player['id']);
-        return substr(hash('sha256', (string) json_encode([$player['career'], $this->serverState($player), $job['id'] ?? null, $this->introPending((int) $player['id']),
+        return substr(hash('sha256', (string) json_encode([$player['career'], $state, $job['id'] ?? null, $this->introPending((int) $player['id']),
             (new GameTruck($this->db))->fingerprint((int) $player['id']), $this->garages()->forGame((int) $player['id'])])), 0, 16);
     }
 
@@ -221,23 +226,21 @@ final class Api
     private function me(array $player): array
     {
         (new IntroJob($this->db, $this->ledger))->settle((int) $player['id']); // las hechas antes de que se pagara
-        $path = $this->db->prepare('SELECT game_profile_path FROM users WHERE id = ?');
-        $path->execute([$player['user_id']]);
-        $name = $this->db->prepare('SELECT display_name FROM users WHERE id = ?');
-        $name->execute([$player['user_id']]);
-        $city = $this->db->prepare('SELECT name FROM cities WHERE code = ?');
-        $city->execute([$player['residence_city']]);
+        $q = $this->db->prepare('SELECT u.display_name, u.game_profile_path, c.name AS residence FROM users u LEFT JOIN cities c ON c.code = ? WHERE u.id = ?');
+        $q->execute([$player['residence_city'], $player['user_id']]);
+        $user = $q->fetch();
         $id = (int) $player['id'];
-        $job = (new JobBoard($this->db, $this->ledger))->active($id);
+        $job = $this->activeJob($player);
+        $state = $this->serverState($player, $job);
         // "cap" solo es para los programas anteriores a la 0.14.0, que sin él piden pagar el examen
         return ['player_id' => $id, 'career' => (int) $player['career'], 'cap' => 'owned',
             'job' => $job === null ? null : ['cargo' => $job['cargo_name'], 'cargo_en' => $job['cargo_name_en'], 'from' => $job['from_name'], 'from_en' => $job['from_name_en'],
                 'to' => $job['to_name'], 'to_en' => $job['to_name_en'], 'reward' => intdiv(Economy::pay((int) $job['reward_cents'], JobBoard::ownTruck($player)), 100), 'started' => $job['status'] === 'in_progress'],
             // Con camión propio el trabajo se coge en «Mercado de transportes»: «Trabajo rápido» siempre presta uno
             'own_truck' => (new GameTruck($this->db))->forGame($id) !== null,
-            'sync' => $this->syncKey($player), 'display_name' => $name->fetchColumn(), 'current_city' => $player['current_city'],
-            'residence_name' => $city->fetchColumn(),
-            'game_profile_path' => $path->fetchColumn() ?: null, 'state' => $this->serverState($player)];
+            'sync' => $this->syncKey($player, $job, $state), 'display_name' => $user['display_name'], 'current_city' => $player['current_city'],
+            'residence_name' => $user['residence'] ?? false,
+            'game_profile_path' => $user['game_profile_path'] ?: null, 'state' => $state];
     }
 
     /** Ficheros dlc_*.scs de la instalación del jugador: deciden sus zonas, vehículos y piezas. */
@@ -274,7 +277,7 @@ final class Api
         foreach ((new Dlcs($this->db))->syncedAt((int) $player['id']) === null ? $dlcs : [] as $d) {
             $ins->execute([$player['id'], $d]);
         }
-        $state = $this->serverState($player);
+        $state = $this->serverState($player, $this->activeJob($player));
         foreach (['name' => '"ETS2 Economy"', 'file_time' => (string) time(), 'info_money_account' => (string) $state['money']] as $k => $v) {
             if (isset($container['attributes'][$k])) {
                 $doc->set($container['id'], $k, $v);
@@ -293,7 +296,7 @@ final class Api
         $state = new SaveState($doc);
         try {
             $before = $state->summary();
-            $apply = $this->serverState($player);
+            $apply = $this->serverState($player, $this->activeJob($player));
             $this->checkHeadquarters($player, $doc, $before['hq_city']);
             // La sede no se escribe: el perfil ya se creó en esa ciudad y moverla dejaría el garaje en otra.
             unset($apply['hq_city']);
@@ -475,12 +478,21 @@ final class Api
         // La entrega adelanta el reloj: se cobran las cuotas del banco que hayan vencido
         (new Loans($this->db, $this->ledger))->collect((int) $player['id']);
         if ($sample !== null) {
-            $trips->sample((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));
-            (new VehicleState($this->db))->sample((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));
-            (new LiveMap($this->db))->record((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));
+            // Juntas: se escribe una vez en disco y no cuatro
+            $this->db->beginTransaction();
+            try {
+                foreach ([$trips->sample(...), (new VehicleState($this->db))->sample(...), (new LiveMap($this->db))->record(...)] as $save) {
+                    $save((int) $player['id'], $sample['game_time'], (array) ($sample['data'] ?? []));
+                }
+                $this->db->commit();
+            } catch (\Throwable $x) {
+                $this->db->rollBack();
+                throw $x;
+            }
         }
         (new Rentals($this->db, $this->ledger))->settle((int) $player['id']);
-        return ['accepted' => count($events), 'sync' => $this->syncKey($player)];
+        $job = $this->activeJob($player);
+        return ['accepted' => count($events), 'sync' => $this->syncKey($player, $job, $this->serverState($player, $job))];
     }
 
     /** Lo llama el despliegue tras subir los ficheros. Desactivado si no hay migrate_token. */
