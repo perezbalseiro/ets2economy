@@ -6,6 +6,8 @@ namespace Ets2Economy\Http;
 use Ets2Economy\Domain\ClientRelease;
 use Ets2Economy\Domain\Damages;
 use Ets2Economy\Domain\Dlcs;
+use Ets2Economy\Domain\Economy;
+use Ets2Economy\Domain\Fines;
 use Ets2Economy\Domain\GameError;
 use Ets2Economy\Domain\Insurance;
 use Ets2Economy\Domain\JobBoard;
@@ -183,8 +185,8 @@ final class Api
         $hq = $this->db->prepare('SELECT game_code FROM cities WHERE code = ?');
         $hq->execute([$player['residence_city']]);
         return [
-            // el juego solo maneja euros enteros
-            'money' => intdiv($cash, 100),
+            // el juego solo maneja euros enteros; las deudas se quedan en la web, porque ETS2 embarga con el saldo en negativo
+            'money' => max(0, intdiv($cash, 100)),
             'skills' => $skills,
             'hq_city' => $hq->fetchColumn(),
         ];
@@ -221,7 +223,7 @@ final class Api
         // "cap" solo es para los programas anteriores a la 0.14.0, que sin él piden pagar el examen
         return ['player_id' => $id, 'career' => (int) $player['career'], 'cap' => 'owned',
             'job' => $job === null ? null : ['cargo' => $job['cargo_name'], 'cargo_en' => $job['cargo_name_en'], 'from' => $job['from_name'], 'from_en' => $job['from_name_en'],
-                'to' => $job['to_name'], 'to_en' => $job['to_name_en'], 'reward' => intdiv((int) $job['reward_cents'], 100), 'started' => $job['status'] === 'in_progress'],
+                'to' => $job['to_name'], 'to_en' => $job['to_name_en'], 'reward' => intdiv(Economy::pay((int) $job['reward_cents'], JobBoard::ownTruck($player)), 100), 'started' => $job['status'] === 'in_progress'],
             'sync' => $this->syncKey($player), 'display_name' => $name->fetchColumn(), 'current_city' => $player['current_city'],
             'residence_name' => $city->fetchColumn(),
             'game_profile_path' => $path->fetchColumn() ?: null, 'state' => $this->serverState($player)];
@@ -398,13 +400,17 @@ final class Api
                 $payCents = 0;
                 if ($job !== null && $e['type'] === 'job_delivered') {
                     $paid = $board->deliver((new Players($this->db))->byUser((int) $player['user_id']), max(0, (int) ($data['delivery.time'] ?? 0)),
-                        $trips->cargoDamage($trip), false);
-                    $trips->markPaid($trip, (int) $job['id'], $payCents = $paid['pay_cents']);
+                        $trips->cargoDamage($trip), false, $trips->running($trip));
+                    $trips->markPaid($trip, (int) $job['id'], $paid);
+                    $payCents = $paid['pay_cents'];
                 } elseif ($job !== null) {
                     $board->setStarted((int) $job['id'], $e['type'] === 'job_started');
                 }
                 if ($e['type'] === 'job_delivered' || $e['type'] === 'job_cancelled') {
                     (new Damages($this->db, $this->ledger))->settle((int) $player['id'], $trip, $payCents, $e['game_time']);
+                    $q = $this->db->prepare('SELECT game_time_min FROM players WHERE id = ?');
+                    $q->execute([$player['id']]);
+                    (new Fines($this->db, $this->ledger))->settle((int) $player['id'], $trip, (int) $q->fetchColumn());
                     $truck = $trips->truckId($trip);
                     $insurance->closeTrip((int) $player['id'], $trip, $truck);
                     if ($job !== null && $e['type'] === 'job_delivered') {

@@ -14,8 +14,6 @@ namespace Ets2Economy\Domain;
  */
 final class Insurance
 {
-    /** Un año de juego: 12 meses de 7 días, lo mismo que Economy::YEAR_MIN. */
-    public const YEAR_MIN = 120960;
     /** Días de juego para dar un parte (los del artículo 16 de la Ley de Contrato de Seguro). */
     public const CLAIM_DAYS = 7;
 
@@ -186,7 +184,7 @@ final class Insurance
             if ($current && !($current['product'] === 'third' && $product === 'full')) {
                 throw new GameError('err.ins_active');
             }
-            $this->db->prepare('INSERT IGNORE INTO insurance_drivers (player_id, review_min) VALUES (?, ?)')->execute([$playerId, $now + self::YEAR_MIN]);
+            $this->db->prepare('INSERT IGNORE INTO insurance_drivers (player_id, review_min) VALUES (?, ?)')->execute([$playerId, $now + Economy::YEAR_MIN]);
             if ($current) {
                 $this->cancel($current, $now);
             }
@@ -197,7 +195,7 @@ final class Insurance
                 throw new GameError('err.no_money');
             }
             $this->db->prepare('INSERT INTO insurance_policies (player_id, product, vehicle_id, vehicle_label, premium_cents, starts_min, ends_min) VALUES (?, ?, ?, ?, ?, ?, ?)')
-                ->execute([$playerId, $product, $vehicle['id'] ?? null, $label, $premium, $now, $now + self::YEAR_MIN]);
+                ->execute([$playerId, $product, $vehicle['id'] ?? null, $label, $premium, $now, $now + Economy::YEAR_MIN]);
             $id = (int) $this->db->lastInsertId();
             $this->money($playerId, -$premium, 'insurance_premium', $product, $label, $id, $now);
             return $id;
@@ -341,7 +339,7 @@ final class Insurance
             $next = $due[0] ?? null;
             if ($driver['review_min'] <= $now && (!$next || $driver['review_min'] <= $next['ends_min'])) {
                 $driver = self::review($driver, $this->policies($playerId) !== []);
-                $driver['review_min'] += self::YEAR_MIN;
+                $driver['review_min'] += Economy::YEAR_MIN;
                 $this->db->prepare('UPDATE insurance_drivers SET bonus = ?, clean_years = ?, floor_years = ?, claims = 0, offences = 0, surcharge = ?, review_min = ? WHERE player_id = ?')
                     ->execute([$driver['bonus'], $driver['clean_years'], $driver['floor_years'], $driver['surcharge'], $driver['review_min'], $playerId]);
             } elseif ($next) {
@@ -362,7 +360,7 @@ final class Insurance
             return;
         }
         $this->db->prepare('UPDATE insurance_policies SET premium_cents = ?, starts_min = ends_min, ends_min = ends_min + ?, renewals = renewals + 1 WHERE id = ?')
-            ->execute([$premium, self::YEAR_MIN, $p['id']]);
+            ->execute([$premium, Economy::YEAR_MIN, $p['id']]);
         $this->money($id, -$premium, 'insurance_premium', $p['product'], $p['vehicle_label'], (int) $p['id'], (int) $p['ends_min']);
     }
 
@@ -372,7 +370,7 @@ final class Insurance
         $this->db->prepare("UPDATE insurance_policies SET status = 'cancelled' WHERE id = ?")->execute([$p['id']]);
         $q = $this->db->prepare("SELECT COUNT(*) FROM insurance_claims WHERE policy_id = ? AND status IN ('paid','open') AND game_time_min >= ?");
         $q->execute([$p['id'], $p['starts_min']]);
-        $refund = intdiv((int) $p['premium_cents'] * max(0, (int) $p['ends_min'] - $now), self::YEAR_MIN);
+        $refund = intdiv((int) $p['premium_cents'] * max(0, (int) $p['ends_min'] - $now), Economy::YEAR_MIN);
         if ($refund > 0 && (int) $q->fetchColumn() === 0) {
             $this->money((int) $p['player_id'], $refund, 'insurance_refund', $p['product'], $p['vehicle_label'], (int) $p['id'], $now);
         }
