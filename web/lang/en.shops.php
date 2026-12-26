@@ -11,7 +11,7 @@ return [
     'shop.official_lead' => 'Pick a brand to see its dealers.',
     'shop.see_catalog' => 'See the full catalogue',
     'shop.official' => 'Official dealer',
-    'shop.brand_n' => '{models} models · {dealers} dealers',
+    'shop.brand_n' => 'Models: {models} · Dealers: {dealers}',
     'shop.nearest' => 'Nearest: {city}, {km} km away',
     'shop.here_in' => 'There is one where you are: {city}',
     'shop.here' => 'You are here',

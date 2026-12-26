@@ -11,7 +11,7 @@ return [
     'shop.official_lead' => 'Elige una marca para ver sus concesionarios.',
     'shop.see_catalog' => 'Ver el catálogo completo',
     'shop.official' => 'Concesionario oficial',
-    'shop.brand_n' => '{models} modelos · {dealers} concesionarios',
+    'shop.brand_n' => 'Modelos: {models} · Concesionarios: {dealers}',
     'shop.nearest' => 'El más cercano: {city}, a {km} km',
     'shop.here_in' => 'Hay uno donde estás: {city}',
     'shop.here' => 'Estás aquí',
