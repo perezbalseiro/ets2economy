@@ -156,7 +156,7 @@ final class VehicleState
     }
 
     /** ¿Lleva ahora mismo un trabajo en ETS2? */
-    private function driving(int $playerId): bool
+    public function driving(int $playerId): bool
     {
         $q = $this->db->prepare("SELECT 1 FROM trips t JOIN player_live l ON l.player_id = t.player_id
                                  WHERE t.player_id = ? AND t.status = 'in_progress' AND l.updated_at > NOW() - INTERVAL " . self::DRIVING_MIN . ' MINUTE LIMIT 1');

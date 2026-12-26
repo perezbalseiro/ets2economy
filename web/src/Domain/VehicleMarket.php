@@ -294,14 +294,51 @@ final class VehicleMarket
             if ($offer <= 0) {
                 throw new GameError('err.vehicle_no_value');
             }
+            $now = (int) $player['game_time_min'];
             $cash = $this->ledger->account('player', (int) $player['id'], 'cash');
-            $this->ledger->post($this->label($vehicleId), [$this->dealerAccount() => -$offer, $cash => $offer], 'vehicle_buyback',
-                $vehicleId, (int) $player['game_time_min']);
-            $this->db->prepare("UPDATE vehicles SET owner_type = 'dealer', owner_id = NULL WHERE id = ?")->execute([$vehicleId]);
-            $this->transfer($vehicleId, 'dealer_buyback', 'player', (int) $player['id'], 'dealer', null, $offer, (int) $v['odometer_km']);
+            $balance = $this->ledger->balanceForUpdate($cash);
+            $this->ledger->post($this->label($vehicleId), [$this->dealerAccount() => -$offer, $cash => $offer], 'vehicle_buyback', $vehicleId, $now);
+            // Si está financiado, el préstamo se cancela con lo cobrado (y con la caja si no llega)
+            $loans = new Loans($this->db, $this->ledger);
+            if ($loan = $loans->onVehicle($vehicleId)) {
+                if ($balance + $offer < $loans->payoff($loan, $now)['total']) {
+                    throw new GameError('err.loan_sale_short');
+                }
+                $loans->settle($loan, $cash, $now);
+            }
+            $this->toDealer($v, 'dealer_buyback', (int) $player['id'], $offer);
             $this->putInDealerStock($vehicleId);
             return $offer;
         });
+    }
+
+    /**
+     * El banco embarga el vehículo de un jugador y el concesionario se lo queda. Si lo tiene alquilado otro, este termina el mes pagado
+     * antes de que salga a la venta. Devuelve lo que paga el concesionario; el apunte es de quien llama.
+     */
+    public function repossess(int $vehicleId, int $playerId): int
+    {
+        $q = $this->db->prepare('SELECT * FROM vehicles WHERE id = ? FOR UPDATE');
+        $q->execute([$vehicleId]);
+        $v = $q->fetch();
+        if ($v['renter_player_id'] === null) {
+            $this->state->release($vehicleId);
+        }
+        $value = self::dealerOffer((int) $v['new_value_cents'], (int) $v['odometer_km'], self::wear($v));
+        $this->db->prepare("UPDATE vehicle_listings SET status = 'withdrawn', closed_at = NOW() WHERE vehicle_id = ? AND status = 'active'")
+            ->execute([$vehicleId]);
+        $this->toDealer($v, 'bank', $playerId, $value);
+        if (!(new Rentals($this->db, $this->ledger))->repossessed($vehicleId)) {
+            $this->putInDealerStock($vehicleId);
+        }
+        return $value;
+    }
+
+    /** El concesionario pasa a ser el dueño. */
+    private function toDealer(array $v, string $kind, int $playerId, int $paid): void
+    {
+        $this->db->prepare("UPDATE vehicles SET owner_type = 'dealer', owner_id = NULL WHERE id = ?")->execute([$v['id']]);
+        $this->transfer((int) $v['id'], $kind, 'player', $playerId, 'dealer', null, $paid, (int) $v['odometer_km']);
     }
 
     /** Pone a la venta como usado un vehículo que ya es del concesionario. */
@@ -343,6 +380,9 @@ final class VehicleMarket
         [$sale, $rent] = self::askingPrices($priceCents, $rentCents);
         return $this->tx(function () use ($player, $vehicleId, $sale, $rent, $description) {
             $v = $this->own($player, $vehicleId, true);
+            if ($sale !== null && (new Loans($this->db, $this->ledger))->onVehicle($vehicleId)) {
+                throw new GameError('err.loan_lien');
+            }
             $this->state->release($vehicleId);
             $this->db->prepare('INSERT INTO vehicle_listings (vehicle_id, seller_type, seller_id, city_code, price_cents, rent_cents, description)
                                 VALUES (?, ?, ?, ?, ?, ?, ?)')

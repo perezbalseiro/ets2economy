@@ -252,6 +252,33 @@ check(VehicleMarket::dealerPrice($nv, 0) <= 0.95 * $nv, 'mercado: un usado nunca
 check(App::cents('45.000') === 4500000 && App::cents('45000,50') === 4500050 && App::cents('1.250,5 €') === 125050 && App::cents('1.250,5 v€') === 125050 && App::cents('v€45') === 4500 && App::cents('abc') === 0,
     'mercado: importes escritos por el jugador');
 
+// Préstamos: cuotas, TAE y estudio
+use Ets2Economy\Domain\Loans;
+check(Loans::installment(10000000, 600, 60) === 193329, 'préstamos: 100.000 al 6 % en 60 meses son 1.933,29 al mes');
+$rows = Loans::schedule(10000000, 600, 60);
+check(count($rows) === 60 && array_sum(array_column($rows, 'principal')) === 10000000, 'préstamos: el cuadro devuelve justo el capital');
+check($rows[0]['interest'] === 50000 && $rows[59]['interest'] < 1000, 'préstamos: los intereses bajan con el capital');
+check(array_column(Loans::schedule(100000, 0, 12), 'interest') === array_fill(0, 12, 0), 'préstamos: deuda reclamada sin intereses');
+check(count(Loans::schedule(5000000, 600, 60, 193329)) < 60, 'préstamos: con la misma cuota y menos capital se acaba antes');
+$apr = Loans::apr(10000000, 0, 600, 60);
+check(abs($apr - 0.061678) < 0.0001, "préstamos: TAE sin comisión de un 6 % TIN ({$apr})");
+check(Loans::apr(10000000, 100000, 600, 60) > $apr, 'préstamos: la comisión sube la TAE');
+$asset = ['type' => 'listing', 'used' => true, 'km' => 400000, 'price' => 3000000, 'value' => 3000000];
+$driver = ['deliveries' => 12, 'reputation' => 12, 'on_time' => 0, 'missed' => 0, 'overdue' => 0, 'seized' => 0, 'income' => 290000, 'installments' => 0, 'cash' => 1000000];
+$ok = Loans::study($asset, $driver, 900000, 36);
+check($ok['reasons'] === [] && $ok['quota'] > 60000 && $ok['quota'] < 72000, 'préstamos: un novato puede financiar un usado de 30.000');
+$why = static fn (array $a, array $d, int $down = 900000, int $m = 36): array => Loans::study($a + $asset, $d + $driver, $down, $m)['reasons'];
+check($why([], ['deliveries' => 9]) === ['deliveries'], 'préstamos: pide experiencia');
+check($why([], ['installments' => 90000]) === ['ratio'], 'préstamos: cuentan las cuotas que ya paga');
+check($why([], ['overdue' => 1, 'missed' => 1]) === ['overdue'], 'préstamos: con cuotas sin pagar, no');
+check($why([], ['seized' => 1]) === ['seized'], 'préstamos: con un embargo reciente, no');
+check($why(['km' => 900000], []) === ['km'], 'préstamos: demasiados kilómetros');
+check($why([], [], 800000) === ['down'], 'préstamos: entrada mínima del 30 % en usados');
+check($why([], ['cash' => 900000]) === ['cash'], 'préstamos: hace falta la entrada y la comisión');
+check($why([], ['missed' => 4]) === ['score'], 'préstamos: los impagos bajan la puntuación');
+check(Loans::minDown(['price' => 5000000] + $asset) === 2900000, 'préstamos: lo que supera la tasación lo pone el comprador');
+check(max(Loans::terms(true)) === 60 && max(Loans::terms(false)) === 84, 'préstamos: plazo más corto en usados');
+
 // Seguros: primas, revisión anual y reclamación por la carga
 use Ets2Economy\Domain\Insurance;
 check(Insurance::base('full', 'truck', 20000000) === 700000 && Insurance::base('full', 'truck', 5000000) === 350000, 'seguros: todo riesgo, 3,5 % del valor con un mínimo');
