@@ -116,15 +116,19 @@ namespace Ets2Economy
 
         private static string Row(string left, string right) => left + right.PadLeft(Math.Max(right.Length, Columns - left.Length));
 
+        /// <summary>Hay ayudas del juego activadas.</summary>
+        public static (string top, string bottom) AidLines(bool alternate) => alternate ? (T.L("AYUDAS", "DRIVING HELP"), T.L("ACTIVADAS", "IS ON"))
+            : (T.L("Cierra ETS2 y", "Close ETS2 and"), T.L("pulsa Jugar", "press Play"));
+
         // --- Dibujo
 
         /// <param name="light">Pantalla amarilla verdosa con letra oscura, en vez de oscura con letra clara.</param>
-        public static void Draw(Graphics g, int screen, bool light, bool alternate, LiveFrame? f, TachoStatus s, bool hasProfile, bool otherProfile, LiveDelivery? done = null)
+        public static void Draw(Graphics g, int screen, bool light, bool alternate, LiveFrame? f, TachoStatus s, bool hasProfile, bool otherProfile, LiveDelivery? done = null, bool aids = false)
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             Case(g);
-            var (top, bottom) = done != null ? DoneLines(done, alternate) : Lines(screen, alternate, f, s, hasProfile, otherProfile);
-            int level = f == null || !hasProfile || otherProfile ? 0 : Level(s);
+            var (top, bottom) = done != null ? DoneLines(done, alternate) : aids ? AidLines(alternate) : Lines(screen, alternate, f, s, hasProfile, otherProfile);
+            int level = aids ? 2 : f == null || !hasProfile || otherProfile ? 0 : Level(s);
             Color back = level == 2 ? Color.FromArgb(176, 28, 24) : level == 1 ? Color.FromArgb(255, 170, 40) : light ? Color.FromArgb(200, 210, 70) : Color.FromArgb(24, 27, 31);
             Color ink = level == 2 || level == 0 && !light ? Color.FromArgb(244, 248, 250) : Color.FromArgb(28, 32, 20);
             if (done != null) (back, ink) = (Color.FromArgb(30, 120, 66), Color.FromArgb(244, 248, 250));

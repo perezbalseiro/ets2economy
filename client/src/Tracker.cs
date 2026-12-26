@@ -47,6 +47,16 @@ namespace Ets2Economy
         /// <summary>Entrega que se está anunciando.</summary>
         public LiveDelivery? Finished { get; private set; }
 
+        /// <summary>Se acaba de volver a activar una ayuda del juego: el tacógrafo lo avisa unos segundos.</summary>
+        public bool AidWarning => DateTime.UtcNow < _aidUntil;
+        private DateTime _aidUntil;
+
+        public void WarnAids()
+        {
+            _aidUntil = DateTime.UtcNow.AddSeconds(FinishedSeconds);
+            if (_settings.TachoSound) SystemSounds.Exclamation.Play();
+        }
+
         /// <summary>Hay cuenta conectada. Sin ella no se sabe de quién es el tacógrafo y no se apunta nada.</summary>
         public bool HasProfile => _profile != null;
 

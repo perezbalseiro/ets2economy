@@ -44,6 +44,7 @@ $steps = ['install' => 3, 'play' => 4, 'jobs' => 3];
           </li>
           <?php endfor ?>
         </ol>
+        <?php if ($s === 'play'): ?><h3><?= $this->te('manual.aids_t') ?></h3><p><?= $this->te('manual.aids') ?></p><?php endif ?>
         <?php if ($s === 'install'): ?><h3><?= $this->te('manual.update_t') ?></h3><p><?= $this->te('manual.update') ?></p><p><a href="<?= $this->url('panel.client') ?>"><?= $this->te('client.download_t') ?> →</a></p><?php endif ?>
       </section>
       <?php endforeach ?>

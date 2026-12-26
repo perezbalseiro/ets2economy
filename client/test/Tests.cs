@@ -124,6 +124,25 @@ public static class Tests
         bool refused = false;
         try { GameProfiles.Rewrite(new GameProfile(mine, "Camión Ñ"), "Z"); } catch (InvalidOperationException) { refused = true; }
         Check(refused, "mod: se niega a tocar un perfil que no es nuestro");
+        // Ayudas de conducción: se apagan solo en el perfil de la web y se ve si el jugador las vuelve a activar
+        string cfg = Path.Combine(profile.Folder, "config.cfg"), keys = Path.Combine(profile.Folder, "controls.sii");
+        Check(DrivingAids.Active(home, profile).Count == 0, "ayudas: perfil nuevo, sin ficheros todavía");
+        const string Rest = "uset g_lang \"es_es\"\nuset g_hud_notifications_keep_hidden \"0\"\n", Keep = " config_lines[1]: \"mix cam1 `keyboard.key1?0 | semantical.cam1?0`\"\r\n config_lines[2]: \"mix quickload `keyboard.f11?0 | semantical.quickload?0`\"\r\n";
+        string aidsOn = Rest + "uset g_mirrors \"3\"\nuset g_adviser_keep_hidden \"0\"\nuset g_adviser_widget_minimap \"1\"\n";
+        string keysOn = Keep + " config_lines[3]: \"mix cam2 `keyboard.key2?0 | semantical.cam2?0`\"\r\n config_lines[4]: \"mix showhud `keyboard.f3?0`\"\r\n config_lines[5]: \"mix advpagep `semantical.advpagep?0`\"\r\n";
+        File.WriteAllText(cfg, aidsOn);
+        File.WriteAllText(keys, keysOn);
+        Check(DrivingAids.Active(home, profile).Count == 3, "ayudas: las reconoce");
+        DrivingAids.Remove(home, profile);
+        Check(File.ReadAllText(cfg) == Rest + "uset g_mirrors \"0\"\nuset g_adviser_keep_hidden \"1\"\nuset g_adviser_widget_minimap \"0\"\n", "ayudas: apagadas en la configuración sin tocar lo demás");
+        Check(File.ReadAllText(keys) == Keep + " config_lines[3]: \"mix cam2 `semantical.cam2?0`\"\r\n config_lines[4]: \"mix showhud `semantical.showhud?0`\"\r\n config_lines[5]: \"mix advpagep `semantical.advpagep?0`\"\r\n", "ayudas: sin tecla, y la carga rápida sigue");
+        Check(DrivingAids.Active(home, profile).Count == 0, "ayudas: no queda ninguna");
+        File.WriteAllText(cfg, File.ReadAllText(cfg).Replace("g_mirrors \"0\"", "g_mirrors \"1\""));
+        Check(DrivingAids.Active(home, profile).Count == 1, "ayudas: ve la que se reactiva jugando");
+        File.WriteAllText(Path.Combine(mine, "controls.sii"), keysOn);
+        DrivingAids.Remove(home, new GameProfile(mine, "Camión Ñ"));
+        Check(File.ReadAllText(Path.Combine(mine, "controls.sii")) == keysOn, "ayudas: no toca un perfil normal");
+        File.Delete(Path.Combine(mine, "controls.sii"));
         string p = profile.Folder;
 
         // Reinicio de la cuenta: el perfil anterior se aparta entero y el nuevo conserva el nombre
@@ -460,6 +479,8 @@ public static class Tests
         Shot(dir, "tracker-compensar", Dashboard.TrackerSize, 1, g => Dashboard.DrawTracker(g, f, t.Status(), true, false));
         Shot(dir, "overlay-pasado", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, true, f, over, true, false));
         Shot(dir, "tracker-sin-juego", Dashboard.TrackerSize, 1, g => Dashboard.DrawTracker(g, null, new Tachograph().Status(), true, false));
+        Shot(dir, "overlay-ayudas", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, true, f, t.Status(), true, false, null, true));
+        Shot(dir, "overlay-ayudas-2", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, false, f, t.Status(), true, false, null, true));
         Shot(dir, "overlay-sin-juego", TachoDevice.Size, 2, g => TachoDevice.Draw(g, 0, false, true, null, new Tachograph().Status(), true, false));
         Check(Directory.GetFiles(dir, "*.png").Length >= 6, "se dibujan las ventanas");
     }

@@ -152,6 +152,9 @@ namespace Ets2Economy
             foreach (string d in Directory.GetDirectories(from)) Copy(d, Path.Combine(to, Path.GetFileName(d)));
         }
 
+        /// <summary>¿Lo creó el programa? En los demás no se escribe nunca.</summary>
+        public static bool IsOurs(GameProfile profile) => Owner(profile.Folder) != null;
+
         private static string? Owner(string folder)
         {
             string f = Path.Combine(folder, Marker);
