@@ -18,16 +18,6 @@ final class Accounts
     {
     }
 
-    /** Carpeta de perfiles de ETS2 en el PC del jugador (la usa el tracker). Vacía = sin indicar. */
-    public function setGameProfilePath(int $userId, string $path): void
-    {
-        $path = trim($path);
-        if ($path !== '' && (mb_strlen($path) > 400 || preg_match('/[\x00-\x1F\x7F<>"|?*]/', $path) || !preg_match('#[\\\\/]#', $path))) {
-            throw new GameError('err.game_path');
-        }
-        $this->db->prepare('UPDATE users SET game_profile_path = ? WHERE id = ?')->execute([$path === '' ? null : $path, $userId]);
-    }
-
     public function updateProfile(int $userId, string $name, string $email, string $locale, string $password): void
     {
         $user = $this->user($userId);

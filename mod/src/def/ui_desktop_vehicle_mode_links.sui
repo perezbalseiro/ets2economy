@@ -1,0 +1,3 @@
+screen_links[]: screen.truck_mode
+screen_link_actions[]: switch_screen_config
+screen_link_action_params[]: truck

@@ -4,7 +4,7 @@
 
 | Qué | Cómo |
 | --- | --- |
-| Menús sin banco, concesionarios, inmobiliaria, agencia de empleo, conductores, garajes, correo, viaje rápido, registro de la trayectoria, catálogo, mercado de mercancías ni mercados externos | `def/ui_*` |
+| En el menú solo quedan «Trabajo rápido», «Mercado de transportes», el mapa, la radio y salir. Fuera también el cambio a los modos Autocar y Coche | `def/ui_*` |
 | Los trabajos del juego dan 0 v€ y 0 de experiencia. Cancelar o dañar la carga no resta | `def/economy_data.sii` |
 | Las cámaras de fuera de la cabina (exterior, aérea, techo, parachoques, rueda y televisión) quedan con un campo de visión de 1 grado, así que no sirven aunque se les vuelva a asignar una tecla. Siguen la interior y la de asomarse por la ventanilla | `def/camera/units/*` |
 | Menú sin modo foto, que permite ver el camión desde fuera | `def/ui_index_full_config.sui` |
@@ -18,7 +18,7 @@
 
 - La pantalla de descanso salta horas enteras; ese paso está en el ejecutable del juego. Las pausas cortas se hacen paradas, y las cuenta el tacógrafo.
 - Los retrovisores en pantalla, el navegador emergente y las demás ventanas se quitan desde el programa (`client/src/DrivingAids.cs`): sus pantallas están en `base.scs`.
-- Se puede entrar en un concesionario o en una empresa conduciendo hasta ella. Lo que se haga ahí no llega a la web.
+- Las pantallas que se abren al llegar conduciendo (concesionario, agencia de empleo, compra de garajes) no son cosa del mod: las cierra la web en la partida, en `screen_access_list` (`SaveState::LOCKED_SCREENS`). El taller sigue abierto para no dejar tirado a quien se averíe; lo que se haga ahí no llega a la web.
 - Combustible, peajes, reparaciones y multas restan dinero en el juego. Las multas no se ponen a 0 para que el juego siga avisando de ellas: salen en el registro de cada viaje.
 
 ## Compilar y comprobar

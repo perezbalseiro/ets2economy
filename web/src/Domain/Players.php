@@ -77,7 +77,7 @@ final class Players
     public function byUser(int $userId): ?array
     {
         $q = $this->db->prepare(
-            "SELECT p.*, u.display_name, u.email, u.locale, u.avatar, u.game_profile_path, u.totp_enabled_at, u.email_verified_at,
+            "SELECT p.*, u.display_name, u.email, u.locale, u.avatar, u.totp_enabled_at, u.email_verified_at,
                     (SELECT COALESCE(SUM(lp.amount_cents), 0) FROM ledger_accounts a JOIN ledger_postings lp ON lp.account_id = a.id
                      WHERE a.owner_type = 'player' AND a.owner_id = p.id AND a.kind = 'cash') AS cash_cents,
                     (SELECT COALESCE(SUM(lp.amount_cents), 0) FROM ledger_accounts a JOIN ledger_postings lp ON lp.account_id = a.id
