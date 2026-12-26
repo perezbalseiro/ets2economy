@@ -83,30 +83,19 @@ jobs:
   client-windows:
     # Las pruebas del cliente y la carga del plugin, en Windows de verdad
     needs: client
-    strategy:
-      fail-fast: false
-      matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]
     runs-on: windows-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: cliente-tests
-      - name: Diagnóstico del código de salida
-        shell: pwsh
+      - name: Tests del cliente
         env:
           ETS2E_TEST_RENDER: ${{ runner.temp }}\capturas
-        run: |
-          .\Test.exe
-          "vuelta 0: código $LASTEXITCODE"
-          $env:ANTES = '1'
-          .\Test.exe
-          "como antes: código $LASTEXITCODE"
-          exit 0
+        run: .\Test.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: cliente-capturas-${{ matrix.n }}
+          name: cliente-capturas
           path: ${{ runner.temp }}\capturas
       - name: Cargar el plugin y simular un porte
         shell: pwsh

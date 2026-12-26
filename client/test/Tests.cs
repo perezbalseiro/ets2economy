@@ -647,7 +647,6 @@ public static class Tests
         // y Windows puede llamarlo al cerrar, con .NET ya parado: el proceso acaba en 0xC000041D con todo bien.
         using var main = new MainForm(true);
         System.Runtime.ExceptionServices.ExceptionDispatchInfo? error = null;
-        if (Environment.GetEnvironmentVariable("ANTES") != null) { main.Show(); ProgramWindow(main, shots); main.Close(); Hook("al final"); return; }
         main.Shown += (_, _) =>
         {
             try { ProgramWindow(main, shots); }
@@ -655,16 +654,7 @@ public static class Tests
             finally { main.Close(); }
         };
         System.Windows.Forms.Application.Run(main);
-        Hook("al final");
         error?.Throw();
-    }
-
-    private static void Hook(string when)
-    {
-        const System.Reflection.BindingFlags All = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance;
-        var t = typeof(System.Windows.Forms.ToolStripManager).GetNestedType("ModalMenuFilter", System.Reflection.BindingFlags.NonPublic)!;
-        var o = t.GetProperty("Instance", All)?.GetValue(null);
-        foreach (var f in t.GetFields(All)) Console.WriteLine($"GANCHO {when}: {f.Name} = {f.GetValue(f.IsStatic ? null : o) ?? "null"}");
     }
 
     private static void ProgramWindow(MainForm main, string shots)
@@ -684,7 +674,6 @@ public static class Tests
         Check(main.Controls.OfType<TrackerView>().Single() is { Visible: true, Height: > 200 }, "el tracker está siempre en la ventana");
         Capture(shots, "win-menu");
         settings.HideDropDown();
-        Hook("tras cerrar el menú");
     }
 
     private static void Capture(string? dir, string name)
